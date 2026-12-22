@@ -1,6 +1,6 @@
 # Progress
 
-Updated 22 December 2026: Gate 4 passed (the webhook registration waits for Fly), Phase 5, the console, next.
+Updated 22 December 2026: Gate 5 passed (the console), Phase 6 (brand config, docs, demo) next. Fly still waits on the user.
 
 ## Gates
 
@@ -11,7 +11,7 @@ Updated 22 December 2026: Gate 4 passed (the webhook registration waits for Fly)
 | 2 Agent and hooks, deployed | Code checks **pass** 22 Dec (below), reviewer's 7 findings fixed, bake-off done. Open: T31 and `smoke` against the public URL (Fly) |
 | 3 Hard set | **Passed** 22 Dec: 155/160 live with the model (96.9%), 0 unsafe, every miss explained, T24 on the hard set, reviewer's 8 findings handled (below) |
 | 4 Feed, outreach, reminder, web chat | **Passed** 22 Dec: T14, T33 (also on a real Postgres), a fresh sandbox NDR's opener from the jobs alone in 93 s, one reminder then the desk, the web chat on a phone (Playwright, Pixel 7); reviewer's 7 findings handled (below). Open (Fly): register the webhook, record its first real payload |
-| 5 Console | Not started |
+| 5 Console | **Passed** 22 Dec: T29 and T30, the Playwright desk flow (filter, open, take over mid-turn, reply, book, hand back), axe on every page, no sideways scroll at 1280 × 720 or on a phone, screenshots of every screen checked beside Stitch; reviewer's 12 findings handled (below) |
 | 6 Brand config, docs, demo | Not started |
 | 7 Freeze | Not started |
 
@@ -32,7 +32,12 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `00bb8cd` fix: openers get their own rate tier, so a sweep can't starve them.
 - `6f83fea` fix: row 22 writes without a yes only what the rules read too.
 - `818bfdd` fix: Gate 4 review, the due job and outreach claims.
-- The commit that follows this update: the Gate 4 docs.
+- `87bad4c` docs: Gate 4 passed; force-llm samples figure; review table.
+- `78ccb14` docs: Stitch reference renders.
+- `32e236d` feat: Phase 5, the ops console.
+- `0f1a28d` chore: CI, the runbook, and the settings a deploy needs.
+- `cb6b521` fix: Gate 5 review, control during a turn, metrics, the desk's writes, the chat's words.
+- The commit that adds this list: Gate 5 passed, its review table and decisions.
 
 ## Owed by the user
 
@@ -53,6 +58,7 @@ Not blocking:
 1. The GitHub repo is `shashwatnarwal9/Platypus-Perry`; the spec says `platypus-perry`. Rename, or keep?
 2. §9.3 gives every `preferred_language: hi` customer a Devanagari opener, including Delhi, Mumbai and Jaipur. Fatima says half the north replies in Hinglish. Keep §9.3 (replies switch to the customer's script anyway)?
 3. The spec in the public repo, or kept local?
+4. The delivery-day reminder. The Stitch Try it screen has "Skip to delivery morning", so a message on the morning of the re-attempt ("your parcel comes today"). The spec has one reminder, after an hour of silence, and the tracker's Reminder step shows that one. Build the morning one in Phase 6, or leave it out?
 
 Questions for Ritu are in `docs/discovery.md`.
 
@@ -212,10 +218,49 @@ Notes:
 - `npm audit`: 4 moderate advisories in esbuild ≤ 0.24.2, pulled in by drizzle-kit (a dev dependency). The only fix offered is a breaking `--force` upgrade, so it isn't applied. Not in the production image.
 - Vitest sometimes fails a file at its first hook with "Vitest failed to find the runner" (about 1 run in 20, from `E:\` too). Cause not found (not the cwd, the module cache, other processes or extensions; no upstream report). Rule: rerun once on that exact error.
 
+## Phase 5 (Gate 5 passed)
+
+| Gate 5 check | Evidence, 22 Dec |
+|---|---|
+| T29 | `test/integration/console.test.ts` "T29: takeover during a bot turn": the model is held mid-turn, the desk takes over, the turn ends with no bot reply and no TMS write. Again in a browser (below) |
+| T30 | `test/integration/metrics.test.ts`: every figure on `/metrics`, for each source and period the page offers (it and the test share `metricsPath()`), equals SQL written in the test on a seeded database. `test/e2e/console.e2e.ts` checks that the cards show what the page's own query returns |
+| Playwright desk flow | `test/e2e/console.e2e.ts` at 1440 × 900: sign in, 15 rows, filter by reason, search an AWB, open it, take over while the model holds a bot turn (the customer's message is stored, no bot reply, no booking), reply, book a slot (one booking; the timeline shows the TMS confirmation), hand back, open the report (no TMS or AI call) |
+| Screens | Every console screen at 1440 × 900, 1366 × 768 and 390 px; sign-in; the customer's chat at 360 px. axe: no serious or critical violations on any of them. No sideways scroll at 1280 × 720 or on a phone |
+| Beside Stitch | `docs/design/app/*.png` (ours) next to `docs/design/stitch/*.png`: queue, conversation (desk in control), shipment report, metrics, try it, the customer's chat, sign-in |
+| UI §12 unit tests | Tracker steps (`test/unit/view.test.ts`), the Replayed chip only on a replayed write and brand names keeping their case (`test/web/ui.test.tsx`, both seen failing under a mutation) |
+| First load (UI §11) | One script, 141.4 KB gzipped. Metrics, the heaviest route (Recharts), loads 110.3 KB more when opened |
+| Stitch sample text | `grep -rnE "0094\|184 of 200\|Kavya S\.\|DLVS7A21C4F0"` over `src`, `scripts` and `index.html`: nothing |
+| `npm run verify` | Exit 0 after the review fixes: lint, both typechecks, 479 tests in 29 files, build, 9 Playwright tests |
+
+- Stack (UI §4): React 19, Vite 8, Tailwind 4 with the UI §5 tokens as CSS variables, shadcn/ui pieces restyled, TanStack Query and Virtual, Recharts, lucide at 1.75. Fonts self-hosted with @fontsource.
+- Console API (`src/server/console.ts`): sign-in, queue, conversation view, takeover and hand back with `control_version`, desk message, desk write through the bot's write path, reveal (audited), report, metrics, Try it, the live feed.
+- Screens: `/queue` (virtualised, the Queue keys), `/c/:id` (bot or desk in control), `/c/:id/report`, `/metrics`, `/try`, `/ui` (every component and state), `/chat/:token`.
+- Found by looking at the screenshots and fixed: the conversation's third column never showed at 1440 (Tailwind 4 puts pixel breakpoints before the named ones); the report lowercased "Tue"; the top bar pushed every console page sideways on a phone; the queue's filters stacked one per row; the red and purple tags measured 4.38:1 on the canvas; the customer saw an English "Desk" label and English dates.
+- Departures and choices: `docs/decisions.md`, "Phase 5, the console". The Brands screen moves to Phase 6.
+
+### Gate 5 review (12 findings)
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | The console's CSRF check also covered the eval hooks and the TMS webhook (Hono 5 mounts a sub-app's `use("*")` on everything below it), so `curl -d` to a hook got a 403 | Fixed: CSRF only on `/api/auth/*` and `/api/console/*`; the hooks and the webhook read JSON whatever the content type. A form from another site is still refused |
+| 2 | The desk's messages skipped the promise guard (§11.4) | Fixed: the guard checks them; a blocked one is refused with the reason and nothing is stored (Hindi too) |
+| 3 | A customer's opt-out was lost if the desk took over mid-turn (the ledger refused it for `control_moved`) | Fixed: an opt-out goes through whoever is in control (§9.1 step 8); an instruction sent with it is dropped once control moved |
+| 4 | T29 races: the bot could reply after a takeover during the write; a hand-back during the read gave silence; a write landed later by the due job ignored control | Fixed: control is read again after the read and after the write; a late confirmation is told by whoever made the write while they hold control. Checked under a mutation |
+| 5 | An error in a console route bypassed the redacting logger | Fixed: `app.onError` logs the route and the error's name only and answers a JSON 500 |
+| 6 | Rescued % counted a re-attempt that undid a return (row 15) as Returned, and T30's SQL repeated it | Fixed: a fix with no return after it, as §12 words it; time to resolve runs to the outcome that stands. T30's SQL rewritten on its own |
+| 7 | T30 checked an API call the page never makes (no source, no period) | Fixed: T30 checks every view the page offers, through the page's own `metricsPath()`, and a Playwright test checks the cards against that query. Both seen failing under mutations |
+| 8 | The desk's return sent typed text to the TMS `reason` (§8: no PII there) | Fixed: one of the bot's two fixed reasons; anything else is refused |
+| 9 | Re-attempts had no `Dellivery NDR Rescue <short conversation id>` note (§8) | Fixed: the ledger adds it to every re-attempt, bot and desk |
+| 10 | No "LLM degraded" in the console (§9.2 rule 7) | Fixed: in the top bar while no model is configured or the last call failed; checked at 360 px with axe |
+| 11 | The Why panel and the report credited the wrong actor: a desk opt-out read as the customer's STOP, every landed write went to the desk once any desk write existed, row 22 said "only after a yes" | Fixed: the desk's opt-out records its proposal and source; the report credits each write by its proposal; row 22 has its own rule |
+| 12 | The customer chat showed English error text and an English "Loading" label (UI §9) | Fixed: a failed send in the customer's language, a page that can't load in all four, no words while loading. Two new templates on the review list |
+
+Every fix has a test that failed for the reviewer's reason first. Where a check was never seen failing that way (4's late confirmation, written after the fix; 6's time to resolve, behind the first failing line; 7, where the code was right and only the check was missing), a mutation showed it fails. Decisions: `docs/decisions.md`, "Gate 5 review fixes".
+
 ## Re-probe
 
 Thursday 24 December IST: the re-attempt window then includes a Sunday, so the Sunday error code can be recorded (the mock guesses `BAD_DATE`).
 
 ## Next step
 
-Phase 5, the console (T29, T30, Playwright): the queue, takeover and hand back, the timeline, the chat link, the "Try it" page. When Fly is ready: deploy, the Gate 0 checks, T31 and `smoke` on the public URL, the webhook registration.
+Phase 6: the brand config and the Brands screen, the README and docs, the demo page. Then Gate 6, and after it Live tracking, the tracking page and Home (UI §13). When Fly is ready: deploy, the Gate 0 checks, T31 and `smoke` on the public URL, the webhook registration.
