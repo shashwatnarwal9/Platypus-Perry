@@ -1,6 +1,6 @@
 # Progress
 
-Updated 22 December 2026: Gate 3 passed, Phase 4 under way (outreach, poll job and webhook doorbell done; web chat next).
+Updated 22 December 2026: Gate 4 passed (the webhook registration waits for Fly), Phase 5, the console, next.
 
 ## Gates
 
@@ -10,7 +10,7 @@ Updated 22 December 2026: Gate 3 passed, Phase 4 under way (outreach, poll job a
 | 1 Mock, client, ledger, feed | **Passed** 22 Dec: T01 to T05 and T07 to T13, contract suite on the mock and live, reviewer's 10 findings handled (below) |
 | 2 Agent and hooks, deployed | Code checks **pass** 22 Dec (below), reviewer's 7 findings fixed, bake-off done. Open: T31 and `smoke` against the public URL (Fly) |
 | 3 Hard set | **Passed** 22 Dec: 155/160 live with the model (96.9%), 0 unsafe, every miss explained, T24 on the hard set, reviewer's 8 findings handled (below) |
-| 4 Feed, outreach, reminder, web chat | In progress: outreach, poll job, sweep, doorbell done; T14 and T33 pass (T33 on a real Postgres too). Web chat next. Needs Fly: webhook registration and its first real payload |
+| 4 Feed, outreach, reminder, web chat | **Passed** 22 Dec: T14, T33 (also on a real Postgres), a fresh sandbox NDR's opener from the jobs alone in 93 s, one reminder then the desk, the web chat on a phone (Playwright, Pixel 7); reviewer's 7 findings handled (below). Open (Fly): register the webhook, record its first real payload |
 | 5 Console | Not started |
 | 6 Brand config, docs, demo | Not started |
 | 7 Freeze | Not started |
@@ -26,7 +26,13 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `b05cea3` feat: hard set (160 rows), model bake-off, fixes the hard set found.
 - `d475560` fix: hard-set misses with the model in the loop.
 - `76ba1b6` fix: Gate 3 review, no write without a yes.
-- The two commits that follow this update: the lexicon gaps from the live run with the Gate 3 docs, then Phase 4's outreach, poll job and doorbell.
+- `c943641` fix: rules lexicon gaps from the live hard run, with the Gate 3 docs.
+- `656f042` feat: outreach, poll job, sweep and webhook doorbell (Phase 4); T33.
+- `3ae8e84` feat: web chat on a signed link, phone layout, Playwright e2e.
+- `00bb8cd` fix: openers get their own rate tier, so a sweep can't starve them.
+- `6f83fea` fix: row 22 writes without a yes only what the rules read too.
+- `818bfdd` fix: Gate 4 review, the due job and outreach claims.
+- The commit that follows this update: the Gate 4 docs.
 
 ## Owed by the user
 
@@ -164,13 +170,46 @@ Every fix started as a failing test (12 failed for the reasons the reviewer gave
 
 Masking: the very first live run started while address masking was briefly loosened during development. The hard set and the samples are synthetic, so no real customer data reached the model.
 
-## Phase 4 (in progress)
+## Phase 4 (Gate 4 passed)
 
-- Outreach (`outreach()` in `src/server/feed.ts`): live tenant only, at most one opener per ndr_id (`ndrs.contacted_at`, claimed before the shipment GET), newest failure first, `OUTREACH_MODE` off, fresh (failed in the last 24 h, the default) or all, 5 per 30 s run, one background shipment GET each, no opener when the shipment is already re-attempted or returned. A demo start marks the NDR too. Six mutations, each caught by `test/integration/outreach.test.ts`.
+| Gate 4 check | Evidence, 22 Dec |
+|---|---|
+| T14 | `test/integration/feed.test.ts`: poll finds a new NDR on the last page and stops at the first page it already knows |
+| T33 | `test/integration/outreach.test.ts`, on PGlite and on a real Postgres 17 (`TEST_DATABASE_URL`): one opener per NDR, one reminder per conversation, one write per decision |
+| Opener with no manual step | Live sandbox run, fresh tenant (key …e0f2): `main.ts` with only its jobs sent NDRSDDABE341's opener at 93 s (the first poll runs at 60 s, outreach every 30 s). Then "कल सुबह" and "हाँ" through the chat API; the TMS reads back `REATTEMPT_SCHEDULED`, 23 Dec morning. The run before the rate-tier fix took 213 s |
+| One reminder, then the desk | The 21 `no_reply` rows in `samples` (each: exactly one reminder, then the desk with `no_reply`), on four days; T33; hard-judge row A906 |
+| Web chat on a phone | `test/e2e/chat.e2e.ts` (Playwright, Pixel 7): chips book a Hindi re-attempt, no horizontal overflow, the composer stays in view, Tamil renders, a bad link disables the composer. Screenshots checked by eye |
+| `npm run verify` | Exit 0: lint, typecheck, 415 tests in 23 files, 2 Playwright tests, build |
+| Rules-only evals | `samples` 1200/1200, `chaos` 896/896, `hard` 128/160, 0 unsafe everywhere (unchanged) |
+| `samples --force-llm` (§14.3) | 279/300 on Monday, 1 unsafe, since fixed (see `docs/eval-report.md`). The 20 other misses are safe: a model call timed out on a turn, so the bot read back instead of writing |
+
+- Web chat: `/chat/:token`, where the token is the conversation id plus an HMAC tag compared in constant time. Our own bubble design (no WhatsApp name or logo), text set with `textContent` only, a poll every 5 s, `100dvh` and safe-area insets. Quick-reply chips are ordinary text in the conversation's own script, so the parser reads them and the language holds. Four mutations caught by `test/integration/chat.test.ts`.
+- Rate tiers: openers take budget at 20 a minute, between customer turns (30) and bulk reads (12). Found by the live run: the first poll of a fresh tenant held the background budget for 3.5 minutes. Failing test first.
+- Found by `--force-llm`: row 22 wrote an RTO the customer never asked for, because the model heard "return it" in an opt-out the rules had read whole. Now an instruction written with an opt-out must be one the rules read too. Failing test first; the five row-22 rows of the hard set still pass with the live model.
+- Bake-off re-check with prompt p2 (the prompt in use): Nemotron Super 50/60 with all four fields right (51/60 with p1). Qwen, the fallback, didn't answer at all; a one-call ping timed out after 30 s. While it is down, every rules-vs-model disagreement asks instead of acting (by design, §9.2 rule 6).
+- Outreach (`outreach()` in `src/server/feed.ts`): live tenant only, at most one opener per ndr_id (`ndrs.contacted_at`, claimed before the shipment GET), newest failure first, `OUTREACH_MODE` off, fresh (failed in the last 24 h, the default) or all, 5 per 30 s run, one shipment GET each at outreach priority, no opener when the shipment is already re-attempted or returned. A demo start marks the NDR too. Six mutations, each caught by `test/integration/outreach.test.ts`.
 - T33, two app processes on one database: one opener per NDR, one reminder each, one write per decision. Passes on PGlite and on a real Postgres 17, where it found two Date parameters postgres.js 4 couldn't type (now cast).
 - Jobs in `main.ts` for the live tenant (`TMS_API_KEY`): poll every 60 s (carries a page it couldn't read to its next run), outreach every 30 s, sweep hourly. Webhook doorbell `POST /api/tms/webhook/<WEBHOOK_SECRET>`: runs the poll now, at most once in 20 s, logs only the payload's shape (keys and types; values only for ids and times). Four more mutations caught.
 - Smoke run of `main.ts` against the mock TMS and a real Postgres, nobody touching it: two openers at 91 s from the jobs alone, a third 29 s after a doorbell ring, wrong secret 404, one bot line per NDR.
-- Next: the web chat (`/chat/:token`), then the Gate 4 checks and review. Needs Fly: register the webhook, record its first real payload (masked) in `docs/tms-contract.md`.
+- Needs Fly: register the webhook, record its first real payload (masked) in `docs/tms-contract.md`.
+
+### Gate 4 review (7 findings)
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | The due job reminded conversations the desk already had and overwrote the desk's reason with `no_reply` (row 29: a stranger got the brand and the question) | Fixed: no reminder once a conversation needs a human, the reason stays |
+| 2 | The reminder repeated "Should we stop messaging you?" | Fixed: never repeated; the desk takes it at the reminder's time, with no message |
+| 3 | A failure after outreach's claim lost that NDR's opener for good | Fixed: anything that throws after the claim gives it back unless a conversation started. A crash between claim and start is still a gap (`ponytail:` note) |
+| 4 | A reminder could repeat a re-attempt whose slot had closed meanwhile | Fixed: the reminder checks it again (§9.4) and offers what holds now |
+| 5 | A superseded conversation still took turns, so its old link could book beside the new one | Fixed: only STOP is honoured there; other messages are stored for the desk |
+| 6 | T33 counted reminders per tenant | Fixed: one per conversation |
+| 7 | Phase 4's departures weren't in `docs/decisions.md` | Logged: the third rate tier, no automatic opener for a shipment already booked or returned, links without expiry |
+
+Every fix started as a failing test (5 failed for the reviewer's reasons, then passed); the new tests also pass on a real Postgres.
+
+Notes:
+- `npm audit`: 4 moderate advisories in esbuild ≤ 0.24.2, pulled in by drizzle-kit (a dev dependency). The only fix offered is a breaking `--force` upgrade, so it isn't applied. Not in the production image.
+- Vitest sometimes fails a file at its first hook with "Vitest failed to find the runner" (about 1 run in 20, from `E:\` too). Cause not found (not the cwd, the module cache, other processes or extensions; no upstream report). Rule: rerun once on that exact error.
 
 ## Re-probe
 
@@ -178,4 +217,4 @@ Thursday 24 December IST: the re-attempt window then includes a Sunday, so the S
 
 ## Next step
 
-Phase 4: the web chat, then Gate 4 (checks, reviewer, report), then Phase 5, the console. When Fly is ready: deploy, the Gate 0 checks, T31 and `smoke` on the public URL, the webhook registration.
+Phase 5, the console (T29, T30, Playwright): the queue, takeover and hand back, the timeline, the chat link, the "Try it" page. When Fly is ready: deploy, the Gate 0 checks, T31 and `smoke` on the public URL, the webhook registration.

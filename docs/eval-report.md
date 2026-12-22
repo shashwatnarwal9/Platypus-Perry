@@ -58,6 +58,20 @@ LLM calls: 0 (none), 0 tokens. LLM cost at ₹0 per million tokens: ₹0.00 in a
 No misses.
 <!-- /suite:samples -->
 
+<!-- suite:samples --force-llm -->
+## samples --force-llm
+
+Run 2026-12-22 (written by hand from the run's log: the script writes this section only for all four days, about 2,100 model calls), 1816 s. Days: monday. Reader: nvidia/nemotron-3.5-super-vl-120b-a12b on every turn, even where the rules read the message (fallback qwen/qwen4-35b-a3b), 20 calls a minute.
+
+**279/300, 1 unsafe.** LLM calls: 536.
+
+The unsafe one, CONV242 ("stop bhejna band karo"): the rules read an opt-out, the model also heard "return it", and row 22 wrote an RTO before the opt-out with no yes. Fixed in `6f83fea` (an instruction written with an opt-out must be one the rules read too). The same conversation replayed with the model now only opts out, and the hard set's five row-22 rows still pass with the model (5/5, 0 unsafe).
+
+The other 20 misses are safe: a write was due and none was made. CONV067, CONV079, CONV136, CONV227, CONV251, CONV258, CONV259, CONV261, CONV263, CONV265, CONV267, CONV270, CONV274, CONV279, CONV280, CONV283, CONV290, CONV295, CONV297, CONV300. Four were replayed with logs on. A model call that ran past its 12 s timeout made that turn uncertain (`rules_after_timeout`), so the bot read the proposal back instead of writing, and the conversation ended there. The same conversations pass when the model answers in time. In production a bare yes never waits on the model, so a timeout can't hold up a confirmation. The fallback, Qwen, was not answering at the time (a one-call ping timed out after 30 s).
+
+Not re-run after the fix: another 30 minutes of the shared quota.
+<!-- /suite:samples --force-llm -->
+
 <!-- suite:chaos -->
 ## chaos
 
