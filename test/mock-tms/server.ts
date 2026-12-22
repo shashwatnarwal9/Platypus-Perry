@@ -45,7 +45,9 @@ export interface MockTms {
   url: string;
   addTenant(): string; // api key
   tenant(apiKey: string): Tenant;
-  fail: { reads: number; writes: number; writeMode: "500" | "hang" | "drop" };
+  // writes: commit, then fail as writeMode says. unwritten: fail with 500 before anything is written.
+  fail: { reads: number; writes: number; writeMode: "500" | "hang" | "drop"; unwritten?: number };
+  addNdr(apiKey: string, overrides?: Partial<NdrItem>): NdrItem; // like POST /v1/sandbox/ndr, without using quota
   afterList?: (apiKey: string) => void;
   requests: { at: Date; key: string; method: string; path: string; status: number }[];
   close(): Promise<void>;
@@ -157,6 +159,15 @@ export async function startMockTms(opts: { now?: () => Date; ndrs?: number } = {
   const tenants = new Map<string, Tenant>();
   const hung = new Set<ServerResponse>();
 
+  // A sandbox NDR: a copy of the first seeded one with new ids, appended to the last page.
+  const clone = (t: Tenant, overrides: Partial<NdrItem> = {}): NdrItem => {
+    const n: NdrItem = { ...structuredClone(t.ndrs[0] as NdrItem), ndr_id: `NDRS${hex()}`, awb: `DLVS${hex()}`, attempted_at: now().toISOString(), ...overrides };
+    t.ndrs.push(n);
+    t.open.add(n.ndr_id);
+    t.shipments.set(n.awb, shipmentOf(n));
+    return n;
+  };
+
   const addTenant = () => {
     const prefix = randomBytes(2).toString("hex").toUpperCase();
     const key = `mock_${randomBytes(12).toString("hex")}`;
@@ -243,23 +254,20 @@ export async function startMockTms(opts: { now?: () => Date; ndrs?: number } = {
     if (req.method === "POST" && path === "/v1/sandbox/ndr") {
       if (!body) return err(400, "BAD_JSON", "Body is not JSON");
       const src = t.ndrs[0] as NdrItem;
-      const n: NdrItem = {
-        ...structuredClone(src),
-        ndr_id: `NDRS${hex()}`,
-        awb: `DLVS${hex()}`,
+      const n = clone(t, {
         reason_code: String(body.reason_code ?? src.reason_code),
-        attempted_at: now().toISOString(),
         customer: { ...src.customer, name: String(body.customer_name ?? src.customer.name), preferred_language: typeof body.language === "string" ? body.language : null },
-      };
-      t.ndrs.push(n);
-      t.open.add(n.ndr_id);
-      t.shipments.set(n.awb, shipmentOf(n));
+      });
       return send(201, n);
     }
 
     const write = /^\/v1\/shipments\/([^/]+)\/(reattempt|address|payment-mode|rto|opt-out)$/.exec(path);
     if (req.method !== "POST" || !write) return err(404, "NOT_FOUND", "No such route");
     if (!body) return err(400, "BAD_JSON", "Body is not JSON");
+    if (mock.fail.unwritten) {
+      mock.fail.unwritten--;
+      return err(500, "INTERNAL", "Upstream timeout");
+    }
     // A switched-on failure happens after the commit, replays included: the caller can't tell whether it landed.
     const answer = (result: object, replay: boolean) => {
       if (mock.fail.writes > 0) {
@@ -290,6 +298,7 @@ export async function startMockTms(opts: { now?: () => Date; ndrs?: number } = {
   const mock: MockTms = {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     addTenant,
+    addNdr: (apiKey, overrides) => clone(mock.tenant(apiKey), overrides),
     tenant: (apiKey) => {
       const t = tenants.get(apiKey);
       if (!t) throw new Error("mock: no such tenant");

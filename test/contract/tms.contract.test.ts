@@ -190,7 +190,9 @@ describe(`TMS contract (${LIVE ? "live sandbox" : "mock"})`, { timeout: LIVE ? 6
     const awb = page1[5].awb;
     expect((await call(key, "POST", `/v1/shipments/${awb}/rto`, { reason: "contract" })).json.status).toBe("RTO_CONFIRMED");
     expect((await call(key, "GET", `/v1/ndr?awb=${awb}`)).json.data[0].status).toBe("closed");
-    expect((await call(key, "POST", `/v1/shipments/${awb}/reattempt`, { date: goodDate(), slot: "morning", note: "after rto" })).status).toBe(200);
+    const again = await call(key, "POST", `/v1/shipments/${awb}/reattempt`, { date: goodDate(), slot: "morning", note: "after rto" });
+    expect(again.status).toBe(200);
+    expect(again.json).toMatchObject({ status: "REATTEMPT_SCHEDULED", next_attempt: { date: goodDate(), slot: "morning" } }); // row 15 undo
   });
 
   it("opt-out: flag set, NDR open; then every other write is 409 OPTED_OUT; a second opt-out is accepted", async () => {
@@ -282,8 +284,10 @@ describe(`TMS contract (${LIVE ? "live sandbox" : "mock"})`, { timeout: LIVE ? 6
 
   it("answers the 31st request in a clock minute with 429 and Retry-After", async () => {
     const k = (await send(null, "POST", "/v1/sandbox/tenants", { name: `contract-rate-${Date.now()}` })).json.api_key;
+    // Start well inside a minute on both clocks. The TMS ran 1.7 s behind ours (22 Dec): a burst begun in our first
+    // seconds straddles its minute boundary, the window resets mid-burst and the 31st call gets a 200.
     const second = now().getUTCSeconds();
-    if (second > 40) await wait((60 - second) * 1_000 + 500);
+    if (second < 5 || second > 40) await wait(((65 - second) % 60) * 1_000 + 500);
     const statuses: number[] = [];
     let last: Res | undefined;
     for (let i = 0; i < 31; i++) {

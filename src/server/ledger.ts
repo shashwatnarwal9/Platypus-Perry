@@ -2,7 +2,7 @@
 // One UUID per confirmed decision, key "{awb}:{op_type}:{operation_id}", never a payload hash: evening, morning,
 // evening again must reach the TMS as three writes (T09). Unique (proposal_id, op_type) stops two quick yeses (T11).
 import { randomUUID } from "node:crypto";
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, ne, sql } from "drizzle-orm";
 import { slotProblem } from "../core/slots.js";
 import type { Db } from "./db.js";
 import { conversations, shipments, timelineEvents, tmsOperations } from "./schema.js";
@@ -22,7 +22,11 @@ export type Operation = typeof tmsOperations.$inferSelect;
 export type Decision =
   | { ok: true; operations: Operation[]; repeated: boolean }
   | { ok: false; reason: "no_conversation" | "not_pending" | "control_moved" | "opted_out" | "BAD_DATE" | "SUNDAY" | "BAD_SLOT" | "SLOT_OVER" };
-type OpStatus = "pending" | "done" | "noop" | "reconciled" | "failed";
+type OpStatus = "pending" | "done" | "noop" | "reconciled" | "failed" | "superseded";
+
+// A newer decision replaces older ones still pending on the same AWB, so the due job can't send them after it
+// (§9.7 rows 14 and 26: only the final one). Payment mode is one-way and an opt-out is never taken back.
+const REPLACES: Record<OpType, OpType[]> = { reattempt: ["reattempt", "rto"], rto: ["reattempt", "rto"], address: ["address"], "payment-mode": [], "opt-out": [] };
 export interface Executed {
   outcome: "done" | "pending" | "failed"; // pending: tell the customer it is being saved, never that it is done
   ops: { op: OpType; status: OpStatus; code: string | null }[];
@@ -62,7 +66,19 @@ export async function decide(d: LedgerDeps, conversationId: string, proposalId: 
       return { id, tenantId: conv.tenantId, conversationId, proposalId, awb: conv.awb, opType: o.op, body: o.body, idempotencyKey: `${conv.awb}:${o.op}:${id}`, createdAt: at, updatedAt: at };
     });
     const operations = await tx.insert(tmsOperations).values(rows).onConflictDoNothing().returning();
-    await tx.update(conversations).set({ pendingProposal: null, phase: "writing", updatedAt: at }).where(eq(conversations.id, conversationId));
+    const replaced = [...new Set(proposal.ops.flatMap((o) => REPLACES[o.op]))];
+    if (replaced.length > 0) {
+      const old = await tx
+        .update(tmsOperations)
+        .set({ status: "superseded", updatedAt: at })
+        .where(and(eq(tmsOperations.tenantId, conv.tenantId), eq(tmsOperations.awb, conv.awb), eq(tmsOperations.status, "pending"), inArray(tmsOperations.opType, replaced), ne(tmsOperations.proposalId, proposalId)))
+        .returning();
+      if (old.length > 0)
+        await tx.insert(timelineEvents).values(old.map((o) => ({ tenantId: o.tenantId, awb: o.awb, conversationId: o.conversationId, kind: "tms_superseded", detail: { op: o.opType, operation_id: o.id, by: proposalId }, at })));
+    }
+    // An opt-out phase is never undone here: the engine sets it before the opt-out is decided (§11.3).
+    const phase = conv.phase === "opted_out" || proposal.ops.some((o) => o.op === "opt-out") ? "opted_out" : "writing";
+    await tx.update(conversations).set({ pendingProposal: null, phase, updatedAt: at }).where(eq(conversations.id, conversationId));
     return { ok: true, operations, repeated: false };
   });
 }
@@ -115,15 +131,21 @@ async function sendOne(d: LedgerDeps, op: Operation, opts: CallOpts): Promise<{ 
 }
 
 // Sends a proposal's pending rows in section 8 order. Stops at the first that isn't finished: later writes may
-// depend on it (a re-attempt must not go out before its address). After a failure the rest are skipped.
+// depend on it (a re-attempt must not go out before its address). After a failure the rest are skipped. The
+// opt-out is the exception: it always goes out (row 22: the instruction first, then the opt-out, whatever happened).
+// One deadline covers every attempt and the reconcile GET.
 export async function execute(d: LedgerDeps, proposalId: string, opts: CallOpts = {}): Promise<Executed> {
-  const rows = await d.db.select().from(tmsOperations).where(eq(tmsOperations.proposalId, proposalId));
-  rows.sort((a, b) => OP_TYPES.indexOf(a.opType as OpType) - OP_TYPES.indexOf(b.opType as OpType));
+  const o = { ...opts, deadline: opts.deadline ?? d.now().getTime() + 55_000 };
+  const ids = await d.db.select({ id: tmsOperations.id, opType: tmsOperations.opType }).from(tmsOperations).where(eq(tmsOperations.proposalId, proposalId));
+  ids.sort((a, b) => OP_TYPES.indexOf(a.opType as OpType) - OP_TYPES.indexOf(b.opType as OpType));
   const out: Executed["ops"] = [];
   let outcome: Executed["outcome"] = "done";
-  for (const row of rows) {
+  for (const { id } of ids) {
+    const [row] = await d.db.select().from(tmsOperations).where(eq(tmsOperations.id, id)); // fresh: a newer decision may have superseded it
+    if (!row) continue;
     let r = { status: row.status as OpStatus, code: row.error };
-    if (row.status === "pending" && outcome === "done") r = await sendOne(d, row, opts);
+    const free = outcome === "done" || row.opType === "opt-out";
+    if (row.status === "pending" && free) r = await sendOne(d, row, o);
     else if (row.status === "pending" && outcome === "failed") {
       r = { status: "failed", code: "SKIPPED" };
       await d.db.update(tmsOperations).set({ status: "failed", error: "SKIPPED", updatedAt: d.now() }).where(eq(tmsOperations.id, row.id));

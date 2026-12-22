@@ -80,6 +80,10 @@ export type TmsResult<T> =
 
 const BACKOFF_MS = [200, 400, 800, 1600];
 const MAX_ATTEMPTS = 1 + BACKOFF_MS.length;
+const MIN_ATTEMPT_MS = 250; // less time than this left before the deadline: don't start another attempt
+// ponytail: our clock and the TMS's differ by a second or two (1.7 s measured). A 429 whose Retry-After ends this far
+// or more before our own minute ends means the TMS is still finishing its old minute: wait it out, don't close ours.
+const SKEW_MARGIN_MS = 5_000;
 
 export function tmsClient(deps: TmsDeps) {
   const d = { now: () => new Date(), sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), attemptTimeoutMs: 5_000, ...deps };
@@ -94,6 +98,8 @@ export function tmsClient(deps: TmsDeps) {
         if (d.now().getTime() + toNextMinute > deadline) return { ok: false, kind: "unknown", attempts };
         await d.sleep(toNextMinute);
       }
+      const left = deadline - d.now().getTime();
+      if (left < MIN_ATTEMPT_MS) return { ok: false, kind: "unknown", attempts };
       attempts++;
       const started = Date.now();
       let delay = Math.round((BACKOFF_MS[attempts - 1] ?? 1600) * (0.75 + Math.random() * 0.5));
@@ -106,7 +112,7 @@ export function tmsClient(deps: TmsDeps) {
             ...(idempotencyKey ? { "idempotency-key": idempotencyKey } : {}),
           },
           body: body ? JSON.stringify(body) : undefined,
-          signal: AbortSignal.timeout(d.attemptTimeoutMs),
+          signal: AbortSignal.timeout(Math.min(d.attemptTimeoutMs, left)), // an attempt never outlives the turn
         });
         const text = await res.text();
         const replayed = res.headers.get("idempotent-replay") === "true";
@@ -122,8 +128,11 @@ export function tmsClient(deps: TmsDeps) {
           return parsed.success ? { ok: true, body: parsed.data, replayed, attempts } : { ok: false, kind: "bad_body", attempts };
         }
         if (res.status === 429) {
-          await exhaustBudget(d.db, d.keyHash, d.now());
+          // Our count can be low (the evaluators share the key): close our minute too, unless the TMS minute ends
+          // well before ours does (clock skew right after our minute rolled over).
           delay = Number(res.headers.get("retry-after") ?? 60) * 1_000;
+          const t = d.now().getTime();
+          if (t + delay >= (Math.floor(t / 60_000) + 1) * 60_000 - SKEW_MARGIN_MS) await exhaustBudget(d.db, d.keyHash, d.now());
         } else if (res.status < 500) {
           const code = (json as { error?: { code?: string } } | undefined)?.error?.code ?? "UNKNOWN";
           return { ok: false, kind: "refused", status: res.status, code, attempts };

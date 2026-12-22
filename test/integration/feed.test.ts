@@ -84,4 +84,18 @@ describe("feed reader (section 8)", () => {
     expect(mock.requests.length - before).toBe(3); // page 1, the last page (new NDR), the page before it (all known)
     expect((await stored()).has(created.ndr_id)).toBe(true);
   });
+
+  it("a poll that fails part-way is finished by the next one, which reads past pages it already knows", async () => {
+    await sweep(deps());
+    for (let i = 0; i < 60; i++) mock.addNdr(key); // 580 open: the new ones fill page 12 and most of page 11
+    let lists = 0;
+    mock.afterList = () => {
+      if (++lists === 2) mock.fail.reads = 5; // page 1 and page 12 are read, then every try at page 11 fails
+    };
+    expect(await poll(deps())).toMatchObject({ fresh: 30, incompleteAt: 11 });
+    mock.afterList = undefined;
+    expect(await poll(deps(), {}, 11)).toMatchObject({ fresh: 30, incompleteAt: null });
+    const have = await stored();
+    expect(openIds().filter((id) => !have.has(id))).toEqual([]);
+  });
 });

@@ -40,10 +40,40 @@ describe("TMS client (section 8)", () => {
     expect(seen().map((q) => q.status)).toEqual([500, 500, 200]);
   });
 
-  it("never retries a refusal", async () => {
-    const r = await client().write(awb(1), "reattempt", { date: "2026-12-20", slot: "morning", note: "x" }, "k-refused");
-    expect(r).toMatchObject({ ok: false, kind: "refused", status: 422, code: "BAD_DATE", attempts: 1 });
-    expect(seen()).toHaveLength(1);
+  it("never retries a refusal: 400, 401, 404, 409, 422", async () => {
+    const c = client();
+    await c.write(awb(2), "opt-out", {}, "k-optout");
+    const before = seen().length;
+    const note = { slot: "morning", note: "x" };
+    expect(await c.write(awb(1), "reattempt", [] as unknown as object, "k-400")).toMatchObject({ kind: "refused", status: 400, attempts: 1 });
+    expect(await client({ apiKey: "not-a-key" }).shipment(awb(1))).toMatchObject({ kind: "refused", status: 401, attempts: 1 });
+    expect(await c.shipment("NO-SUCH-AWB")).toMatchObject({ kind: "refused", status: 404, attempts: 1 });
+    expect(await c.write(awb(2), "reattempt", { date: "2026-12-22", ...note }, "k-409")).toMatchObject({ kind: "refused", status: 409, code: "OPTED_OUT", attempts: 1 });
+    expect(await c.write(awb(1), "reattempt", { date: "2026-12-20", ...note }, "k-422")).toMatchObject({ kind: "refused", status: 422, code: "BAD_DATE", attempts: 1 });
+    expect(seen().length - before).toBe(4); // the 401 went out under the wrong key
+  });
+
+  it("an attempt that hangs is cut at the deadline, not after 5 s", async () => {
+    mock.fail = { reads: 0, writes: 99, writeMode: "hang" };
+    const c = client({ now: () => new Date(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)), attemptTimeoutMs: 5_000 });
+    const started = Date.now();
+    const r = await c.write(awb(3), "reattempt", { date: "2026-12-22", slot: "evening", note: "x" }, "k-hang", { deadline: started + 800 });
+    expect(r).toMatchObject({ ok: false, kind: "unknown", attempts: 1 });
+    expect(Date.now() - started).toBeLessThan(1_500);
+  });
+
+  it("T07: a 429 just after our minute rolls over, with the TMS clock behind ours, waits Retry-After and not a minute", async () => {
+    const behind = await startMockTms({ now: () => new Date(clock - 1_700), ndrs: 3 }); // measured: the TMS ran 1.7 s behind
+    const k = behind.addTenant();
+    const c = tmsClient({ baseUrl: behind.url, apiKey: k, keyHash: hash("tms-key", k), db: t.db, now, sleep, attemptTimeoutMs: 300 });
+    const a = behind.tenant(k).ndrs[0]?.awb as string;
+    clock = Date.parse("2026-12-21T05:10:58Z");
+    for (let i = 0; i < 30; i++) expect((await c.shipment(a)).ok).toBe(true); // fills our :10 and the TMS's :10
+    clock = Date.parse("2026-12-21T05:11:00.500Z"); // ours is :11; the TMS is at :10:58.8, still full: Retry-After 2
+    const start = clock;
+    expect(await c.shipment(a, { deadline: start + 55_000 })).toMatchObject({ ok: true, attempts: 2 });
+    expect(clock - start).toBeLessThan(5_000);
+    await behind.close();
   });
 
   it("T07: waits out Retry-After when it fits the turn budget", async () => {
@@ -67,8 +97,8 @@ describe("TMS client (section 8)", () => {
 
   it(`T08: two app processes share one minute and never exceed 30${REAL_POSTGRES ? "" : " (PGlite: serialised, run with TEST_DATABASE_URL for real locks)"}`, async () => {
     clock = Date.parse("2026-12-21T05:05:05Z");
-    const [a, b] = [client(), client({ db: t.second() })];
-    const all = await Promise.all(Array.from({ length: 25 }, (_, i) => [a.shipment(awb(i), { deadline: clock }), b.shipment(awb(i), { deadline: clock })]).flat());
+    const [a, b] = [client({ attemptTimeoutMs: 5_000 }), client({ db: t.second(), attemptTimeoutMs: 5_000 })]; // budget, not timeouts: a slow box must not fail it
+    const all = await Promise.all(Array.from({ length: 25 }, (_, i) => [a.shipment(awb(i), { deadline: clock + 5_000 }), b.shipment(awb(i), { deadline: clock + 5_000 })]).flat());
     expect(all.filter((r) => r.ok)).toHaveLength(30);
     expect(seen()).toHaveLength(30);
     expect(seen().filter((q) => q.status !== 200)).toEqual([]);

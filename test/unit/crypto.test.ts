@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hash, seal, unseal } from "../../src/server/crypto.js";
 
-process.env.APP_SECRET ??= "test-only-secret-0123456789abcdef0123456789";
+process.env.APP_ENCRYPTION_KEY ??= "test-only-secret-0123456789abcdef0123456789";
 
 describe("crypto (keys at rest, keyed hashes)", () => {
   it("seals with a fresh IV each time and unseals back", () => {

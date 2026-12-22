@@ -159,4 +159,56 @@ describe("write ledger (section 8)", () => {
     expect(await decide(deps(), p.conversationId, p.proposalId, 0)).toMatchObject({ ok: false, reason: "SLOT_OVER" });
     expect(await opsOf(p.proposalId)).toHaveLength(0);
   });
+  it("a newer decision supersedes an older one still pending on the same AWB: the TMS ends on the newer", async () => {
+    const a = awb(14);
+    const first = await propose(a, [reattempt("evening")]);
+    await decide(deps(), first.conversationId, first.proposalId, 0);
+    mock.fail = { reads: 99, writes: 0, writeMode: "500", unwritten: 99 }; // nothing lands, and no GET can tell
+    expect((await execute(deps(), first.proposalId)).outcome).toBe("pending");
+    mock.fail = { reads: 0, writes: 0, writeMode: "500" };
+    const second = await propose(a, [reattempt("morning")], first.conversationId);
+    await decide(deps(), second.conversationId, second.proposalId, 0);
+    expect((await execute(deps(), second.proposalId)).outcome).toBe("done");
+    clock += 61_000;
+    expect(await resumePending(deps())).toBe(0);
+    expect(await opsOf(first.proposalId)).toMatchObject([{ status: "superseded" }]);
+    expect(mock.tenant(key).shipments.get(a)?.next_attempt).toEqual({ date: TUESDAY, slot: "morning" });
+    expect(tmsEvents(a, "REATTEMPT_SCHEDULED")).toHaveLength(1);
+  });
+
+  it("row 22: the opt-out goes out even when the instruction before it is refused", async () => {
+    const a = awb(15);
+    const { proposalId } = await confirmed(a, [{ op: "address", body: { line1: "B-17", landmark: null, pincode: "400021" } }, { op: "opt-out", body: {} }]);
+    const r = await execute(deps(), proposalId);
+    expect(r.ops).toEqual([{ op: "address", status: "failed", code: "BAD_ADDRESS" }, { op: "opt-out", status: "done", code: null }]);
+    expect(mock.tenant(key).shipments.get(a)?.opted_out).toBe(true);
+  });
+
+  it("row 22: the opt-out goes out even while the instruction before it is still pending", async () => {
+    const a = awb(16);
+    const { proposalId } = await confirmed(a, [reattempt("evening"), { op: "opt-out", body: {} }]);
+    mock.fail = { reads: 1, writes: 0, writeMode: "500", unwritten: 5 }; // all 5 re-attempt tries fail unwritten
+    const r = await execute(deps(), proposalId);
+    expect(r).toEqual({ outcome: "pending", ops: [{ op: "reattempt", status: "pending", code: null }, { op: "opt-out", status: "done", code: null }] });
+    expect(mock.tenant(key).shipments.get(a)?.opted_out).toBe(true);
+  });
+
+  it("deciding an opt-out leaves the conversation opted out", async () => {
+    const a = awb(17);
+    const p = await propose(a, [{ op: "opt-out", body: {} }]);
+    await t.db.update(conversations).set({ phase: "opted_out" }).where(eq(conversations.id, p.conversationId));
+    expect((await decide(deps(), p.conversationId, p.proposalId, 0)).ok).toBe(true);
+    const [c] = await t.db.select().from(conversations).where(eq(conversations.id, p.conversationId));
+    expect(c?.phase).toBe("opted_out");
+  });
+
+  it("one turn deadline covers the write, its retries and the reconcile GET", async () => {
+    const a = awb(18);
+    const { proposalId } = await confirmed(a, [reattempt("evening")]);
+    mock.fail = { reads: 99, writes: 99, writeMode: "hang" };
+    const tms = tmsClient({ baseUrl: mock.url, apiKey: key, keyHash: hash("tms-key", key), db: t.db, attemptTimeoutMs: 5_000 });
+    const started = Date.now();
+    expect((await execute({ ...deps(), tms, now: () => new Date() }, proposalId, { deadline: started + 1_000 })).outcome).toBe("pending");
+    expect(Date.now() - started).toBeLessThan(1_800);
+  });
 });

@@ -2,8 +2,9 @@
 // 30 for work a customer is waiting on, 12 for background work, so background work yields.
 // The minute comes from the injected clock (tests freeze time); Machines are NTP-synced.
 // ponytail: fixed windows on two clocks (ours, the TMS's) can overflow at a minute boundary when they drift apart
-// (this laptop ran 1.7 s ahead of the TMS); the 429 path absorbs it. If 429s cluster at boundaries, learn the
-// TMS clock offset from its Date header.
+// (this laptop ran 1.7 s ahead of the TMS). The 429 that follows has a short Retry-After, and tms.ts then waits it
+// out without closing our new minute (SKEW_MARGIN_MS). If 429s cluster at boundaries, learn the TMS clock offset
+// from its Date header.
 import { sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { tmsRate } from "./schema.js";

@@ -11,7 +11,7 @@ import postgres from "postgres";
 import type { Db } from "../../src/server/db.js";
 import * as schema from "../../src/server/schema.js";
 
-process.env.APP_SECRET ??= "test-only-secret-0123456789abcdef0123456789";
+process.env.APP_ENCRYPTION_KEY ??= "test-only-secret-0123456789abcdef0123456789";
 const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 export const REAL_POSTGRES = Boolean(process.env.TEST_DATABASE_URL);
 

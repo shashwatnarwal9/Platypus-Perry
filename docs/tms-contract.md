@@ -64,6 +64,7 @@ Payment link format: `https://pay.dellivery.example/<AWB>`.
 
 - Today's date with a slot that is over: "today, morning" accepted at 09:22 IST.
 - A second RTO, a re-attempt after an RTO, a second opt-out, a second prepaid switch. Each adds an event; the second prepaid switch returns the same link and adds a second `PAYMENT_LINK_SENT`.
+- A re-attempt after an RTO turns the shipment back to `REATTEMPT_SCHEDULED` with the new `next_attempt` (22 Dec, 5-call probe: events `DELIVERY_FAILED`, `RTO_CONFIRMED`, `REATTEMPT_SCHEDULED`). The contract suite now asserts it, because the §9.7 row 15 undo depends on it.
 - A city that doesn't match the pincode (Chennai with 400099).
 - Missing `city`: the old city is kept. Missing `landmark`: it becomes null.
 

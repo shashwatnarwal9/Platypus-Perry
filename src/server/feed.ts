@@ -32,7 +32,9 @@ async function store(d: LedgerDeps, items: NdrItem[]): Promise<number> {
 }
 
 // poll (every 60 s): page 1 for the total, then from the last page back until a page holds only known NDRs.
-export async function poll(d: LedgerDeps, opts: CallOpts = {}): Promise<{ fresh: number; pages: number } | null> {
+// A page that can't be read ends the poll with `incompleteAt`; pass it back as `mustReach` next time, so that
+// poll reads past the pages it now knows down to the one it missed, instead of stopping at the last page.
+export async function poll(d: LedgerDeps, opts: CallOpts = {}, mustReach = 0): Promise<{ fresh: number; pages: number; incompleteAt: number | null } | null> {
   const o = background(d, opts);
   const first = await d.tms.page(1, o);
   if (!first.ok) return null;
@@ -40,13 +42,13 @@ export async function poll(d: LedgerDeps, opts: CallOpts = {}): Promise<{ fresh:
   let pages = 1;
   for (let p = Math.ceil(first.body.total / PER_PAGE); p > 1; p--) {
     const r = await d.tms.page(p, o);
-    if (!r.ok) break; // the next poll goes on from here
+    if (!r.ok) return { fresh, pages, incompleteAt: p };
     pages++;
     const n = await store(d, r.body.data);
     fresh += n;
-    if (n === 0 && r.body.data.length > 0) break;
+    if (n === 0 && r.body.data.length > 0 && p <= (mustReach || Number.POSITIVE_INFINITY)) break; // all known, and past the missed page
   }
-  return { fresh, pages };
+  return { fresh, pages, incompleteAt: null };
 }
 
 // sweep (hourly): every page from the last to the first. Page 1 is read again at the end, because items shift into it.

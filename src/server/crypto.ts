@@ -1,10 +1,10 @@
 // TMS keys are encrypted at rest (AES-256-GCM); keys, phones and AWBs are compared by keyed hash.
-// Both keys derive from APP_SECRET, which lives in Fly secrets and .env only.
+// Both keys derive from APP_ENCRYPTION_KEY, which lives in Fly secrets and .env only.
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 
 function derive(purpose: string): Buffer {
-  const secret = process.env.APP_SECRET;
-  if (!secret || secret.length < 32) throw new Error("APP_SECRET must be set, 32 characters or more");
+  const secret = process.env.APP_ENCRYPTION_KEY;
+  if (!secret || secret.length < 32) throw new Error("APP_ENCRYPTION_KEY must be set, 32 characters or more");
   return Buffer.from(hkdfSync("sha256", secret, "", purpose, 32));
 }
 
