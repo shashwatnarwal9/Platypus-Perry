@@ -1,0 +1,65 @@
+// Section 8, feed sync. New NDRs are appended to the last page and closing ones shift later items towards page 1,
+// so read from the last page back and upsert by ndr_id. Reading forwards skips NDRs (T13 shows it).
+// Background priority, with minutes of deadline: a 2,000-NDR sweep is 41 requests, more than a minute's quota.
+import { sql } from "drizzle-orm";
+import { hash } from "./crypto.js";
+import type { LedgerDeps } from "./ledger.js";
+import { ndrs } from "./schema.js";
+import type { CallOpts, NdrItem } from "./tms.js";
+
+const PER_PAGE = 50;
+const background = (d: LedgerDeps, opts: CallOpts): CallOpts => ({ priority: "background", deadline: d.now().getTime() + 10 * 60_000, ...opts });
+
+// Upserts a page; returns how many NDRs were new.
+async function store(d: LedgerDeps, items: NdrItem[]): Promise<number> {
+  if (items.length === 0) return 0;
+  const at = d.now();
+  const rows = items.map((n) => ({
+    tenantId: d.tenantId,
+    ndrId: n.ndr_id,
+    awb: n.awb,
+    phoneHash: hash("phone", n.customer.phone.replace(/\D/g, "").slice(-10)),
+    data: n,
+    firstSeenAt: at,
+    lastSeenAt: at,
+  }));
+  const out = await d.db
+    .insert(ndrs)
+    .values(rows)
+    .onConflictDoUpdate({ target: [ndrs.tenantId, ndrs.ndrId], set: { lastSeenAt: at, data: sql`excluded.data` } })
+    .returning({ fresh: sql<boolean>`xmax = 0` });
+  return out.filter((r) => r.fresh).length;
+}
+
+// poll (every 60 s): page 1 for the total, then from the last page back until a page holds only known NDRs.
+export async function poll(d: LedgerDeps, opts: CallOpts = {}): Promise<{ fresh: number; pages: number } | null> {
+  const o = background(d, opts);
+  const first = await d.tms.page(1, o);
+  if (!first.ok) return null;
+  let fresh = await store(d, first.body.data);
+  let pages = 1;
+  for (let p = Math.ceil(first.body.total / PER_PAGE); p > 1; p--) {
+    const r = await d.tms.page(p, o);
+    if (!r.ok) break; // the next poll goes on from here
+    pages++;
+    const n = await store(d, r.body.data);
+    fresh += n;
+    if (n === 0 && r.body.data.length > 0) break;
+  }
+  return { fresh, pages };
+}
+
+// sweep (hourly): every page from the last to the first. Page 1 is read again at the end, because items shift into it.
+export async function sweep(d: LedgerDeps, opts: CallOpts = {}): Promise<{ pages: number } | null> {
+  const o = background(d, opts);
+  const first = await d.tms.page(1, o);
+  if (!first.ok) return null;
+  let pages = 0;
+  for (let p = Math.ceil(first.body.total / PER_PAGE); p >= 1; p--) {
+    const r = await d.tms.page(p, o);
+    if (!r.ok) return null; // a gap: the next sweep covers it
+    await store(d, r.body.data);
+    pages++;
+  }
+  return { pages };
+}
