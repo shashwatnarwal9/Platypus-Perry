@@ -46,6 +46,7 @@ Not blocking:
 5. Desk contact text. Until then: "reply HELP and our team will talk to you here".
 6. Comments on `docs/discovery.md` (not waiting for them).
 7. Answers to the open questions below.
+8. Stitch's `DESIGN.md`. The `stitch` MCP serves this project's nine screens as HTML only: `list_design_systems` is empty and the screens have no stored screenshots. I rendered the HTML to `docs/design/stitch/*.png` and took the tokens from the screens' Tailwind config, which matches UI §5. An export of `DESIGN.md` (UI §3 offers a ZIP) would add its component states and "Voice & Content Strategy"; until then I follow the screens and UI §5 to §9.
 
 ## Open questions for the user
 
