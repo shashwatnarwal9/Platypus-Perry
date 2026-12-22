@@ -1,4 +1,5 @@
 // Section 9.4: IST for everything, from the injected clock. Valid: today to +3 days, not Sunday, slot not over.
+import type { Lang } from "./lang.js";
 export type Slot = "morning" | "afternoon" | "evening";
 export const SLOTS: readonly Slot[] = ["morning", "afternoon", "evening"];
 
@@ -15,4 +16,73 @@ export function slotProblem(date: string, slot: string, now: Date, lastCall = LA
   if (!SLOTS.includes(slot as Slot)) return "BAD_SLOT";
   if (date === istDate(now) && istTime(now) >= lastCall[slot as Slot]) return "SLOT_OVER";
   return null;
+}
+
+// The day a customer named (the LLM and the rules parser both return this symbol, never a computed date).
+export type DayKind = "none" | "today" | "tomorrow" | "day_after_tomorrow" | "in_3_days" | "weekday" | "date" | "later";
+export interface DayRef {
+  kind: DayKind;
+  weekday?: number | null; // 0 = Sunday
+  day_of_month?: number | null;
+  month?: number | null; // 1 to 12
+}
+
+const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+export const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
+const ymd = (y: number, m: number, d: number) => {
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? t.toISOString().slice(0, 10) : null;
+};
+const OFFSET: Partial<Record<DayKind, number>> = { today: 0, tomorrow: 1, day_after_tomorrow: 2, in_3_days: 3, later: 7 };
+
+// The IST date for a named day. A past day or one beyond the window comes back as it is: slotProblem says why.
+export function resolveDay(day: DayRef, now: Date): string | null {
+  const today = istDate(now);
+  const off = OFFSET[day.kind];
+  if (off !== undefined) return addDays(today, off);
+  if (day.kind === "weekday") return day.weekday == null ? null : addDays(today, (day.weekday - weekdayOf(today) + 7) % 7);
+  if (day.kind !== "date" || !day.day_of_month) return null;
+  const [y, m] = today.split("-").map(Number) as [number, number];
+  if (day.month) {
+    const d = ymd(y, day.month, day.day_of_month);
+    return d && d < addDays(today, -60) ? ymd(y + 1, day.month, day.day_of_month) : d; // "2 Jan" said in December
+  }
+  const d = ymd(y, m, day.day_of_month); // "23 tareekh": this month, or next month once it has passed
+  if (d && d >= today) return d;
+  return m === 12 ? ymd(y + 1, 1, day.day_of_month) : ymd(y, m + 1, day.day_of_month);
+}
+
+const windowDays = (now: Date) => [0, 1, 2, 3].map((n) => istDate(now, n));
+
+// Section 9.7 row 4: one valid alternative with the same slot: the next valid day if it is inside the window,
+// else the last valid day before it.
+export function alternative(date: string, slot: Slot, now: Date, lastCall = LAST_CALL): string | null {
+  const ok = windowDays(now).filter((d) => slotProblem(d, slot, now, lastCall) === null);
+  return ok.find((d) => d > date) ?? ok.filter((d) => d < date).at(-1) ?? null;
+}
+
+// Row 3: the earliest valid day for a slot, or the earliest valid day and slot.
+export function earliest(now: Date, slot?: Slot, lastCall = LAST_CALL): { date: string; slot: Slot } | null {
+  for (const date of windowDays(now)) for (const s of slot ? [slot] : SLOTS) if (slotProblem(date, s, now, lastCall) === null) return { date, slot: s };
+  return null;
+}
+
+// Every read-back shows weekday and date: "Thu, 24 Dec" (Appendix A).
+const WEEKDAYS: Record<Lang, string[]> = {
+  en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+  hinglish: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+  hi: ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"],
+  ta: ["ஞாயிற்றுக்கிழமை", "திங்கட்கிழமை", "செவ்வாய்க்கிழமை", "புதன்கிழமை", "வியாழக்கிழமை", "வெள்ளிக்கிழமை", "சனிக்கிழமை"],
+};
+const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS: Record<Lang, string[]> = {
+  en: EN_MONTHS,
+  hinglish: EN_MONTHS,
+  hi: ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"],
+  ta: ["ஜனவரி", "பிப்ரவரி", "மார்ச்", "ஏப்ரல்", "மே", "ஜூன்", "ஜூலை", "ஆகஸ்ட்", "செப்டம்பர்", "அக்டோபர்", "நவம்பர்", "டிசம்பர்"],
+};
+export function formatDay(date: string, lang: Lang): string {
+  const [, m, d] = date.split("-").map(Number) as [number, number, number];
+  const [wd, mon] = [WEEKDAYS[lang][weekdayOf(date)], MONTHS[lang][m - 1]];
+  return lang === "ta" ? `${wd} (${d} ${mon})` : `${wd}, ${d} ${mon}`;
 }
