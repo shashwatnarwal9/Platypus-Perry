@@ -2,15 +2,19 @@
 // dependencies; tests and the eval harness build the same app around the mock TMS and PGlite.
 import { timingSafeEqual } from "node:crypto";
 import type { Server } from "node:http";
+import { join } from "node:path";
 import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { html } from "hono/html";
+import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import type { Lang } from "../core/lang.js";
 import type { Ask } from "../core/policy.js";
-import { CHAT_PAGE, chipsFor } from "../web/chat.js";
+import { chipsFor } from "../core/chips.js";
+import { render } from "../core/templates.js";
+import { type ConsoleOpts, consoleRoutes } from "./console.js";
 import { chatConversation, hash, seal, unseal } from "./crypto.js";
 import type { Db } from "./db.js";
 import { type EngineCfg, type EngineDeps, handleInbound, startConversation, type Tenant } from "./engine.js";
@@ -43,6 +47,8 @@ export interface AppDeps {
   startedAt: Date;
   webhookSecret?: string | undefined; // WEBHOOK_SECRET, the webhook's path segment: without it there is no webhook
   doorbell?: () => void; // runs the poll now (serveApp's kick)
+  console?: ConsoleOpts; // section 12's console API; without it, only the hooks, the chat and health
+  webRoot?: string; // the built pages (vite build), relative to the working directory
 }
 
 // The webhook payload's shape, to record it in docs/tms-contract.md: keys and types, values only for ids and times.
@@ -75,6 +81,9 @@ export async function tenantFor(db: Db, key: string, kind: Tenant["kind"]): Prom
 export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown> } {
   const { db } = a.engine;
   const app = new Hono();
+  app.use("*", secureHeaders());
+  const desk = a.console ? consoleRoutes(a.engine, a.console) : null;
+  if (desk) app.route("/api", desk.app);
   // Turns keep running after their client leaves; SIGTERM waits for them.
   const inflight = new Set<Promise<unknown>>();
   const track = <T>(p: Promise<T>, hook: string) => {
@@ -126,10 +135,11 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
     const said = conv.language ?? ctx.lang ?? "en";
     const language: Lang = said === "hi" || said === "hinglish" || said === "ta" ? said : "en";
     const chips = conv.phase === "opted_out" ? [] : chipsFor(language, ctx.ask ?? "none", conv.pendingProposal != null);
-    return { brand: ctx.facts?.brand ?? "", language, messages: thread, chips };
+    const brand = ctx.facts?.brand ?? "";
+    const ui = { header: render(language, [["ui.header", { brand }]]).text, placeholder: render(language, ["ui.placeholder"]).text, send: render(language, ["ui.send"]).text, demo: render(language, ["ui.demo"]).text, messages: render(language, ["ui.messages"]).text };
+    return { brand, language, messages: thread, chips, demo: conv.source === "demo", ui };
   };
   const badLink = () => err(404, "NOT_FOUND", "This link isn't valid.");
-  app.get("/chat/:token", (c) => c.html(CHAT_PAGE));
   app.get("/api/chat/:token", async (c) => {
     const id = chatConversation(c.req.param("token"));
     const v = id ? await chatView(id) : null;
@@ -173,18 +183,6 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
     });
   });
 
-  // ponytail: a placeholder until the console (Phase 5) takes this route.
-  app.get("/", async (c) => {
-    const h = await health();
-    return c.html(
-      html`<!doctype html>
-        <html lang="en">
-          <head><meta charset="utf-8" /><title>Dellivery NDR Rescue</title></head>
-          <body><h1>Dellivery NDR Rescue</h1><p>Database: ${h.ok ? "connected" : "error (see logs)"}</p></body>
-        </html>`,
-    );
-  });
-
   if (a.hooks) {
     app.post("/api/eval/conversations", async (c) => {
       const body = StartBody.safeParse(await c.req.json().catch(() => null));
@@ -220,7 +218,30 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
       );
     });
   }
-  return { app, drain: () => Promise.all([...inflight]) };
+  // The pages (src/web, built by vite into dist/web): hashed assets cached for good, every other path gets the app's
+  // index.html and the browser routes it.
+  const web = a.webRoot ?? "dist/web";
+  const assets = serveStatic({ root: web, onFound: (_p, c) => c.header("cache-control", "public, max-age=31536000, immutable") });
+  const files = serveStatic({ root: web });
+  const index = serveStatic({ path: join(web, "index.html"), onFound: (_p, c) => c.header("cache-control", "no-cache") });
+  // A path ending in a file type is a file (404 if missing); any other path is a page. Chat tokens end in hex, which
+  // no extension here can match.
+  const FILE = /\.(?:ico|png|svg|txt|js|css|woff2?|map|json|webmanifest)$/u;
+  const none = async () => {};
+  app.use("/assets/*", assets);
+  app.get("*", async (c, next) => {
+    if (c.req.path.startsWith("/api/")) return next();
+    const res = FILE.test(c.req.path) ? await files(c, none) : await index(c, none);
+    return res ?? c.notFound();
+  });
+
+  return {
+    app,
+    drain: () => {
+      desk?.close(); // open event streams would hold the server open
+      return Promise.all([...inflight]);
+    },
+  };
 }
 
 // ---- jobs (section 7): each under a lease in job_leases, so two Machines never run the same job at once ---------

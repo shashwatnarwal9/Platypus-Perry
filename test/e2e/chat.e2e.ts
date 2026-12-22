@@ -1,5 +1,5 @@
-// Gate 4: the web chat works on a phone. A real page in phone-sized Chromium against the in-process app: the
-// opener, a chip, a typed yes, the booking in the TMS.
+// Gate 4, on the React chat (UI §7): the web chat works on a phone. A real page in phone-sized Chromium against the
+// in-process app: the opener, a chip, a typed yes, the booking in the TMS. Needs `vite build` first (npm run test:e2e).
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import { expect, test } from "@playwright/test";
@@ -32,34 +32,42 @@ async function begin(language: string) {
 test("a customer books a re-attempt from a phone: a chip, then a typed yes", async ({ page }) => {
   const c = await begin("hi");
   await page.goto(c.url);
-  await expect(page.locator(".msg.bot")).toHaveCount(1);
-  await expect(page.locator("#chips button")).toHaveText(["कल सुबह", "कल शाम", "STOP"]);
+  const bot = page.locator('[data-author="bot"]');
+  const customer = page.locator('[data-author="customer"]');
+  await expect(bot).toHaveCount(1);
   await expect(page.locator("html")).toHaveAttribute("lang", "hi");
+  await expect(page.getByRole("banner")).toContainText("Dellivery");
+  await expect(page.getByText("Demo · test parcel")).toHaveCount(0); // not a demo conversation
+  const chipsNow = () => page.locator("button:not([type=submit])").allInnerTexts();
+  expect(await chipsNow()).toEqual(["कल सुबह", "कल शाम", "STOP"]);
 
   await page.getByRole("button", { name: "कल सुबह" }).tap();
-  await expect(page.locator(".msg.customer")).toHaveCount(1);
-  await expect(page.locator(".msg.customer")).toContainText("कल सुबह"); // and its time, 10:30 am IST
-  await expect(page.locator(".msg.bot")).toHaveCount(2);
-  await expect(page.locator("#chips button")).toHaveText(["हाँ", "नहीं", "STOP"]);
+  await expect(customer).toHaveCount(1);
+  await expect(customer).toContainText("कल सुबह");
+  await expect(bot).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "हाँ" })).toBeVisible();
+  expect(await chipsNow()).toEqual(["हाँ", "नहीं", "STOP"]);
   await page.screenshot({ path: test.info().outputPath("chat-proposal.png") });
 
-  await page.getByRole("textbox", { name: "Message" }).fill("हाँ");
-  await page.getByRole("button", { name: "Send" }).tap();
-  await expect(page.locator(".msg.bot")).toHaveCount(3);
-  await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("");
+  const box = page.getByRole("textbox", { name: "संदेश लिखिए" });
+  await box.fill("हाँ");
+  await page.getByRole("button", { name: "भेजें" }).tap();
+  await expect(bot).toHaveCount(3);
+  await expect(box).toHaveValue("");
   expect(c.booked()).toBe(1);
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true); // no sideways scrolling
-  await expect(page.locator("#composer")).toBeInViewport();
+  await expect(box).toBeInViewport();
   await page.screenshot({ path: test.info().outputPath("chat-booked.png") });
 });
 
 test("Tamil renders, and a bad link says so instead of failing silently", async ({ page }) => {
   const c = await begin("ta");
   await page.goto(c.url);
-  await expect(page.locator("#chips button").first()).toHaveText("நாளை காலை");
+  await expect(page.getByRole("button", { name: "நாளை காலை" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "செய்தியை எழுதுங்கள்" })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("chat-tamil.png") });
   await page.goto(`${c.url.slice(0, -1)}${c.url.endsWith("0") ? "1" : "0"}`);
-  await expect(page.locator("#notice")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
+  await expect(page.getByRole("alert")).toContainText("This link isn't valid.");
+  await expect(page.getByRole("textbox")).toHaveCount(0);
 });

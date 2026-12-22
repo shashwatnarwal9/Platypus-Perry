@@ -379,6 +379,12 @@ const T = {
     hi: "आपके {brand} पार्सल के बारे में एक याद-दिहानी।",
     ta: "உங்கள் {brand} பார்சல் குறித்து ஒரு நினைவூட்டல்.",
   },
+  // The chat page's own words (UI section 9), shown on the page and never sent as messages.
+  "ui.header": { en: "About your {brand} order", hinglish: "Aapke {brand} order ke baare mein", hi: "आपके {brand} ऑर्डर के बारे में", ta: "உங்கள் {brand} ஆர்டர் பற்றி" },
+  "ui.placeholder": { en: "Type a message", hinglish: "Message likhiye", hi: "संदेश लिखिए", ta: "செய்தியை எழுதுங்கள்" },
+  "ui.send": { en: "Send", hinglish: "Bhejiye", hi: "भेजें", ta: "அனுப்பு" },
+  "ui.demo": { en: "Demo · test parcel", hinglish: "Demo · test parcel", hi: "डेमो · टेस्ट पार्सल", ta: "டெமோ · சோதனை பார்சல்" },
+  "ui.messages": { en: "Messages", hinglish: "Messages", hi: "संदेश", ta: "செய்திகள்" },
 } satisfies Record<string, Text>;
 
 export type TemplateId = keyof typeof T;

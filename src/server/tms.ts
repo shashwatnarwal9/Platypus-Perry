@@ -63,7 +63,7 @@ export interface TmsDeps {
   attemptTimeoutMs?: number;
 }
 export interface Attempt {
-  status: number | "timeout" | "network";
+  status: number | "timeout" | "network" | "lost"; // lost: Try it's simulated network loss, the TMS answered and we dropped it
   ms: number;
   replayed: boolean;
 }
@@ -71,6 +71,7 @@ export interface CallOpts {
   priority?: "interactive" | "outreach" | "background";
   deadline?: number; // epoch ms; default: 55 s from now (TURN_BUDGET_MS)
   onAttempt?: (a: Attempt) => void;
+  loseFirstResponse?: boolean; // Try it (section 12): a write's first answer is thrown away, as if the network lost it
 }
 export type TmsResult<T> =
   | { ok: true; body: T; replayed: boolean; attempts: number }
@@ -118,6 +119,12 @@ export function tmsClient(deps: TmsDeps) {
         });
         const text = await res.text();
         const replayed = res.headers.get("idempotent-replay") === "true";
+        if (opts.loseFirstResponse && method === "POST" && attempts === 1) {
+          // The write happened; we act as if its answer never came, so the retry carries the same key.
+          opts.onAttempt?.({ status: "lost", ms: Date.now() - started, replayed });
+          await d.sleep(delay);
+          continue;
+        }
         opts.onAttempt?.({ status: res.status, ms: Date.now() - started, replayed });
         let json: unknown;
         try {
@@ -154,6 +161,8 @@ export function tmsClient(deps: TmsDeps) {
     shipment: (awb: string, opts: CallOpts = {}) => request("GET", `/v1/shipments/${enc(awb)}`, Shipment, opts),
     write: (awb: string, op: OpType, body: object, idempotencyKey: string, opts: CallOpts = {}) =>
       request("POST", `/v1/shipments/${enc(awb)}/${op}`, WriteResult, opts, body, idempotencyKey),
+    // Try it: a fresh sandbox NDR, a clone of the tenant's first seeded one (docs/tms-contract.md).
+    sandboxNdr: (body: { reason_code: string; language: string; customer_name?: string }, opts: CallOpts = {}) => request("POST", "/v1/sandbox/ndr", NdrItem, opts, body),
     // Section 8: cache pincode answers for 24 hours (serviceability is the same for every tenant).
     async pincode(pincode: string, opts: CallOpts = {}): Promise<TmsResult<z.infer<typeof Pincode>>> {
       const since = new Date(d.now().getTime() - 86_400_000);

@@ -50,6 +50,7 @@ export const conversations = pgTable(
     phase: text("phase").notNull().default("awaiting_customer"),
     control: text("control").notNull().default("bot"),
     controlVersion: integer("control_version").notNull().default(0),
+    controlBy: text("control_by"), // the desk agent holding control: two can't hold one conversation (section 12)
     language: text("language"),
     pendingProposal: jsonb("pending_proposal"),
     outcome: text("outcome"),
@@ -159,6 +160,20 @@ export const tmsRate = pgTable(
     used: integer("used").notNull(),
   },
   (t) => [primaryKey({ columns: [t.keyHash, t.minute] })],
+);
+
+// Section 11.2: who looked at what. Reveals, sign-ins, takeovers, the desk's messages and writes.
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    actor: text("actor").notNull(), // the signed-in email, or "demo"
+    action: text("action").notNull(),
+    conversationId: uuid("conversation_id"),
+    detail: jsonb("detail").notNull().default({}),
+    at: ts("at").notNull(),
+  },
+  (t) => [index().on(t.conversationId, t.at)],
 );
 
 export const pincodeCache = pgTable("pincode_cache", {

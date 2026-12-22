@@ -1,0 +1,186 @@
+// UI §6 timeline notes, the Why panel (section 12) and the "TMS CONFIRMED" stamp. Notes come from the stored
+// timeline events, so the console, the report and Try it tell the same story.
+import type * as React from "react";
+import { LANG_LABEL, REASON_LABEL, type ConversationView, type OpView, type Why, whyPanels } from "../../core/view";
+import { cn } from "../lib/utils";
+import { day, when } from "../lib/time";
+import { ReplayedChip } from "./tags";
+
+export type Tone = "bot" | "customer" | "tms" | "problem" | "desk" | "done" | "muted";
+export interface Note {
+  id: string;
+  at: string;
+  tone: Tone;
+  title: string;
+  who: "TMS" | "Bot" | "Customer" | "Desk";
+  detail?: string;
+  replayed?: boolean;
+  why?: Why;
+}
+const OP_NAME: Record<string, string> = { reattempt: "Booking", address: "Address fix", "payment-mode": "Prepaid switch", rto: "Return", "opt-out": "Opt-out" };
+const SLOT: Record<string, string> = { morning: "morning", afternoon: "afternoon", evening: "evening" };
+const LANDED = new Set(["done", "noop", "reconciled"]);
+
+export function landedText(o: OpView) {
+  const b = o.body as { date?: string; slot?: string; pincode?: string; line1?: string };
+  if (o.opType === "reattempt") return `Re-attempt booked for ${b.date ? day(`${b.date}T06:30:00Z`) : "the new day"}${b.slot ? `, ${SLOT[b.slot] ?? b.slot}` : ""}`;
+  if (o.opType === "address") return `Address updated${b.pincode ? ` · ${b.pincode}` : ""}`;
+  if (o.opType === "payment-mode") return "Switched to prepaid";
+  if (o.opType === "rto") return "Return to the brand confirmed";
+  return "Opted out in the TMS";
+}
+
+export function buildNotes(v: Pick<ConversationView, "failedAt" | "reason" | "remark" | "attempt" | "timeline" | "ops" | "thread" | "language">): Note[] {
+  const why = new Map<string, Why>();
+  for (const w of whyPanels(v)) for (const o of w.ops) why.set(o.id, w);
+  const opById = new Map(v.ops.map((o) => [o.id, o]));
+  const tries = new Map<string, number>();
+  const notes: Note[] = [{ id: "failed", at: v.failedAt, tone: "tms", who: "TMS", title: `Delivery failed · ${REASON_LABEL[v.reason] ?? v.reason}`, detail: `Attempt ${v.attempt}${v.remark ? `, "${v.remark}"` : ""}` }];
+  let openerSent = false;
+  for (const e of v.timeline) {
+    const d = e.detail as Record<string, unknown>;
+    const id = String(e.id);
+    const op = opById.get(String(d.operation_id ?? ""));
+    const ids = (d.templates as string[] | undefined) ?? [];
+    switch (e.kind) {
+      case "message_out": {
+        if (d.author === "desk") {
+          notes.push({ id, at: e.at, tone: "desk", who: "Desk", title: "Desk sent a message" });
+          break;
+        }
+        if (ids.includes("remind")) break; // the reminder event says it
+        const title = !openerSent ? `Opener sent in ${LANG_LABEL[v.language]}` : ids.some((t) => t.startsWith("rb.")) ? "Read-back sent" : ids.some((t) => t.startsWith("done.")) ? "Confirmation sent" : "Reply sent";
+        openerSent = true;
+        notes.push({ id, at: e.at, tone: "bot", who: "Bot", title });
+        break;
+      }
+      case "message_in":
+        notes.push({ id, at: e.at, tone: "customer", who: "Customer", title: ((d.intents as string[] | undefined) ?? []).includes("confirm") ? "Customer said yes" : "Customer replied" });
+        break;
+      case "reminder":
+        notes.push({ id, at: e.at, tone: "bot", who: "Bot", title: "Reminder sent" });
+        break;
+      case "needs_human":
+        notes.push({ id, at: e.at, tone: "problem", who: "Bot", title: "Needs a person", detail: String(d.reason ?? "").replaceAll("_", " ") });
+        break;
+      case "opted_out":
+        notes.push({ id, at: e.at, tone: "muted", who: d.source === "tms" ? "TMS" : "Customer", title: d.source === "tms" ? "Opted out in the TMS" : "Customer opted out" });
+        break;
+      case "takeover":
+        notes.push({ id, at: e.at, tone: "desk", who: "Desk", title: `${String(d.by ?? "The desk")} took over` });
+        break;
+      case "handback":
+        notes.push({ id, at: e.at, tone: "desk", who: "Desk", title: "Handed back to the bot" });
+        break;
+      case "desk_write":
+        notes.push({ id, at: e.at, tone: "desk", who: "Desk", title: `Desk confirmed: ${((d.ops as string[] | undefined) ?? []).map((o) => OP_NAME[o] ?? o).join(", ")}` });
+        break;
+      case "tms_attempt": {
+        const key = String(d.operation_id);
+        const n = (tries.get(key) ?? 0) + 1;
+        tries.set(key, n);
+        const lost = d.status === "lost";
+        const name = OP_NAME[String(d.op)] ?? String(d.op);
+        notes.push({
+          id,
+          at: e.at,
+          tone: lost ? "problem" : "tms",
+          who: "TMS",
+          title: `${name} attempt ${n}${lost ? " · response lost (simulated)" : n > 1 ? " · same key" : ""}`,
+          detail: lost ? "Simulated network loss: the TMS did the write, the answer never arrived" : `HTTP ${String(d.status)} in ${String(d.ms ?? "?")} ms`,
+          replayed: d.replayed === true,
+        });
+        break;
+      }
+      case "tms_write":
+        if (op && LANDED.has(String(d.status)))
+          notes.push({ id, at: e.at, tone: "done", who: "TMS", title: landedText(op), ...(why.get(op.id) ? { why: why.get(op.id) } : {}) });
+        else notes.push({ id, at: e.at, tone: "problem", who: "TMS", title: `${OP_NAME[String(d.op)] ?? String(d.op)} not written`, detail: String(d.code ?? d.status ?? "") });
+        break;
+      case "tms_mismatch":
+        notes.push({ id, at: e.at, tone: "problem", who: "TMS", title: "The TMS shows something else", detail: "Check the shipment before telling the customer anything" });
+        break;
+      case "late_confirmation":
+        notes.push({ id, at: e.at, tone: "done", who: "TMS", title: "The TMS confirmed it later" });
+        break;
+      case "conversation_superseded":
+        notes.push({ id, at: e.at, tone: "muted", who: "TMS", title: "A newer failed delivery replaced this one" });
+        break;
+    }
+  }
+  return notes;
+}
+
+export const Stamp = ({ children, className }: { children: React.ReactNode; className?: string }) => (
+  <span className={cn("stamp inline-block -rotate-6 whitespace-nowrap rounded-sm px-2 py-0.5 font-label text-label-caps tracking-widest uppercase", className)}>{children}</span>
+);
+
+const NOTE_BG: Record<Tone, string> = {
+  bot: "bg-note-butter",
+  customer: "bg-note-mint",
+  tms: "bg-note-sky",
+  problem: "bg-note-butter border-l-4 border-red",
+  desk: "bg-note-sky",
+  done: "bg-surface-card border-2 border-ink shadow-hard",
+  muted: "bg-surface-sunken",
+};
+const DOT: Record<Tone, string> = { bot: "bg-amber", customer: "bg-green", tms: "bg-blue", problem: "bg-red", desk: "bg-blue", done: "bg-green", muted: "bg-muted" };
+
+export function TimelineNote({ n }: { n: Note }) {
+  return (
+    <li className={cn("rounded-md px-4 py-3", NOTE_BG[n.tone])}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 gap-3">
+          <span aria-hidden className={cn("mt-1.5 size-2.5 shrink-0 rounded-full", DOT[n.tone])} />
+          <div className="min-w-0">
+            <time dateTime={n.at} className="block font-mono text-mono-sm text-muted">
+              {when(n.at)}
+            </time>
+            <p className="font-label font-semibold">{n.title}</p>
+            {n.detail && <p className="text-body-sm text-muted">{n.detail}</p>}
+            {n.replayed && <ReplayedChip />}
+          </div>
+        </div>
+        {n.tone === "done" && <Stamp className="mt-1 shrink-0">TMS confirmed</Stamp>}
+      </div>
+      {n.why && <WhyPanel why={n.why} />}
+    </li>
+  );
+}
+
+export function WhyPanel({ why }: { why: Why }) {
+  const rows: [string, React.ReactNode][] = [];
+  if (why.by === "desk") rows.push(["Decided by", why.deskBy || "the desk"]);
+  if (why.understood) rows.push(["Understood", why.understood.gloss ?? why.understood.text]);
+  if (why.understood?.reader) rows.push(["Read by", why.understood.reader]);
+  rows.push(["Rule", why.rule]);
+  if (why.proposal) rows.push(["Proposal", why.proposal]);
+  if (why.yes) rows.push(["Customer's yes", why.yes.text]);
+  rows.push(["Operation", why.ops.map((o) => o.opType).join(", ")]);
+  rows.push(["Key", why.ops.map((o) => `…${o.key.slice(-6)}`).join(", ")]);
+  rows.push(["Attempts", why.attempts.length > 0 ? why.attempts.map((a) => String(a.status)).join(" → ") : "none yet"]);
+  rows.push(["Replay", why.replayed ? "yes: the TMS returned the first result" : "no"]);
+  return (
+    <details className="mt-3 border-t border-hairline pt-2" open>
+      <summary className="cursor-pointer font-label text-label-caps text-muted uppercase">Why</summary>
+      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-body-sm">
+        {rows.map(([k, val]) => (
+          <div key={k} className="contents">
+            <dt className="text-muted">{k}</dt>
+            <dd className="text-right">{val}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+export function Timeline({ notes, className }: { notes: Note[]; className?: string }) {
+  return (
+    <ol className={cn("flex flex-col gap-2", className)} aria-label="Timeline">
+      {notes.map((n) => (
+        <TimelineNote key={n.id} n={n} />
+      ))}
+    </ol>
+  );
+}

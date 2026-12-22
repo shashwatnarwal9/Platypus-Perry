@@ -479,3 +479,38 @@ For the Hindi and Tamil readers: please mark anything that sounds unnatural, too
 - **hi**: आपके Plum पार्सल के बारे में एक याद-दिहानी।
 - **hinglish**: Aapke Plum parcel ke baare mein ek reminder.
 - **ta**: உங்கள் Plum பார்சல் குறித்து ஒரு நினைவூட்டல்.
+
+## ui.header
+
+- **en**: About your Plum order
+- **hi**: आपके Plum ऑर्डर के बारे में
+- **hinglish**: Aapke Plum order ke baare mein
+- **ta**: உங்கள் Plum ஆர்டர் பற்றி
+
+## ui.placeholder
+
+- **en**: Type a message
+- **hi**: संदेश लिखिए
+- **hinglish**: Message likhiye
+- **ta**: செய்தியை எழுதுங்கள்
+
+## ui.send
+
+- **en**: Send
+- **hi**: भेजें
+- **hinglish**: Bhejiye
+- **ta**: அனுப்பு
+
+## ui.demo
+
+- **en**: Demo · test parcel
+- **hi**: डेमो · टेस्ट पार्सल
+- **hinglish**: Demo · test parcel
+- **ta**: டெமோ · சோதனை பார்சல்
+
+## ui.messages
+
+- **en**: Messages
+- **hi**: संदेश
+- **hinglish**: Messages
+- **ta**: செய்திகள்

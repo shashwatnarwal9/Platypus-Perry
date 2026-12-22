@@ -1,0 +1,340 @@
+// Section 12's console API: sign-in and Demo access, what each session may see, the queue, takeover and the desk's
+// actions through the same write path, reveal and the audit log, Try it, and the live feed. T29 is here too.
+import { and, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Reading } from "../../src/core/parse.js";
+import { chatToken } from "../../src/server/crypto.js";
+import { handleInbound, startConversation } from "../../src/server/engine.js";
+import { poll } from "../../src/server/feed.js";
+import type { LlmReader } from "../../src/server/llm.js";
+import { auditLog, conversations, messages, timelineEvents, tmsOperations } from "../../src/server/schema.js";
+import { type World, world } from "../helpers/world.js";
+
+let w: World;
+beforeAll(async () => {
+  w = await world({ at: "2026-12-21T05:00:10Z" }); // Monday 10:30 IST
+});
+afterAll(() => w.close());
+
+const MIN = 60_000;
+const feed = (x: World = w) => ({ db: x.db, tms: x.engine.tms(x.live), tenantId: x.live.id, now: x.now });
+// A live NDR in the feed (the poll stored it), with or without a conversation.
+async function live(over: Record<string, unknown> = {}, x: World = w) {
+  const n = x.mock.addNdr(x.liveKey, over);
+  await poll(feed(x));
+  return n;
+}
+async function liveConv(over: Record<string, unknown> = {}, x: World = w) {
+  const n = await live(over, x);
+  const s = await startConversation(x.engine, x.live, n.awb, "live");
+  if (!s.ok) throw new Error("start failed");
+  return { n, id: s.conversationId };
+}
+const row = async (id: string) => (await w.db.select().from(conversations).where(eq(conversations.id, id)))[0];
+const ago = (min: number) => new Date(w.now().getTime() - min * MIN).toISOString();
+const ids = (body: { rows: { id: string | null; awb: string }[] }) => body.rows.map((r) => r.id);
+
+describe("sign-in (section 11.5)", () => {
+  it("the console API needs a session", async () => {
+    expect((await w.app.request("/api/console/queue")).status).toBe(401);
+    expect((await w.app.request("/api/console/me")).status).toBe(401);
+  });
+
+  it("ops sign in with the password; a wrong one is refused; sign-ins go in the audit log", async () => {
+    const bad = await w.app.request("/api/auth/signin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "lead@example.com", password: "nope" }) });
+    expect(bad.status).toBe(401);
+    const s = await w.signIn("ops", "Lead@Example.com");
+    expect((await s.get("/api/console/me")).body).toEqual({ email: "lead@example.com", demo: false });
+    const audit = await w.db.select().from(auditLog).where(and(eq(auditLog.action, "sign_in"), eq(auditLog.actor, "lead@example.com")));
+    expect(audit.length).toBe(1);
+  });
+
+  it("a cookie that was changed is no session", async () => {
+    const s = await w.signIn("demo");
+    const [name, value = ""] = s.cookie.split("=");
+    const forged = `${name}=${encodeURIComponent(decodeURIComponent(value).replace('"demo":true', '"demo":false'))}`;
+    expect((await w.app.request("/api/console/me", { headers: { cookie: forged } })).status).toBe(401);
+  });
+
+  it("Demo access is a session limited to demo data", async () => {
+    const s = await w.signIn("demo");
+    expect((await s.get("/api/console/me")).body).toEqual({ email: "demo", demo: true });
+  });
+});
+
+describe("what each session sees", () => {
+  it("demo sees only demo and simulated conversations; ops hide eval unless they ask for it", async () => {
+    const liveC = await liveConv();
+    const evalKey = w.mock.addTenant();
+    const evalN = w.mock.addNdr(evalKey);
+    const evalId = (await w.start(evalN.awb, evalKey)).body.conversation_id as string;
+    const demo = await w.signIn("demo");
+    const tried = await demo.post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "en" });
+    expect(tried.status).toBe(200);
+    const demoId = tried.body.id as string;
+
+    const seenByDemo = ids((await demo.get("/api/console/queue")).body);
+    expect(seenByDemo).toContain(demoId);
+    expect(seenByDemo).not.toContain(liveC.id);
+    expect(seenByDemo).not.toContain(evalId);
+    expect((await demo.get(`/api/console/conversations/${liveC.id}`)).status).toBe(404);
+    expect(ids((await demo.get("/api/console/queue?source=eval")).body)).not.toContain(evalId);
+
+    const ops = await w.signIn("ops");
+    const seenByOps = ids((await ops.get("/api/console/queue")).body);
+    expect(seenByOps).toContain(liveC.id);
+    expect(seenByOps).toContain(demoId);
+    expect(seenByOps).not.toContain(evalId);
+    expect(ids((await ops.get("/api/console/queue?source=eval")).body)).toContain(evalId);
+  });
+});
+
+describe("queue (section 12)", () => {
+  it("order: needs a person, then second attempts, then higher COD, then oldest", async () => {
+    const brand = "Order Test Co";
+    const a = await live({ brand, attempt_no: 1, cod_amount: 100, attempted_at: ago(180) });
+    const b = await live({ brand, attempt_no: 1, cod_amount: 900, attempted_at: ago(60) });
+    const c = await live({ brand, attempt_no: 2, cod_amount: 50, attempted_at: ago(60) });
+    const d = await liveConv({ brand, attempt_no: 1, cod_amount: 10, attempted_at: ago(20) });
+    await w.db.update(conversations).set({ needsHuman: true, needsHumanReason: "asked_for_human" }).where(eq(conversations.id, d.id));
+    const ops = await w.signIn("ops");
+    const q = await ops.get(`/api/console/queue?brand=${encodeURIComponent(brand)}`);
+    expect(q.body.rows.map((r: { awb: string }) => r.awb)).toEqual([d.n.awb, c.awb, b.awb, a.awb]);
+    expect(q.body.rows[0]).toMatchObject({ phase: "needs_person", brand, id: d.id });
+    expect(q.body.rows[3]).toMatchObject({ phase: "new", id: null, cod: 100, attempt: 1 });
+  });
+
+  it("marks rows not contacted within 30 min and rows unresolved after 2 h", async () => {
+    const brand = "Flag Test Co";
+    const late = await live({ brand, attempted_at: ago(45) });
+    const fresh = await live({ brand, attempted_at: ago(10) });
+    const open = await liveConv({ brand, attempted_at: ago(180) });
+    const booked = await liveConv({ brand, attempted_at: ago(180) });
+    await handleInbound(w.engine, booked.id, "tomorrow evening");
+    await handleInbound(w.engine, booked.id, "yes");
+    const ops = await w.signIn("ops");
+    const rows = (await ops.get(`/api/console/queue?brand=${encodeURIComponent(brand)}`)).body.rows as { awb: string; flags: { late30: boolean; open2h: boolean }; phase: string }[];
+    const by = (awb: string) => rows.find((r) => r.awb === awb);
+    expect(by(late.awb)?.flags).toEqual({ late30: true, open2h: false });
+    expect(by(fresh.awb)?.flags).toEqual({ late30: false, open2h: false });
+    expect(by(open.n.awb)?.flags).toEqual({ late30: false, open2h: true });
+    expect(by(booked.n.awb)).toMatchObject({ phase: "booked", flags: { late30: false, open2h: false } });
+  });
+
+  it("filters by phase, reason, language and AWB; ids= gives just those rows", async () => {
+    const one = await liveConv({ reason_code: "COD_NOT_READY", customer: { name: "Filter One", phone: "9000011111", preferred_language: "ta" } });
+    const two = await liveConv({ reason_code: "ADDRESS_ISSUE" });
+    const ops = await w.signIn("ops");
+    const byAwb = (await ops.get(`/api/console/queue?q=${one.n.awb.slice(-6).toLowerCase()}`)).body.rows;
+    expect(byAwb.map((r: { awb: string }) => r.awb)).toEqual([one.n.awb]);
+    const cod = (await ops.get("/api/console/queue?reason=COD_NOT_READY")).body.rows as { reason: string }[];
+    expect(cod.length).toBeGreaterThan(0);
+    expect(cod.every((r) => r.reason === "COD_NOT_READY")).toBe(true);
+    const ta = (await ops.get("/api/console/queue?lang=ta")).body.rows as { lang: string; awb: string }[];
+    expect(ta.every((r) => r.lang === "ta")).toBe(true);
+    expect(ta.map((r) => r.awb)).toContain(one.n.awb);
+    const waiting = (await ops.get("/api/console/queue?phase=waiting")).body.rows as { phase: string }[];
+    expect(waiting.every((r) => r.phase === "waiting")).toBe(true);
+    const just = (await ops.get(`/api/console/queue?ids=${one.id},${two.id}`)).body.rows as { id: string }[];
+    expect(just.map((r) => r.id).sort()).toEqual([one.id, two.id].sort());
+  });
+});
+
+describe("takeover (section 12)", () => {
+  it("take over bumps control_version; a second agent gets 409; hand back returns control to the bot", async () => {
+    const c = await liveConv();
+    const a = await w.signIn("ops", "a@example.com");
+    const b = await w.signIn("ops", "b@example.com");
+    expect((await a.post(`/api/console/conversations/${c.id}/takeover`)).status).toBe(200);
+    expect(await row(c.id)).toMatchObject({ control: "human", controlVersion: 1, controlBy: "a@example.com" });
+    const taken = await b.post(`/api/console/conversations/${c.id}/takeover`);
+    expect(taken.status).toBe(409);
+    expect(taken.body.error.message).toContain("a@example.com");
+    expect((await b.post(`/api/console/conversations/${c.id}/handback`)).status).toBe(409);
+    expect((await a.post(`/api/console/conversations/${c.id}/handback`)).status).toBe(200);
+    expect(await row(c.id)).toMatchObject({ control: "bot", controlVersion: 2, controlBy: null });
+    const audit = await w.db.select().from(auditLog).where(eq(auditLog.conversationId, c.id));
+    expect(audit.map((x) => x.action)).toEqual(["takeover", "handback"]);
+  });
+
+  it("demo sessions can't act on live conversations", async () => {
+    const c = await liveConv();
+    const demo = await w.signIn("demo");
+    expect((await demo.post(`/api/console/conversations/${c.id}/takeover`)).status).toBe(404);
+  });
+});
+
+describe("T29: takeover during a bot turn", () => {
+  it("no bot reply and no write", async () => {
+    let entered!: () => void;
+    let release!: () => void;
+    const inside = new Promise<void>((r) => (entered = r));
+    const gate = new Promise<void>((r) => (release = r));
+    const yes: Reading = { language: "en", intents: ["confirm"], day: { kind: "none" }, slot: "none", address: { line1: null, landmark: null }, info_question: null, gloss_en: "Yes, go ahead.", confidence: 0.95 };
+    const llm: LlmReader = {
+      read: async () => {
+        entered();
+        await gate;
+        return { ok: true, model: "gated", reading: yes } as Awaited<ReturnType<LlmReader["read"]>>;
+      },
+    };
+    const x = await world({ at: "2026-12-21T05:00:10Z", llm });
+    try {
+      const c = await liveConv({}, x);
+      await handleInbound(x.engine, c.id, "tomorrow evening"); // the rules read it; the bot reads it back
+      expect((await x.db.select().from(conversations).where(eq(conversations.id, c.id)))[0]?.pendingProposal).toBeTruthy();
+      const turn = handleInbound(x.engine, c.id, "yes yes okie dokie"); // the rules can't finish it: the model reads it
+      await inside;
+      const desk = await x.signIn("ops");
+      expect((await desk.post(`/api/console/conversations/${c.id}/takeover`)).status).toBe(200);
+      release();
+      expect((await turn).ok).toBe(true);
+      const thread = await x.db.select().from(messages).where(eq(messages.conversationId, c.id)).orderBy(messages.seq);
+      expect(thread.at(-1)).toMatchObject({ author: "customer", text: "yes yes okie dokie" });
+      expect(thread.at(-1)?.understood).toMatchObject({ gloss_en: "Yes, go ahead." }); // the desk still gets the English line
+      expect(await x.db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, c.id))).toEqual([]);
+      expect(x.mock.tenant(x.liveKey).shipments.get(c.n.awb)?.timeline.some((e) => e.event === "REATTEMPT_SCHEDULED")).toBe(false);
+    } finally {
+      release();
+      await x.close();
+    }
+  });
+});
+
+describe("desk actions (section 12: the same write path and checks)", () => {
+  it("only the holder can type; the customer sees the desk's message; an opted-out customer gets nothing", async () => {
+    const c = await liveConv();
+    const desk = await w.signIn("ops", "ravi@example.com");
+    expect((await desk.post(`/api/console/conversations/${c.id}/messages`, { text: "Hello" })).status).toBe(409);
+    await desk.post(`/api/console/conversations/${c.id}/takeover`);
+    expect((await desk.post(`/api/console/conversations/${c.id}/messages`, { text: "Hello, this is Ravi from the delivery team." })).status).toBe(200);
+    const chat = await (await w.app.request(`/api/chat/${chatToken(c.id)}`)).json();
+    expect(chat.messages.at(-1)).toMatchObject({ author: "desk", text: "Hello, this is Ravi from the delivery team." });
+    await handleInbound(w.engine, c.id, "STOP");
+    const after = await desk.post(`/api/console/conversations/${c.id}/messages`, { text: "One more thing" });
+    expect(after.status).toBe(409);
+    expect(after.body.error.code).toBe("OPTED_OUT");
+  });
+
+  it("the desk books a slot: one write with its own key and a templated confirmation", async () => {
+    const c = await liveConv();
+    const desk = await w.signIn("ops");
+    expect((await desk.post(`/api/console/conversations/${c.id}/actions`, { action: "book", date: "2026-12-22", slot: "evening" })).status).toBe(409); // not holding
+    await desk.post(`/api/console/conversations/${c.id}/takeover`);
+    const r = await desk.post(`/api/console/conversations/${c.id}/actions`, { action: "book", date: "2026-12-22", slot: "evening" });
+    expect(r.status).toBe(200);
+    expect(r.body.outcome).toBe("done");
+    const ops = await w.db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, c.id));
+    expect(ops).toMatchObject([{ opType: "reattempt", status: "done", body: { date: "2026-12-22", slot: "evening" } }]);
+    expect(ops[0]?.idempotencyKey.startsWith(`${c.n.awb}:reattempt:`)).toBe(true);
+    expect(w.mock.tenant(w.liveKey).shipments.get(c.n.awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").length).toBe(1);
+    const last = (await w.db.select().from(messages).where(eq(messages.conversationId, c.id)).orderBy(messages.seq)).at(-1);
+    expect(last).toMatchObject({ author: "desk" });
+    expect(last?.templateIds).toContain("done.reattempt");
+    const ev = await w.db.select().from(timelineEvents).where(and(eq(timelineEvents.conversationId, c.id), eq(timelineEvents.kind, "desk_write")));
+    expect(ev.length).toBe(1);
+    expect(await row(c.id)).toMatchObject({ control: "human" });
+  });
+
+  it("the desk's writes are checked like the bot's: no Sunday, no unserviceable pincode, no street under 5 characters", async () => {
+    const c = await liveConv();
+    const desk = await w.signIn("ops");
+    await desk.post(`/api/console/conversations/${c.id}/takeover`);
+    const act = (body: object) => desk.post(`/api/console/conversations/${c.id}/actions`, body);
+    const t0 = w.now().toISOString();
+    w.at("2026-12-24T05:00:10Z"); // Thursday: the booking window (to +3 days) reaches Sunday 27th
+    expect((await act({ action: "book", date: "2026-12-27", slot: "morning" })).body.error.code).toBe("SUNDAY");
+    w.at(t0);
+    expect((await act({ action: "address", line1: "12 MG Road", landmark: null, pincode: "110001" })).body.error.code).toBe("NOT_SERVICEABLE");
+    expect((await act({ action: "address", line1: "12 MG Road", landmark: null, pincode: "123456" })).status).toBe(200);
+    expect((await act({ action: "address", line1: "B-17", landmark: null, pincode: "400021" })).status).toBe(400); // the TMS needs 5 characters
+    const ops = await w.db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, c.id));
+    expect(ops.map((o) => o.opType)).toEqual(["address"]);
+  });
+});
+
+describe("reveal (section 11.2)", () => {
+  it("phones are masked; reveal shows the phone and writes the audit log; demo can't reveal", async () => {
+    const c = await liveConv({ customer: { name: "Mask Test", phone: "9876501234", preferred_language: "en" } });
+    const ops = await w.signIn("ops", "lead@example.com");
+    const detail = await ops.get(`/api/console/conversations/${c.id}`);
+    expect(detail.body.phone).toBe("98765•••34");
+    expect(JSON.stringify(detail.body)).not.toContain("9876501234");
+    expect(JSON.stringify((await ops.get("/api/console/queue")).body)).not.toContain("9876501234");
+    const shown = await ops.post(`/api/console/conversations/${c.id}/reveal`);
+    expect(shown.body.phone).toBe("9876501234");
+    const audit = await w.db.select().from(auditLog).where(and(eq(auditLog.conversationId, c.id), eq(auditLog.action, "reveal")));
+    expect(audit).toMatchObject([{ actor: "lead@example.com" }]);
+    const demo = await w.signIn("demo");
+    const mine = (await demo.post("/api/console/try", { reason: "ADDRESS_ISSUE", language: "en" })).body.id as string;
+    expect((await demo.post(`/api/console/conversations/${mine}/reveal`)).status).toBe(403);
+  });
+});
+
+describe("Try it (section 12)", () => {
+  it("makes a fresh sandbox NDR and a demo conversation with its opener; the chat link works", async () => {
+    const demo = await w.signIn("demo");
+    const r = await demo.post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "hi" });
+    expect(r.status).toBe(200);
+    expect(await row(r.body.id)).toMatchObject({ source: "demo", language: "hi" });
+    const chat = await (await w.app.request(`/api/chat/${r.body.token}`)).json();
+    expect(chat.demo).toBe(true);
+    expect(chat.messages[0].text).toMatch(/[\u0900-\u097F]/u); // the opener, in Devanagari
+  });
+
+  it("skip ahead: the reminder goes out on the next due run", async () => {
+    const demo = await w.signIn("demo");
+    const { id } = (await demo.post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "en" })).body;
+    expect((await demo.post(`/api/console/try/${id}/skip`)).status).toBe(200);
+    await w.due();
+    const last = (await w.db.select().from(messages).where(eq(messages.conversationId, id)).orderBy(messages.seq)).at(-1);
+    expect(last?.templateIds).toContain("remind");
+  });
+
+  it("lose the TMS response: attempt 1 lost, attempt 2 replayed, one booking", async () => {
+    const demo = await w.signIn("demo");
+    const { id, token } = (await demo.post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "en" })).body;
+    expect((await demo.post(`/api/console/conversations/${id}/simulate-loss`, { on: true })).status).toBe(200);
+    const say = (text: string) => w.app.request(`/api/chat/${token}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+    await say("tomorrow evening");
+    await say("yes");
+    const attempts = await w.db.select().from(timelineEvents).where(and(eq(timelineEvents.conversationId, id), eq(timelineEvents.kind, "tms_attempt"))).orderBy(timelineEvents.id);
+    expect(attempts.map((a) => a.detail)).toMatchObject([
+      { op: "reattempt", status: "lost", replayed: false },
+      { op: "reattempt", status: 200, replayed: true },
+    ]);
+    const awb = (await row(id))?.awb as string;
+    expect(w.mock.tenant(w.liveKey).shipments.get(awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").length).toBe(1);
+    expect(await w.db.select({ s: tmsOperations.status }).from(tmsOperations).where(eq(tmsOperations.conversationId, id))).toEqual([{ s: "done" }]);
+  });
+
+  it("only demo conversations can lose a response", async () => {
+    const c = await liveConv();
+    const ops = await w.signIn("ops");
+    expect((await ops.post(`/api/console/conversations/${c.id}/simulate-loss`, { on: true })).status).toBe(404);
+  });
+});
+
+describe("live feed (section 12: LISTEN/NOTIFY)", () => {
+  it("a change to a conversation reaches the event stream as its id", async () => {
+    const c = await liveConv();
+    const s = await w.signIn("ops");
+    const res = await w.app.request("/api/console/events", { headers: { cookie: s.cookie } });
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+    const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+    const seen = (async () => {
+      let text = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return text;
+        text += new TextDecoder().decode(value);
+        if (text.includes(c.id)) return text;
+      }
+    })();
+    await new Promise((r) => setTimeout(r, 50)); // the stream is listening
+    await handleInbound(w.engine, c.id, "tomorrow evening");
+    const text = await Promise.race([seen, new Promise<string>((r) => setTimeout(() => r("timeout"), 3_000))]);
+    await reader.cancel();
+    expect(text).toContain(c.id);
+  });
+});

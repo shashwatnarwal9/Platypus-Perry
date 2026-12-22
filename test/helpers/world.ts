@@ -1,16 +1,18 @@
 // One in-process system for integration tests and the eval harness: a fresh database, the mock TMS, the engine and
 // the hooks app, on one frozen clock that moves only when a test (or the TMS client's sleep) moves it.
-import { createApp, wire } from "../../src/server/app.js";
+import { createApp, tenantFor, wire } from "../../src/server/app.js";
 import type { Db } from "../../src/server/db.js";
 import { type EngineCfg, runDue } from "../../src/server/engine.js";
 import type { LlmReader } from "../../src/server/llm.js";
 import { startMockTms } from "../mock-tms/server.js";
 import { testDb } from "./db.js";
 
+export const OPS_PASSWORD = "ops-test-password";
+const json = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 export const CFG: EngineCfg = { reminderAfterMin: 60, handoffAfterMin: 60, rtoUndoMin: 30, turnBudgetMs: 55_000 };
 export type Reply = { status: number; body: { conversation_id?: string; messages?: { text: string }[]; error?: { code: string } } };
 
-export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm?: LlmReader | null | ((db: Db, now: () => Date) => LlmReader | null); cfg?: Partial<EngineCfg> }) {
+export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm?: LlmReader | null | ((db: Db, now: () => Date) => LlmReader | null); cfg?: Partial<EngineCfg>; webRoot?: string }) {
   let clock = Date.parse(o.at);
   const now = () => new Date(clock);
   const t = await testDb();
@@ -20,7 +22,30 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
   };
   const llm = typeof o.llm === "function" ? o.llm(t.db, now) : (o.llm ?? null);
   const engine = wire({ db: t.db, tmsUrl: mock.url, llm, cfg: { ...CFG, ...o.cfg }, owner: "test", now, sleep });
-  const { app, drain } = createApp({ engine, hooks: o.hooks ?? true, ready: () => true, commit: "test", startedAt: new Date() });
+  // The console's own TMS tenant (TMS_API_KEY in production): Try it makes its sandbox NDRs there.
+  const liveKey = mock.addTenant();
+  const live = await tenantFor(t.db, liveKey, "live");
+  const { app, drain } = createApp({
+    engine,
+    hooks: o.hooks ?? true,
+    ready: () => true,
+    commit: "test",
+    ...(o.webRoot ? { webRoot: o.webRoot } : {}),
+    startedAt: new Date(),
+    console: { sessionSecret: "test-session-secret-0123456789abcdef", opsPassword: OPS_PASSWORD, liveTenantId: live.id, secure: false, listen: t.listen, goLiveAt: new Date(o.at), outreachMode: "fresh" },
+  });
+  // A signed-in browser: its session cookie on every request.
+  const signIn = async (kind: "ops" | "demo" = "ops", email = "desk@example.com") => {
+    const res = kind === "ops" ? await app.request("/api/auth/signin", json({ email, password: OPS_PASSWORD })) : await app.request("/api/auth/demo", json({}));
+    if (res.status !== 200) throw new Error(`sign-in failed: ${res.status}`);
+    const cookie = (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const call = async (path: string, init: RequestInit = {}) => {
+      const r = await app.request(path, { ...init, headers: { cookie, ...(init.headers as Record<string, string>) } });
+      const text = await r.text();
+      return { status: r.status, body: text.trim() ? JSON.parse(text) : null };
+    };
+    return { cookie, get: (path: string) => call(path), post: (path: string, body: unknown = {}) => call(path, json(body)) };
+  };
   const post = async (path: string, body: unknown): Promise<Reply> => {
     const res = await app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
     const text = await res.text();
@@ -30,6 +55,9 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
     db: t.db,
     second: t.second,
     mock,
+    live,
+    liveKey,
+    signIn,
     engine,
     app,
     drain,

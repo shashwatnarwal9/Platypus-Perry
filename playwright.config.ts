@@ -3,10 +3,12 @@ import { defineConfig, devices } from "@playwright/test";
 process.env.LOG ??= "off"; // the app's JSON logs, as in vitest
 
 // Browser tests (section 14): each file starts its own app in-process on PGlite and the mock TMS, so no web server
-// to manage. Phone-sized Chromium, because the web chat must work on a phone.
+// to manage. The customer chat runs in phone-sized Chromium; the console on a 1440 × 900 desktop (UI §12).
 export default defineConfig({
   testDir: "test/e2e",
-  testMatch: "**/*.e2e.ts",
   timeout: 60_000,
-  projects: [{ name: "phone", use: { ...devices["Pixel 7"] } }],
+  projects: [
+    { name: "phone", testMatch: "chat.e2e.ts", use: { ...devices["Pixel 7"] } },
+    { name: "desktop", testMatch: "console.e2e.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
+  ],
 });

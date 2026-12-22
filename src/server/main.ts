@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { hostname } from "node:os";
 import { createApp, type Job, serveApp, tenantFor, wire } from "./app.js";
 import { db, sql } from "./db.js";
@@ -39,6 +40,10 @@ if (live?.kind === "live") {
   );
 }
 
+// The console (section 12). Without SESSION_SECRET, sign-ins last until the next restart.
+if (!env.SESSION_SECRET) log("session_secret_missing", { hint: "set SESSION_SECRET, or sign-ins end at each restart" });
+const pg = sql;
+
 let ready = false;
 let kick: (name: string) => boolean = () => false;
 const app = createApp({
@@ -49,6 +54,16 @@ const app = createApp({
   startedAt: new Date(),
   webhookSecret: env.WEBHOOK_SECRET,
   doorbell: () => void kick("poll"),
+  console: {
+    sessionSecret: env.SESSION_SECRET ?? randomBytes(32).toString("hex"),
+    opsPassword: env.OPS_PASSWORD,
+    liveTenantId: live?.kind === "live" ? live.id : undefined,
+    secure: env.NODE_ENV === "production",
+    listen: pg ? async (onId) => (await pg.listen("console", onId)).unlisten : undefined,
+    kickDue: () => void kick("due"),
+    goLiveAt: env.GO_LIVE_AT ? new Date(env.GO_LIVE_AT) : undefined,
+    outreachMode,
+  },
 });
 
 // TEMPORARY, Gate 0 only: measures what Fly's proxy does to a request that stays silent. Remove after.

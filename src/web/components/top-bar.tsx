@@ -1,0 +1,67 @@
+// UI §6 top bar: logo, name, the tagline, nav, the Live dot, initials. No Night pill (UI §8.1). Below lg the nav takes
+// a second row; on a phone the name and tagline are for screen readers only.
+import { useQueryClient } from "@tanstack/react-query";
+import { LogOut } from "lucide-react";
+import { api } from "../lib/api";
+import { useLiveState } from "../lib/live";
+import { Link, navigate, usePath } from "../lib/router";
+import { cn } from "../lib/utils";
+import { Logo } from "./frames";
+
+const NAV = [
+  { to: "/queue", label: "Queue", also: ["/c/"] },
+  { to: "/metrics", label: "Metrics", also: [] },
+  { to: "/try", label: "Try it", also: [] },
+];
+
+export function TopBar({ email, demo }: { email: string; demo: boolean }) {
+  const path = usePath();
+  const live = useLiveState();
+  const qc = useQueryClient();
+  const initials = demo ? "DE" : email.slice(0, 2).toUpperCase();
+  const signOut = async () => {
+    await api("/api/auth/signout", {}).catch(() => {});
+    qc.clear();
+    navigate("/signin");
+  };
+  return (
+    <header className="no-print border-b-2 border-ink bg-canvas">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-8 gap-y-2 px-6 py-3 lg:h-16 lg:flex-nowrap lg:py-0">
+        <Link to="/queue" className="flex items-center gap-3">
+          <Logo />
+          <span className="flex flex-col leading-none max-sm:sr-only">
+            <span className="whitespace-nowrap font-headline text-headline-sm">Dellivery NDR Rescue</span>
+            <span className="whitespace-nowrap font-hand text-hand-sm text-red">har parcel ko dusra mauka</span>
+          </span>
+        </Link>
+        <nav aria-label="Console" className="order-last flex w-full items-center gap-6 lg:order-none lg:w-auto">
+          {NAV.map((n) => {
+            const on = path === n.to || n.also.some((a) => path.startsWith(a));
+            return (
+              <Link key={n.to} to={n.to} aria-current={on ? "page" : undefined} className={cn("whitespace-nowrap border-b-2 py-1 font-label font-semibold", on ? "border-ink" : "border-transparent hover:border-hairline")}>
+                {n.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="ml-auto flex items-center gap-4">
+          {demo && (
+            <span className="whitespace-nowrap rounded-sm bg-note-butter px-2 py-0.5 font-label text-label-caps text-amber-text uppercase">
+              Demo<span className="max-md:hidden"> access · sandbox only</span>
+            </span>
+          )}
+          <span className="flex items-center gap-1.5 whitespace-nowrap font-label text-body-sm font-semibold" title={live ? "Updates arrive as they happen" : "Refreshing every 15 s"}>
+            <span aria-hidden className={cn("size-2 rounded-full", live ? "animate-live bg-green" : "bg-amber")} />
+            {live ? "Live" : "Every 15 s"}
+          </span>
+          <span className="grid size-9 place-items-center rounded-full bg-ink font-label text-body-sm font-bold text-on-ink" title={email} role="img" aria-label={`Signed in as ${email}`}>
+            {initials}
+          </span>
+          <button type="button" onClick={signOut} className="grid size-9 cursor-pointer place-items-center rounded-md hover:bg-surface-sunken" aria-label="Sign out" title="Sign out">
+            <LogOut className="size-4" strokeWidth={1.75} aria-hidden />
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}

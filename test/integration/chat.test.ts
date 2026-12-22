@@ -1,10 +1,12 @@
 // Section 12's web chat: a signed link, the thread, and quick-reply chips that send ordinary text through the same
 // engine as typing.
+import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Lang, turnLanguage } from "../../src/core/lang.js";
 import { isExactStop, parse } from "../../src/core/parse.js";
 import { chatConversation, chatToken } from "../../src/server/crypto.js";
-import { chipsFor } from "../../src/web/chat.js";
+import { chipsFor } from "../../src/core/chips.js";
+import { render } from "../../src/core/templates.js";
 import { type World, world } from "../helpers/world.js";
 
 let w: World;
@@ -72,6 +74,23 @@ describe("web chat (section 12)", () => {
     expect(chatConversation(`${id}.`)).toBe(null);
   });
 
+  it("the page's own words come from the templates, in the customer's language (UI section 9)", async () => {
+    const { id } = await begin({ customer: { name: "Ravi Sharma", phone: "9876501234", preferred_language: "hi" } });
+    const v = await (await get(`/api/chat/${chatToken(id)}`)).json();
+    expect(v.language).toBe("hi");
+    expect(v.ui).toEqual({
+      header: render("hi", [["ui.header", { brand: v.brand }]]).text,
+      placeholder: render("hi", ["ui.placeholder"]).text,
+      send: render("hi", ["ui.send"]).text,
+      demo: render("hi", ["ui.demo"]).text,
+      messages: render("hi", ["ui.messages"]).text, // the message list's name for screen readers
+    });
+    expect(v.ui.header).toContain(v.brand);
+    expect(v.ui.placeholder).toBe("संदेश लिखिए");
+    expect(v.ui.messages).toBe("संदेश");
+    expect(v.demo).toBe(false); // an eval conversation
+  });
+
   it("a chip goes through the engine like typing: the reply and the next chips come back", async () => {
     const c = await begin({ customer: { name: "Chat Test", phone: "9000077777", preferred_language: "hi" } });
     const token = chatToken(c.id);
@@ -95,12 +114,15 @@ describe("web chat (section 12)", () => {
     expect((await post("/api/chat/not-a-token/messages", { text: "hi" })).status).toBe(404);
   });
 
-  it("the page is made for a phone and carries no WhatsApp name", async () => {
-    const r = await get(`/chat/${chatToken(await conv())}`);
-    expect(r.status).toBe(200);
-    const html = await r.text();
-    expect(html).toContain('name="viewport"');
-    expect(html).not.toMatch(/whatsapp/iu);
-    expect(html).not.toContain("innerHTML"); // message text is only ever set as text
+  it("the page is made for a phone and carries no WhatsApp name (UI §8.9); message text is only ever set as text", () => {
+    const web = new URL("../../src/web/", import.meta.url);
+    expect(readFileSync(new URL("index.html", web), "utf8")).toContain('name="viewport"');
+    const files = readdirSync(web, { recursive: true, encoding: "utf8" }).filter((f) => /\.(tsx?|html|css)$/u.test(f));
+    expect(files.length).toBeGreaterThan(10);
+    for (const f of files) {
+      const src = readFileSync(new URL(f.replaceAll("\\", "/"), web), "utf8");
+      expect(src, f).not.toMatch(/whatsapp/iu);
+      expect(src, f).not.toMatch(/dangerouslySetInnerHTML|innerHTML/u);
+    }
   });
 });

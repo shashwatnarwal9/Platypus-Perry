@@ -1,0 +1,275 @@
+// Gate 5 (section 12; UI §11, §12): the console in real Chromium against the in-process app. The desk's flow: filter,
+// open, take over in the middle of a bot turn, reply, book, hand back. Then every screen at 1440 × 900, 1366 × 768 and
+// phone width: screenshots for the gate report in test-results/screens, an axe check, no sideways scrolling at
+// 1280 × 720. Needs `vite build` first (npm run test:e2e).
+import { readFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { gzipSync } from "node:zlib";
+import AxeBuilder from "@axe-core/playwright";
+import { serve } from "@hono/node-server";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import type { Reading } from "../../src/core/parse.js";
+import { chatToken } from "../../src/server/crypto.js";
+import { handleInbound, startConversation } from "../../src/server/engine.js";
+import { poll } from "../../src/server/feed.js";
+import type { LlmReader } from "../../src/server/llm.js";
+import { OPS_PASSWORD, type World, world } from "../helpers/world.js";
+
+test.describe.configure({ mode: "serial" });
+
+// The model, held at a gate when a test arms it: a bot turn the desk can step into (T29, in a browser). Unarmed it
+// declines, and the rules' reading stands.
+const yes: Reading = { language: "en", intents: ["confirm"], day: { kind: "none" }, slot: "none", address: { line1: null, landmark: null }, info_question: null, gloss_en: "Yes, go ahead.", confidence: 0.95 };
+let reads = 0;
+let hold: { entered: () => void; gate: Promise<void> } | null = null;
+const llm: LlmReader = {
+  read: async () => {
+    reads++;
+    const h = hold;
+    if (!h) return { ok: false, reason: "no_budget" };
+    h.entered();
+    await h.gate;
+    return { ok: true, model: "gated", reading: yes };
+  },
+};
+
+let w: World;
+let base = "";
+let close = () => {};
+const main = { id: "", awb: "" };
+let addressIssues = 0;
+const booked = (awb: string) => w.mock.tenant(w.liveKey).shipments.get(awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").length ?? 0;
+
+test.beforeAll(async () => {
+  w = await world({ at: "2026-12-21T05:00:10Z", ndrs: 14, llm }); // Monday 10:30 IST
+  const server = serve({ fetch: w.app.fetch, port: 0, hostname: "127.0.0.1" });
+  await new Promise((r) => server.once("listening", r));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  close = () => server.close();
+
+  // A morning's queue on the live tenant: 14 failed deliveries, 7 of them contacted, in different states.
+  const n = w.mock.addNdr(w.liveKey, { reason_code: "CUSTOMER_NOT_REACHABLE", customer: { name: "Desk Flow", phone: "9000077777", preferred_language: "en" } });
+  await poll({ db: w.db, tms: w.engine.tms(w.live), tenantId: w.live.id, now: w.now });
+  const start = async (awb: string) => {
+    const s = await startConversation(w.engine, w.live, awb, "live");
+    if (!s.ok) throw new Error(`start failed: ${s.status}`);
+    return s.conversationId;
+  };
+  const items = w.mock.tenant(w.liveKey).ndrs.filter((x) => x.awb !== n.awb);
+  addressIssues = items.filter((x) => x.reason_code === "ADDRESS_ISSUE").length;
+  const ids: string[] = [];
+  for (const x of items.slice(0, 7)) ids.push(await start(x.awb));
+  const say = (i: number, text: string) => handleInbound(w.engine, ids[i] as string, text);
+  await say(0, "kal shaam");
+  await say(0, "haan"); // booked
+  await say(1, "agent"); // needs a person
+  await say(2, "STOP"); // stopped
+  await say(3, "kal subah"); // waiting for a yes
+  main.awb = n.awb;
+  main.id = await start(n.awb);
+  await handleInbound(w.engine, main.id, "tomorrow evening"); // the rules read it; the bot reads it back
+  w.advance(130 * 60_000); // 12:40 IST: the uncontacted ones are past 30 min, the open ones past 2 h
+});
+test.afterAll(async () => {
+  close();
+  await w?.close();
+});
+
+const shot = (name: string) => `test-results/screens/${name}.png`;
+// What sticks out past the right edge, so the page scrolls sideways: [] when nothing does. Names the outermost
+// culprits; anything inside a box that scrolls or clips on its own doesn't count.
+const sideways = (page: Page) =>
+  page.evaluate(() => {
+    if (document.documentElement.scrollWidth <= window.innerWidth) return [];
+    const edge = window.innerWidth + 1;
+    const clipped = (el: HTMLElement) => {
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") return true;
+      return false;
+    };
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>("body *")) {
+      const parent = el.parentElement;
+      if (el.getBoundingClientRect().right <= edge || (parent && parent !== document.body && parent.getBoundingClientRect().right > edge) || clipped(el)) continue;
+      out.push(`${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 5).join(".")} (${Math.round(el.getBoundingClientRect().right)} px)`);
+    }
+    return out.length > 0 ? out.slice(0, 5) : [`scrollWidth ${document.documentElement.scrollWidth}`];
+  });
+const fonts = (page: Page) => page.evaluate(() => document.fonts.ready.then(() => true));
+async function axe(page: Page, name: string) {
+  const r = await new AxeBuilder({ page }).analyze();
+  return r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${name}: ${v.id} ×${v.nodes.length}: ${v.nodes.slice(0, 3).map((x) => x.target.join(" ")).join(" | ")}`);
+}
+async function signedIn(page: Page) {
+  const { cookie } = await w.signIn("ops", "ravi@example.com");
+  const at = cookie.indexOf("=");
+  await page.context().addCookies([{ name: cookie.slice(0, at), value: cookie.slice(at + 1), url: base }]);
+  await page.clock.setFixedTime(w.now()); // the page's clock is the app's frozen clock, so ages agree with the flags
+}
+
+test("the desk: filter, open, take over in the middle of a bot turn, reply, book, hand back", async ({ page }) => {
+  await page.clock.setFixedTime(w.now());
+  await page.goto(`${base}/queue`);
+  await expect(page).toHaveURL(`${base}/signin?next=%2Fqueue`);
+  await page.getByLabel("Work email").fill("ravi@example.com");
+  await page.getByLabel("Password").fill(OPS_PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(`${base}/queue`);
+  const rows = page.locator("tbody tr[data-row]");
+  await expect(rows).toHaveCount(15);
+  await expect(page.getByText("Not contacted in 30 min").first()).toBeVisible();
+  await expect(page.getByText("Unresolved 2 h").first()).toBeVisible();
+
+  // Filter: only the address issues, and the filter shows as a chip that removes it.
+  expect(addressIssues).toBeGreaterThan(0);
+  await page.getByRole("combobox", { name: "Reason" }).selectOption("ADDRESS_ISSUE");
+  await expect(page).toHaveURL(/reason=ADDRESS_ISSUE/);
+  await expect(rows).toHaveCount(addressIssues);
+  await expect(rows.locator("td:nth-child(3)").filter({ hasNotText: "Address issue" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove the Reason filter" }).click();
+  await expect(rows).toHaveCount(15);
+  await page.getByRole("textbox", { name: "Search AWB" }).fill(main.awb.slice(-6).toLowerCase());
+  await expect(rows).toHaveCount(1);
+
+  // Open: the bot is in control and the desk can't type.
+  await rows.first().click();
+  await expect(page).toHaveURL(`${base}/c/${main.id}`);
+  await expect(page.getByText("Bot in control")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "The bot is handling this. Take over to type." })).toBeDisabled();
+  await fonts(page);
+  await page.screenshot({ path: shot("conversation-bot-1440"), fullPage: true });
+
+  // Take over while the bot is reading the customer's yes: no bot reply, no write.
+  let entered = () => {};
+  let release = () => {};
+  const inside = new Promise<void>((r) => (entered = r));
+  hold = { entered, gate: new Promise<void>((r) => (release = r)) };
+  const turn = handleInbound(w.engine, main.id, "yes yes okie dokie");
+  await inside;
+  await page.getByRole("button", { name: /^Take over/ }).click();
+  await expect(page.getByText("You are in control · the bot is paused")).toBeVisible();
+  hold = null;
+  release();
+  expect((await turn).ok).toBe(true);
+  const last = page.locator("[data-author]").last();
+  await expect(last).toContainText("yes yes okie dokie");
+  await expect(last).toHaveAttribute("data-author", "customer");
+  expect(booked(main.awb)).toBe(0);
+
+  // Reply as the desk.
+  await page.getByRole("textbox", { name: "Type to the customer" }).fill("Hello, this is Ravi from the delivery team. I'll book that for you now.");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator('[data-author="desk"]').last()).toContainText("Hello, this is Ravi");
+
+  // Book through the same write path as the bot: one re-attempt in the TMS, and the timeline says so.
+  await page.getByRole("button", { name: "Book slot" }).click();
+  const dialog = page.getByRole("dialog", { name: "Book a slot" });
+  await dialog.getByLabel("Day").selectOption("2026-12-22");
+  await dialog.getByLabel("Slot").selectOption("evening");
+  await dialog.getByRole("button", { name: "Book", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(booked(main.awb)).toBe(1);
+  const timeline = page.getByRole("region", { name: "Timeline" });
+  await expect(timeline.getByText("Re-attempt booked for Tue 22 Dec, evening")).toBeVisible();
+  await expect(timeline.getByText("Desk confirmed: Booking")).toBeVisible();
+  await fonts(page);
+  await page.screenshot({ path: shot("conversation-desk-1440"), fullPage: true });
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.screenshot({ path: shot("conversation-desk-1366"), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Hand back.
+  await page.getByRole("button", { name: "Hand back to the bot" }).click();
+  await expect(page.getByText("Bot in control")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Take over/ })).toBeEnabled();
+
+  // The report: from stored records only. Opening it calls neither the TMS nor the model.
+  const seen = { tms: w.mock.requests.length, ai: reads };
+  await page.getByRole("link", { name: "Report" }).click();
+  await expect(page).toHaveURL(`${base}/c/${main.id}/report`);
+  await expect(page.getByText("One booking")).toBeVisible();
+  await expect(page.getByText("Opening this page made no TMS or AI call.")).toBeVisible();
+  expect({ tms: w.mock.requests.length, ai: reads }).toEqual(seen);
+});
+
+// Each screen with what shows it has loaded.
+const READY = {
+  queue: (p) => p.locator("tbody tr[data-row]").first(),
+  conversation: (p) => p.getByRole("heading", { name: "Shipment" }),
+  report: (p) => p.getByText("Built from stored records"),
+  metrics: (p) => p.getByRole("heading", { name: "Rescues by hour" }),
+  try: (p) => p.locator('[data-author="bot"]').first(),
+  ui: (p) => p.getByRole("heading", { name: "Components" }),
+} satisfies Record<string, (p: Page) => Locator>;
+
+test("every console screen: screenshots at 1440 × 900, 1366 × 768 and phone width; axe; no sideways scrolling at 1280 × 720", async ({ page }) => {
+  await signedIn(page);
+  // Try it, in the browser: a fresh sandbox NDR, its chat in the phone frame.
+  await page.goto(`${base}/try`);
+  await page.getByRole("button", { name: "Create a fresh sandbox NDR" }).click();
+  await expect(page).toHaveURL(/\/try\?c=/);
+  await expect(READY.try(page)).toBeVisible();
+  const screens: [keyof typeof READY, string][] = [
+    ["queue", `${base}/queue`],
+    ["conversation", `${base}/c/${main.id}`],
+    ["report", `${base}/c/${main.id}/report`],
+    ["metrics", `${base}/metrics`],
+    ["try", page.url()],
+    ["ui", `${base}/ui`],
+  ];
+  const problems: string[] = [];
+  for (const [name, url] of screens) {
+    for (const [width, height] of [
+      [1366, 768],
+      [1440, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto(url);
+      await expect(READY[name](page)).toBeVisible();
+      await fonts(page);
+      await page.screenshot({ path: shot(`${name}-${width}`), fullPage: true });
+    }
+    problems.push(...(await axe(page, name)));
+    await page.setViewportSize({ width: 1280, height: 720 });
+    expect.soft(await sideways(page), `${name} scrolls sideways at 1280 × 720`).toEqual([]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: shot(`${name}-phone`), fullPage: true });
+    expect.soft(await sideways(page), `${name} scrolls sideways at phone width`).toEqual([]);
+  }
+  expect(problems).toEqual([]);
+});
+
+test("signed out: the sign-in page and a customer's chat", async ({ browser }) => {
+  const problems: string[] = [];
+  for (const [name, width, height] of [
+    ["signin", 1440, 900],
+    ["signin-phone", 390, 844],
+  ] as const) {
+    const ctx = await browser.newContext({ viewport: { width, height } }); // axe wants a page from its own context
+    const page = await ctx.newPage();
+    await page.goto(`${base}/queue`);
+    await expect(page.getByRole("button", { name: "Demo access" })).toBeVisible();
+    await fonts(page);
+    await page.screenshot({ path: shot(name), fullPage: true });
+    expect.soft(await sideways(page), `${name} scrolls sideways`).toEqual([]);
+    problems.push(...(await axe(page, name)));
+    await ctx.close();
+  }
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 760 } }); // the narrowest phone UI §11 names
+  const page = await ctx.newPage();
+  await page.goto(`${base}/chat/${chatToken(main.id)}`);
+  await expect(page.locator('[data-author="bot"]').first()).toBeVisible();
+  await fonts(page);
+  await page.screenshot({ path: shot("chat-360"), fullPage: true });
+  expect.soft(await sideways(page), "the chat scrolls sideways at 360 px").toEqual([]);
+  problems.push(...(await axe(page, "chat")));
+  await ctx.close();
+  expect(problems).toEqual([]);
+});
+
+test("the first load is under 350 KB of gzipped JS (UI §11)", () => {
+  const html = readFileSync("dist/web/index.html", "utf8");
+  const files = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.js)"/gu)].map((m) => m[1] as string);
+  const kb = files.reduce((sum, f) => sum + gzipSync(readFileSync(`dist/web${f}`)).length, 0) / 1000;
+  expect(files.length).toBeGreaterThan(0);
+  expect(kb).toBeLessThan(350);
+});
