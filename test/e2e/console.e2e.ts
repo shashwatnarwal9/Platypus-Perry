@@ -8,11 +8,13 @@ import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import { serve } from "@hono/node-server";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { type Metrics, metricsPath } from "../../src/core/metrics.js";
 import type { Reading } from "../../src/core/parse.js";
 import { chatToken } from "../../src/server/crypto.js";
 import { handleInbound, startConversation } from "../../src/server/engine.js";
 import { poll } from "../../src/server/feed.js";
 import type { LlmReader } from "../../src/server/llm.js";
+import { llmCalls } from "../../src/server/schema.js";
 import { OPS_PASSWORD, type World, world } from "../helpers/world.js";
 
 test.describe.configure({ mode: "serial" });
@@ -191,6 +193,22 @@ test("the desk: filter, open, take over in the middle of a bot turn, reply, book
   expect({ tms: w.mock.requests.length, ai: reads }).toEqual(seen);
 });
 
+// T30 on screen: the cards show what the page's own query returns; test/integration/metrics.test.ts checks that
+// query against SQL.
+test("T30 on screen: the Metrics page shows the figures its query returns", async ({ page }) => {
+  await signedIn(page);
+  await page.goto(`${base}/metrics`);
+  const m = (await (await page.request.get(`${base}${metricsPath("live", 1)}`)).json()) as Metrics;
+  expect(m.rescued.n).toBeGreaterThan(0); // the bot booked one, the desk another
+  const card = (name: string) => page.getByRole("region", { name, exact: true });
+  await expect(card("Contacted")).toContainText(`${m.contacted.n} of ${m.contacted.of}`);
+  await expect(card("Contacted within 30 min")).toContainText(`${m.within30.n} of ${m.within30.of} that failed after go-live`);
+  await expect(card("Resolved")).toContainText(`${m.resolved.n} of ${m.resolved.of} contacted · bot ${m.resolved.bot}, desk ${m.resolved.desk}`);
+  await expect(card("Rescued")).toContainText(`${m.rescued.n} of ${m.rescued.of} contacted`);
+  await expect(card("Rescued")).toContainText(`with a re-attempt booked: ${m.rescued.reattempt}`);
+  await expect(card("Against the client's goals")).toContainText(`${m.returned.n} of ${m.returned.of} · goal below 24%`);
+});
+
 // Each screen with what shows it has loaded.
 const READY = {
   queue: (p) => p.locator("tbody tr[data-row]").first(),
@@ -236,6 +254,25 @@ test("every console screen: screenshots at 1440 × 900, 1366 × 768 and phone wi
     expect.soft(await sideways(page), `${name} scrolls sideways at phone width`).toEqual([]);
   }
   expect(problems).toEqual([]);
+});
+
+test("LLM degraded: the top bar says so while the model's last call failed (section 9.2 rule 7)", async ({ page }) => {
+  await signedIn(page);
+  let n = 0;
+  const call = (outcome: string) => w.db.insert(llmCalls).values({ conversationId: null, model: "m", outcome, ms: 1, at: new Date(w.now().getTime() + ++n * 1000) });
+  const badge = page.getByRole("status").filter({ hasText: "LLM degraded" });
+  await call("timeout");
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto(`${base}/queue`);
+  await expect(badge).toBeVisible();
+  await fonts(page);
+  await page.screenshot({ path: shot("llm-degraded-360") });
+  expect(await sideways(page)).toEqual([]);
+  expect(await axe(page, "llm-degraded")).toEqual([]);
+  await call("ok");
+  await page.reload();
+  await expect(page.locator("tbody tr[data-row]").first()).toBeVisible();
+  await expect(badge).toHaveCount(0);
 });
 
 test("signed out: the sign-in page and a customer's chat", async ({ browser }) => {

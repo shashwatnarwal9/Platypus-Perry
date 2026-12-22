@@ -2,7 +2,7 @@
 // simulated data. The queue, one conversation, takeover and the desk's actions, reveal, Try it, metrics, and the
 // live feed. Reads use stored records only; the desk's writes and Try it are the only TMS calls made from here.
 import { createHash, timingSafeEqual } from "node:crypto";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
@@ -11,7 +11,7 @@ import { z } from "zod";
 import type { Lang } from "../core/lang.js";
 import { computeMetrics, type MetricRow } from "../core/metrics.js";
 import { addressText } from "../core/templates.js";
-import { type ConversationView, display, type QueueRow, type Source } from "../core/view.js";
+import { type ConversationView, display, type QueueRow, RTO_REASONS, type Source } from "../core/view.js";
 import { chatToken } from "./crypto.js";
 import type { OutreachMode } from "./feed.js";
 import { deskMessage, deskWrite, type EngineDeps, handBack, simulateLoss, skipAhead, startConversation, takeOver } from "./engine.js";
@@ -63,7 +63,7 @@ const Action = z.discriminatedUnion("action", [
   // The TMS refuses a line1 under 5 characters (docs/tms-contract.md).
   z.object({ action: z.literal("address"), line1: z.string().trim().min(5).max(200), landmark: z.string().trim().max(120).nullable().optional(), pincode: z.string().regex(/^\d{6}$/u) }),
   z.object({ action: z.literal("prepaid") }),
-  z.object({ action: z.literal("rto"), reason: z.string().trim().max(200).optional() }),
+  z.object({ action: z.literal("rto"), reason: z.enum(RTO_REASONS) }),
   z.object({ action: z.literal("optout") }),
 ]);
 const REASONS = ["CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED", "COD_NOT_READY"] as const;
@@ -96,7 +96,10 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   // ponytail: one failure counter for the whole process. 20 wrong passwords in 10 minutes close ops sign-in until
   // the window ends (Demo access still works); per-address counting if that ever locks out real people.
   let fails: number[] = [];
-  app.use("*", csrf());
+  // The console's own paths only: this app is mounted at /api, so "*" would also guard the eval hooks and the TMS
+  // webhook, whose callers may send JSON as text/plain or with no content-type at all.
+  app.use("/auth/*", csrf());
+  app.use("/console/*", csrf());
   app.post("/auth/signin", async (c) => {
     const body = SignIn.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return err(400, "BAD_REQUEST", "Send a work email and the password.");
@@ -125,7 +128,13 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     c.header("cache-control", "no-store");
     await next();
   });
-  api.get("/me", (c) => c.json({ email: c.get("who").email, demo: c.get("who").demo }));
+  // Section 9.2 rule 7: "LLM degraded" while the model is unavailable, meaning none is configured or the last call
+  // (the fallback's, when the main model failed) didn't answer. The rules carry the conversations meanwhile.
+  api.get("/me", async (c) => {
+    const [last] = engine.llm ? await db.select({ outcome: llmCalls.outcome }).from(llmCalls).orderBy(desc(llmCalls.at)).limit(1) : [];
+    const llm = !engine.llm || (last && last.outcome !== "ok") ? "degraded" : "ok";
+    return c.json({ email: c.get("who").email, demo: c.get("who").demo, llm });
+  });
 
   // What a session may see: Demo access only demo and simulated data; ops everything, eval only when asked.
   const visible = (s: Session): Source[] => (s.demo ? DEMO_SOURCES : ALL_SOURCES);
@@ -288,7 +297,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   });
 
   // ---- takeover and the desk's actions ---------------------------------------------------------------------------
-  const fail = (r: { status: number; code: string; holder?: string | null | undefined }) => {
+  const fail = (r: { status: number; code: string; holder?: string | null | undefined; reason?: string | undefined }) => {
     const message =
       r.code === "HELD"
         ? `${r.holder ?? "Someone else"} holds this conversation.`
@@ -298,7 +307,9 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
             : "Take over first."
           : r.code === "OPTED_OUT"
             ? "The customer opted out: nothing more can be sent."
-            : r.code;
+            : r.code === "PROMISE"
+              ? `Not sent: ${r.reason}. Nobody may promise a refund, a discount or free delivery.`
+              : r.code;
     return err(r.status, r.code, message);
   };
   api.post("/conversations/:id/takeover", async (c) => {

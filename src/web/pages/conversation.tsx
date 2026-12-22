@@ -4,7 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, FileText, MapPin, Wallet } from "lucide-react";
 import * as React from "react";
-import { LANG_LABEL, type ConversationView, REASON_LABEL, trackerSteps } from "../../core/view";
+import { LANG_LABEL, type ConversationView, REASON_LABEL, RTO_REASONS, trackerSteps } from "../../core/view";
 import type { Me } from "../App";
 import { Composer, DeskBanner, Thread } from "../components/chat";
 import { ErrorState, Loading } from "../components/states";
@@ -18,7 +18,6 @@ import { Input } from "../components/ui/input";
 import { Kbd } from "../components/ui/kbd";
 import { Label } from "../components/ui/label";
 import { NativeSelect, NativeSelectOption } from "../components/ui/native-select";
-import { Textarea } from "../components/ui/textarea";
 import { api, errorText } from "../lib/api";
 import { Link } from "../lib/router";
 import { day, rupees } from "../lib/time";
@@ -238,7 +237,7 @@ function Actions({ v, open, onClose, act }: { v: ConversationView; open: string 
           : open === "prepaid"
             ? { action: "prepaid" }
             : open === "rto"
-              ? { action: "rto", ...(f.reason?.trim() ? { reason: f.reason.trim() } : {}) }
+              ? { action: "rto", reason: f.reason }
               : { action: "optout" };
     setBusy(true);
     setErr(null);
@@ -310,9 +309,16 @@ function Actions({ v, open, onClose, act }: { v: ConversationView; open: string 
               </>
             )}
             {open === "rto" && (
+              // A fixed reason, never typed text: it goes to the TMS (section 8: no PII in reason).
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="reason">What the customer said</Label>
-                <Textarea id="reason" name="reason" maxLength={200} rows={3} />
+                <Label htmlFor="reason">Reason sent to the TMS</Label>
+                <NativeSelect id="reason" name="reason" className="w-full">
+                  {RTO_REASONS.map((r) => (
+                    <NativeSelectOption key={r} value={r}>
+                      {r}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
               </div>
             )}
             {err && (

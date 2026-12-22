@@ -514,3 +514,17 @@ For the Hindi and Tamil readers: please mark anything that sounds unnatural, too
 - **hi**: संदेश
 - **hinglish**: Messages
 - **ta**: செய்திகள்
+
+## ui.unavailable
+
+- **en**: This chat can't be opened right now. Please open the link again later.
+- **hi**: यह चैट अभी नहीं खुल रही। थोड़ी देर बाद लिंक फिर से खोलिए।
+- **hinglish**: Yeh chat abhi nahi khul rahi. Thodi der baad link dobara kholiye.
+- **ta**: இந்த உரையாடலை இப்போது திறக்க முடியவில்லை. சிறிது நேரம் கழித்து இணைப்பை மீண்டும் திறக்கவும்.
+
+## ui.send_failed
+
+- **en**: Your message didn't go through. Please send it again.
+- **hi**: आपका संदेश नहीं गया। कृपया फिर से भेजिए।
+- **hinglish**: Aapka message nahi gaya. Kripya dobara bhejiye.
+- **ta**: உங்கள் செய்தி அனுப்பப்படவில்லை. மீண்டும் அனுப்பவும்.

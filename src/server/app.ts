@@ -7,6 +7,8 @@ import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
@@ -81,6 +83,13 @@ export async function tenantFor(db: Db, key: string, kind: Tenant["kind"]): Prom
 export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown> } {
   const { db } = a.engine;
   const app = new Hono();
+  // Section 11.2: Hono's default handler prints the whole error, and Drizzle puts a failed query's parameters (names,
+  // phones, message text) in its message. The route and the error's name only.
+  app.onError((e, c) => {
+    if (e instanceof HTTPException) return e.getResponse();
+    log("http_error", { route: routePath(c), error: e.name });
+    return err(500, "INTERNAL", "Something went wrong.");
+  });
   app.use("*", secureHeaders());
   const desk = a.console ? consoleRoutes(a.engine, a.console) : null;
   if (desk) app.route("/api", desk.app);

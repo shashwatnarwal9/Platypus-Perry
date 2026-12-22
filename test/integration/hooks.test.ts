@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../../src/server/app.js";
 import { conversations, tenants } from "../../src/server/schema.js";
-import { type World, world } from "../helpers/world.js";
+import { WEBHOOK_SECRET, type World, world } from "../helpers/world.js";
 
 let w: World;
 beforeAll(async () => {
@@ -26,6 +26,19 @@ describe("T26 hooks", () => {
     expect(Object.keys(m.body)).toEqual(["messages"]);
     expect(m.body.messages?.length).toBeGreaterThan(0);
     expect(Object.keys(m.body.messages?.[0] ?? {})).toEqual(["text"]);
+  });
+
+  it("take a JSON body whatever its content-type says: curl -d, a string body, none (section 2: keep them exactly)", async () => {
+    const key = w.mock.addTenant();
+    const n = w.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE" });
+    const raw = (path: string, body: unknown, type?: string) =>
+      w.app.request(path, { method: "POST", headers: type ? { "content-type": type } : {}, body: new TextEncoder().encode(JSON.stringify(body)) });
+    for (const type of [undefined, "application/x-www-form-urlencoded", "text/plain;charset=UTF-8"]) {
+      const s = await raw("/api/eval/conversations", { awb: n.awb, tms_api_key: key }, type);
+      expect(s.status, `start, content-type ${type}`).toBe(200);
+      const id = ((await s.json()) as { conversation_id: string }).conversation_id;
+      expect((await raw(`/api/eval/conversations/${id}/messages`, { text: "hello" }, type)).status, `message, content-type ${type}`).toBe(200);
+    }
   });
 
   it("400 for a bad body, 404 for an unknown AWB or conversation, 401 for a refused key", async () => {
@@ -78,6 +91,17 @@ describe("T26 hooks", () => {
     expect(Object.keys(body).sort()).toEqual(["commit", "database", "hooks", "llm_configured", "tms_last_contact", "uptime_s"]);
     expect(w.mock.requests.length).toBe(before);
     expect((await w.app.request("/healthz")).status).toBe(200);
+  });
+});
+
+describe("the TMS webhook in the full app", () => {
+  it("rings whatever the TMS says the body is (section 8)", async () => {
+    const before = w.rung();
+    for (const type of ["application/json", "text/plain", "application/x-www-form-urlencoded"]) {
+      const res = await w.app.request(`/api/tms/webhook/${WEBHOOK_SECRET}`, { method: "POST", headers: { "content-type": type }, body: "{}" });
+      expect(res.status, type).toBe(200);
+    }
+    expect(w.rung() - before).toBeGreaterThan(0);
   });
 });
 

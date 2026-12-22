@@ -34,6 +34,15 @@ describe("the Replayed chip (UI §8)", () => {
   });
 });
 
+describe("who opted the customer out, on the timeline", () => {
+  it("the customer, the desk or the TMS", () => {
+    const who = (detail: Record<string, unknown>) => buildNotes(view({ timeline: [ev(1, "opted_out", 5, detail)] })).find((n) => n.title.includes("pted"));
+    expect(who({ with: [] })).toMatchObject({ who: "Customer", title: "Customer opted out" });
+    expect(who({ with: [], source: "desk" })).toMatchObject({ who: "Desk", title: "The desk opted the customer out" });
+    expect(who({ source: "tms" })).toMatchObject({ who: "TMS", title: "Opted out in the TMS" });
+  });
+});
+
 describe("brand names keep their case (UI §6)", () => {
   it("boAt stays boAt: the tag doesn't upper-case it", () => {
     const html = renderToStaticMarkup(<CategoryTag>boAt</CategoryTag>);
@@ -46,5 +55,17 @@ describe("the report's summary", () => {
   it("says what the TMS confirmed with the day and month as written", () => {
     const v = view({ thread: [msg(1, "bot", 1), msg(2, "customer", 5)], ops: [op("o1", "reattempt", "done", 7)], timeline: [ev(1, "desk_write", 7, { proposal_id: "p1", ops: ["reattempt"], by: "ravi@example.com" })] });
     expect(summary(v)).toContain("The desk wrote it to the TMS, which confirmed: re-attempt booked for Tue 22 Dec, evening.");
+  });
+
+  it("credits each write to whoever made it: the bot's after a yes, the desk's to the desk", () => {
+    const v = view({
+      thread: [msg(1, "bot", 1), msg(2, "customer", 5)],
+      ops: [op("o1", "address", "done", 6, "p1"), op("o2", "reattempt", "done", 9, "p2")],
+      timeline: [ev(1, "desk_write", 9, { proposal_id: "p2", ops: ["reattempt"], by: "ravi@example.com" })],
+    });
+    const s = summary(v);
+    expect(s.match(/After the customer's yes, the bot wrote it/g)).toHaveLength(1);
+    expect(s.match(/The desk wrote it/g)).toHaveLength(1);
+    expect(s).toContain("The desk wrote it to the TMS, which confirmed: re-attempt booked");
   });
 });

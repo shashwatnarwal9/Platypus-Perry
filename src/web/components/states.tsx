@@ -5,8 +5,9 @@ import { errorText } from "../lib/api";
 import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
 
-export const Loading = ({ rows = 4, label = "Loading" }: { rows?: number; label?: string }) => (
-  <div role="status" aria-label={label} className="flex flex-col gap-2 p-4">
+// label null: busy, with no words, for a page that doesn't know its reader's language yet (the customer chat).
+export const Loading = ({ rows = 4, label = "Loading" }: { rows?: number; label?: string | null }) => (
+  <div {...(label === null ? { "aria-busy": true } : { role: "status", "aria-label": label })} className="flex flex-col gap-2 p-4">
     {Array.from({ length: rows }, (_, i) => (
       // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
       <Skeleton key={i} className="h-6 w-full" />

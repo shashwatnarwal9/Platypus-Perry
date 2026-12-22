@@ -44,7 +44,7 @@ export function view(over: Partial<ConversationView> = {}): ConversationView {
   };
 }
 export const msg = (seq: number, author: "customer" | "bot" | "desk", min: number, extra = {}) => ({ seq, author, text: `m${seq}`, at: at(min), gloss: null, reader: null, templateIds: null, ...extra });
-export const op = (id: string, opType: "reattempt" | "address" | "opt-out", status: string, min: number, proposalId = "p1") => ({
+export const op = (id: string, opType: "reattempt" | "address" | "rto" | "opt-out", status: string, min: number, proposalId = "p1") => ({
   id,
   proposalId,
   opType,

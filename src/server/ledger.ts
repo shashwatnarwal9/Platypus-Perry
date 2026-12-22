@@ -53,7 +53,8 @@ export async function decide(d: LedgerDeps, conversationId: string, proposalId: 
     if (existing.length > 0) return { ok: true, operations: existing, repeated: true };
     const proposal = conv.pendingProposal as Proposal | null;
     if (proposal?.id !== proposalId) return { ok: false, reason: "not_pending" };
-    if (conv.controlVersion !== controlVersion) return { ok: false, reason: "control_moved" };
+    // An opt-out goes through whoever is in control (section 9.1 step 8); anything else stops once the desk takes over.
+    if (conv.controlVersion !== controlVersion && proposal.ops.some((o) => o.op !== "opt-out")) return { ok: false, reason: "control_moved" };
     // Only the opt-out itself, and an instruction sent with it, may follow a STOP (section 9.5).
     if (conv.phase === "opted_out" && !proposal.ops.some((o) => o.op === "opt-out")) return { ok: false, reason: "opted_out" };
     for (const o of proposal.ops) {
@@ -63,7 +64,10 @@ export async function decide(d: LedgerDeps, conversationId: string, proposalId: 
     const at = d.now();
     const rows = proposal.ops.map((o) => {
       const id = randomUUID();
-      return { id, tenantId: conv.tenantId, conversationId, proposalId, awb: conv.awb, opType: o.op, body: o.body, idempotencyKey: `${conv.awb}:${o.op}:${id}`, createdAt: at, updatedAt: at };
+      // Section 8: every re-attempt's note leads back to the conversation (and holds nothing else). Stored with the op,
+      // so a retry sends the same body.
+      const body = o.op === "reattempt" ? { ...o.body, note: `Dellivery NDR Rescue ${conversationId.slice(0, 8)}` } : o.body;
+      return { id, tenantId: conv.tenantId, conversationId, proposalId, awb: conv.awb, opType: o.op, body, idempotencyKey: `${conv.awb}:${o.op}:${id}`, createdAt: at, updatedAt: at };
     });
     const operations = await tx.insert(tmsOperations).values(rows).onConflictDoNothing().returning();
     const replaced = [...new Set(proposal.ops.flatMap((o) => REPLACES[o.op]))];

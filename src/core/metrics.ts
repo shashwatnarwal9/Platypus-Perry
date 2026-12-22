@@ -6,10 +6,12 @@
 // - Contacted within 30 min: post-go-live NDRs only; the seeded backlog (live NDRs that failed before go-live) is
 //   counted on its own. Demo and simulated NDRs are all post-go-live.
 // - Resolved ÷ contacted: the NDR reached an outcome in the TMS, a landed re-attempt or return (an address fix or a
-//   prepaid switch alone leaves the NDR open). Split by who made that write: the bot after a customer's yes, or the desk.
-// - Rescued ÷ contacted: at least one landed fix (re-attempt, address or prepaid) and no return.
-//   "With a re-attempt booked" counts those with a landed re-attempt, since a fix alone doesn't send the courier.
-// - Time to resolve: medians, in minutes, from the failed attempt and from the opener.
+//   prepaid switch alone leaves the NDR open). Split by who made the write that stands (the last one): the bot after a
+//   customer's yes, or the desk.
+// - Rescued ÷ contacted: at least one landed fix (re-attempt, address or prepaid) with no landed return after it, so a
+//   re-attempt that undoes a return (§9.7 row 15) counts. "With a re-attempt booked" counts those with such a
+//   re-attempt, since a fix alone doesn't send the courier. Returned: a landed return, and not rescued.
+// - Time to resolve: medians, in minutes, from the failed attempt and from the opener, to the outcome that stands.
 // - Cost per rescued: (LLM + messages + desk time) ÷ rescued, with and without desk time. LLM is ₹0 today (free
 //   tier); the paid figure prices the stored tokens at $0.10/M input and $0.50/M output at ₹92.35/$. Messages at
 //   WhatsApp's ₹0.115 each plus 18% GST. Desk time at ₹2 a minute, from takeover to hand-back.
@@ -31,6 +33,8 @@ export interface MetricRow {
   desk: { action: string; at: string }[]; // takeover and handback, in order
 }
 export const PRICES = { usdInr: 92.35, inPerM: 0.1, outPerM: 0.5, message: 0.115, gst: 0.18, deskPerMin: 2, limit: 10, rto: [150, 200] } as const;
+// What the Metrics page asks for: one source, and a period in days (0: all time). T30 calls the same path.
+export const metricsPath = (source: string, days: number) => `/api/console/metrics?source=${source}&days=${days}`;
 
 const LANDED = new Set(["done", "noop", "reconciled"]);
 const MIN = 60_000;
@@ -45,9 +49,12 @@ export function median(xs: number[]): number | null {
 const istHour = (at: string) => new Date(Date.parse(at) + 330 * MIN).getUTCHours();
 
 export function computeMetrics(all: MetricRow[], o: { goLive: string; now: string; mode: "off" | "fresh" | "all"; promptTokens: number; completionTokens: number }) {
-  const landed = (r: MetricRow, ...ops: string[]) => r.ops.filter((x) => LANDED.has(x.status) && ops.includes(x.op));
-  const resolving = (r: MetricRow) => landed(r, "reattempt", "rto")[0] ?? null; // ops come in time order
-  const isRescued = (r: MetricRow) => landed(r, "reattempt", "address", "payment-mode").length > 0 && landed(r, "rto").length === 0;
+  const landed = (r: MetricRow, ...ops: string[]) => r.ops.filter((x) => LANDED.has(x.status) && ops.includes(x.op)); // in time order
+  const resolving = (r: MetricRow) => landed(r, "reattempt", "rto").at(-1) ?? null; // the outcome that stands
+  const lastRto = (r: MetricRow) => landed(r, "rto").at(-1)?.at ?? "";
+  const after = (r: MetricRow, ...ops: string[]) => landed(r, ...ops).filter((x) => x.at > lastRto(r)); // no return after them (ISO strings)
+  const fixes = (r: MetricRow) => after(r, "reattempt", "address", "payment-mode");
+  const isRescued = (r: MetricRow) => fixes(r).length > 0;
 
   const eligible = (r: MetricRow) =>
     r.id ? !(r.phase === "opted_out" && r.sent === 0) : !r.claimed && (o.mode === "all" || (o.mode === "fresh" && Date.parse(r.failedAt) >= Date.parse(o.goLive) - 1440 * MIN));
@@ -59,8 +66,8 @@ export function computeMetrics(all: MetricRow[], o: { goLive: string; now: strin
   const resolved = contacted.filter((r) => resolving(r));
   const byDesk = resolved.filter((r) => resolving(r)?.desk);
   const rescued = contacted.filter(isRescued);
-  const withReattempt = rescued.filter((r) => landed(r, "reattempt").length > 0);
-  const returned = contacted.filter((r) => landed(r, "rto").length > 0);
+  const withReattempt = rescued.filter((r) => after(r, "reattempt").length > 0);
+  const returned = contacted.filter((r) => landed(r, "rto").length > 0 && !isRescued(r));
 
   const toResolve = resolved.map((r) => ({ r, at: Date.parse(resolving(r)?.at ?? "") }));
   const fromFailed = median(toResolve.map(({ r, at }) => (at - Date.parse(r.failedAt)) / MIN));
@@ -93,7 +100,7 @@ export function computeMetrics(all: MetricRow[], o: { goLive: string; now: strin
   };
   const byHour = Array.from({ length: 24 }, (_, h) => ({ hour: h, rescued: 0 }));
   for (const r of rescued) {
-    const at = landed(r, "reattempt", "address", "payment-mode")[0]?.at;
+    const at = fixes(r)[0]?.at;
     if (at) (byHour[istHour(at)] as { rescued: number }).rescued++;
   }
 

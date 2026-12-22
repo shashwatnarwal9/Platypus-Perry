@@ -4,6 +4,10 @@ import type { Lang } from "./lang.js";
 import type { OpType } from "./policy.js";
 
 export type Source = "live" | "demo" | "simulated" | "eval";
+// The only reasons a return carries to the TMS, for the bot and the desk alike: never typed text (section 8: no PII
+// in note or reason).
+export const RTO_REASONS = ["Customer asked to return", "Customer says not ordered"] as const;
+export type RtoReason = (typeof RTO_REASONS)[number];
 export type Display = "needs_person" | "new" | "waiting" | "booked" | "returned" | "stopped" | "closed";
 export const DISPLAY_LABEL: Record<Display, string> = { needs_person: "Needs a person", new: "New", waiting: "Waiting", booked: "Booked", returned: "Returned", stopped: "Stopped", closed: "Closed" };
 export const REASON_LABEL: Record<string, string> = {
@@ -186,6 +190,8 @@ export const RULE: Record<OpType, string> = {
   rto: "A return is written only after a clear yes (section 9.5).",
   "opt-out": "STOP opts out at once: recorded on our side first, then in the TMS (section 11.3).",
 };
+// Row 22: an instruction in the same message as an opt-out is written without a read-back (section 9.5).
+export const WITH_OPT_OUT_RULE = "Written without a read-back because it came in the same message as an opt-out: asking would mean messaging them again (section 9.5, row 22). Then the opt-out.";
 // A desk write: a person decided, so no read-back was answered. The checks and the write path are the bot's.
 export const DESK_RULE: Record<OpType, string> = {
   reattempt: "The desk booked it through the bot's write path: the same checks (no Sunday, no slot that's already over) and its own key.",
@@ -211,13 +217,14 @@ export function whyPanels(v: Pick<ConversationView, "thread" | "timeline" | "ops
       .filter((e) => e.kind === "tms_attempt" && ids.has(String(e.detail.operation_id)))
       .map((e) => ({ op: e.detail.op as OpType, status: e.detail.status as number | string, ms: Number(e.detail.ms ?? 0), replayed: e.detail.replayed === true, at: e.at }));
     const first = ops[0] as OpView;
+    const row22 = !desk && ops.some((o) => o.opType === "opt-out") && ops.some((o) => o.opType !== "opt-out");
     return {
       proposalId,
       ops,
       by: desk ? "desk" : "customer",
       deskBy: desk ? String(desk.detail.by ?? "") : null,
       understood: desk || !trigger ? null : { text: trigger.text, gloss: trigger.gloss, reader: trigger.reader },
-      rule: (desk ? DESK_RULE : RULE)[first.opType],
+      rule: row22 ? WITH_OPT_OUT_RULE : (desk ? DESK_RULE : RULE)[first.opType],
       proposal: readBack?.text ?? null,
       yes: yes ? { text: yes.text, gloss: yes.gloss, at: yes.at } : null,
       attempts,

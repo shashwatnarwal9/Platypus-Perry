@@ -19,6 +19,7 @@ const UiPreview = lazy(() => import("./pages/ui"));
 export interface Me {
   email: string;
   demo: boolean;
+  llm: "ok" | "degraded"; // section 9.2 rule 7
 }
 
 export function App() {
@@ -30,7 +31,7 @@ export function App() {
 }
 
 function Console({ path }: { path: string }) {
-  const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/api/console/me"), staleTime: 60_000 });
+  const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/api/console/me"), staleTime: 60_000, refetchInterval: 30_000 });
   const qc = useQueryClient();
   useLiveUpdates(qc, Boolean(me.data));
   useEffect(() => {
@@ -43,7 +44,7 @@ function Console({ path }: { path: string }) {
   const conv = match("/c/:id", path);
   return (
     <div className="min-h-screen">
-      <TopBar email={me.data.email} demo={me.data.demo} />
+      <TopBar email={me.data.email} demo={me.data.demo} llm={me.data.llm} />
       <main className="mx-auto max-w-[1440px] px-6 pt-6 pb-12">
         <Suspense fallback={<Loading rows={6} />}>
           {conv ? (

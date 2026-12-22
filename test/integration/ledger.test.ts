@@ -159,6 +159,13 @@ describe("write ledger (section 8)", () => {
     expect(await decide(deps(), p.conversationId, p.proposalId, 0)).toMatchObject({ ok: false, reason: "SLOT_OVER" });
     expect(await opsOf(p.proposalId)).toHaveLength(0);
   });
+  it("an opt-out goes through whoever is in control (section 9.1 step 8): a stale control version doesn't stop it", async () => {
+    const a = awb(19);
+    const p = await propose(a, [{ op: "opt-out", body: {} }]);
+    expect(await decide(deps(), p.conversationId, p.proposalId, 1)).toMatchObject({ ok: true });
+    const withInstruction = await propose(awb(20), [{ op: "rto", body: { reason: "CUSTOMER_REFUSED" } }, { op: "opt-out", body: {} }]);
+    expect(await decide(deps(), withInstruction.conversationId, withInstruction.proposalId, 1)).toMatchObject({ ok: false, reason: "control_moved" });
+  });
   it("a newer decision supersedes an older one still pending on the same AWB: the TMS ends on the newer", async () => {
     const a = awb(14);
     const first = await propose(a, [reattempt("evening")]);

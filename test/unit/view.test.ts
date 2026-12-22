@@ -102,4 +102,16 @@ describe("Why panel (section 12)", () => {
     expect(why?.rule).toContain("The desk booked it");
     expect(why?.rule).not.toContain("customer says yes"); // the desk decided; no read-back was answered
   });
+
+  it("an instruction sent with an opt-out (row 22) was written without a read-back, and says so", () => {
+    const v = view({
+      thread: [msg(1, "bot", 1), msg(2, "customer", 5, { gloss: "Send it back and stop messaging me.", reader: "rules" })],
+      timeline: [ev(1, "opted_out", 5, { with: ["rto"] })],
+      ops: [op("o1", "rto", "done", 6, "p5"), op("o2", "opt-out", "done", 6, "p5")],
+    });
+    const why = whyPanels(v)[0];
+    expect(why).toMatchObject({ by: "customer", yes: null, understood: { gloss: "Send it back and stop messaging me." } });
+    expect(why?.rule).toContain("row 22");
+    expect(why?.rule).not.toContain("only after");
+  });
 });

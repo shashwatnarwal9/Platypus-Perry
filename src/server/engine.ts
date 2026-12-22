@@ -9,6 +9,7 @@ import { gloss, isExactStop, MAX_CHARS, type Parsed, parse, type Reading } from 
 import { type Ask, afterWrite, type Ctx, cityOf, type Facts, newCtx, type Op, opener, openQuestion, type Phase, type Plan, type Proposal, plan, recheck } from "../core/policy.js";
 import { type Slot, slotProblem } from "../core/slots.js";
 import { type Piece, promiseGuard, render } from "../core/templates.js";
+import type { RtoReason } from "../core/view.js";
 import { hash } from "./crypto.js";
 import type { Db } from "./db.js";
 import { decide, type Executed, execute, type LedgerDeps } from "./ledger.js";
@@ -266,9 +267,9 @@ export async function handleInbound(d: EngineDeps, conversationId: string, rawTe
 
 async function turn(d: EngineDeps, conversationId: string, text: string, messageId: number) {
   const deadline = d.now().getTime() + d.cfg.turnBudgetMs;
-  const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, conversationId));
+  let [conv] = await d.db.select().from(conversations).where(eq(conversations.id, conversationId));
   if (!conv) return;
-  const ctx = conv.ctx as Stored;
+  let ctx = conv.ctx as Stored;
   await d.db.update(conversations).set({ nextActionAt: null, updatedAt: d.now() }).where(eq(conversations.id, conv.id)); // they answered: no reminder for now
 
   // Section 9.1 step 2: opted out, nothing; exact STOP, opt out now, no LLM, whoever is in control.
@@ -281,9 +282,14 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
   if (conv.outcome === "superseded") return;
 
   ctx.lang = turnLanguage(text, ctx.lang); // section 9.3: Tamil in Latin letters is answered in Tamil script
-  const proposal = conv.pendingProposal as Proposal | null;
+  let proposal = conv.pendingProposal as Proposal | null;
   const { r, rules, uncertain, reader } = await read(d, conv, ctx, text, proposal);
   await understood(d, conv, messageId, { reader, intents: r.intents, gloss_en: r.gloss_en, day: r.day, slot: r.slot, uncertain });
+  // The desk may have taken over, or handed back, while the message was read: act for whoever holds it now, on the
+  // state they left (a desk write changes the facts).
+  const [now] = await d.db.select().from(conversations).where(eq(conversations.id, conv.id));
+  if (!now) return;
+  if (now.controlVersion !== conv.controlVersion) [conv, ctx, proposal] = [now, { ...(now.ctx as Stored), lang: ctx.lang }, now.pendingProposal as Proposal | null];
 
   // Step 3: the desk is in control. It gets the English line; an opt-out is still honoured; nothing else is sent.
   if (conv.control !== "bot") {
@@ -373,12 +379,15 @@ function disagree(a: Parsed, b: Parsed, both = false): boolean {
 // Steps 6 to 8: do the work, then say what actually happened.
 async function apply(d: EngineDeps, conv: Conv, ledger: LedgerDeps, p0: Plan, proposal: Proposal | null, deadline: number) {
   let p = p0;
-  // Step 8: before saving a reply or sending a write, check that the desk hasn't taken over (T29).
+  // Step 8: before saving a reply or sending a write, check that the desk hasn't taken over (T29). An opt-out and its
+  // goodbye go through whoever is in control; an instruction sent with it (row 22) only while the bot still holds it.
   const [fresh] = await d.db.select().from(conversations).where(eq(conversations.id, conv.id));
-  if (!fresh || fresh.controlVersion !== conv.controlVersion || fresh.control !== "bot") return;
-  if (p.optOut) return optOut(d, fresh, p.ctx as Stored, p.optOut, deadline);
+  if (!fresh) return;
+  const held = fresh.controlVersion === conv.controlVersion && fresh.control === "bot";
   // An opt-out is written only through optOut(): recorded on our side first, then one goodbye (section 11.3).
-  if (p.confirm && proposal?.ops.some((o) => o.op === "opt-out")) return optOut(d, fresh, p.ctx as Stored, proposal.ops.filter((o) => o.op !== "opt-out"), deadline);
+  if (p.optOut) return optOut(d, fresh, p.ctx as Stored, held ? p.optOut : [], deadline);
+  if (p.confirm && proposal?.ops.some((o) => o.op === "opt-out")) return optOut(d, fresh, p.ctx as Stored, held ? proposal.ops.filter((o) => o.op !== "opt-out") : [], deadline);
+  if (!held) return;
 
   let pending: Proposal | null = p.dropProposal ? null : (fresh.pendingProposal as Proposal | null);
   let pieces = p.pieces;
@@ -405,6 +414,11 @@ async function apply(d: EngineDeps, conv: Conv, ledger: LedgerDeps, p0: Plan, pr
   if (p.propose) pending = { id: randomUUID(), ops: p.propose.ops, draft: p.propose.draft, pieces: p.pieces };
   // A reply the promise guard would block can't carry a proposal: nothing may be accepted that wasn't read back.
   if (pieces.length > 0 && !promiseGuard(render(ctx.lang, pieces).text).ok) [pieces, pending, human] = [["human"], null, human ?? "reply_blocked"];
+  // Step 8 again: a write can take a while (backoff, Retry-After). If the desk took over meanwhile, what happened is
+  // still recorded, the timeline shows it, and the bot sends no reply: the desk tells the customer (T29).
+  const [after] = await d.db.select({ control: conversations.control, controlVersion: conversations.controlVersion }).from(conversations).where(eq(conversations.id, conv.id));
+  const still = after?.control === "bot" && after.controlVersion === conv.controlVersion;
+  if (!still) pending = null; // nothing the bot proposed may be accepted by a yes it never sent
   await d.db
     .update(conversations)
     .set({
@@ -412,7 +426,7 @@ async function apply(d: EngineDeps, conv: Conv, ledger: LedgerDeps, p0: Plan, pr
       phase,
       language: ctx.lang,
       pendingProposal: pending,
-      nextActionAt: human || fresh.needsHuman ? null : nextAction(d, phase, ctx, fresh.reminderSentAt !== null), // the desk follows up, not the bot
+      nextActionAt: human || fresh.needsHuman || !still ? null : nextAction(d, phase, ctx, fresh.reminderSentAt !== null), // the desk follows up, not the bot
       ...(human ? { needsHuman: true, needsHumanReason: human } : {}),
       ...(p.tag && !fresh.tags.includes(p.tag) ? { tags: [...fresh.tags, p.tag] } : {}),
       updatedAt: d.now(),
@@ -420,7 +434,7 @@ async function apply(d: EngineDeps, conv: Conv, ledger: LedgerDeps, p0: Plan, pr
     .where(eq(conversations.id, conv.id));
   if (pending && p.propose) await event(d, conv, "proposal", { proposal_id: pending.id, ops: pending.ops.map((o) => o.op) });
   if (human) await event(d, conv, "needs_human", { reason: human });
-  await say(d, fresh, ctx.lang, pieces);
+  if (still) await say(d, fresh, ctx.lang, pieces);
 }
 
 async function paymentLink(d: EngineDeps, conv: Conv): Promise<string | null> {
@@ -429,21 +443,33 @@ async function paymentLink(d: EngineDeps, conv: Conv): Promise<string | null> {
 }
 
 // Rows 20 and 22. Recorded on our side before the TMS is called (section 11.3), so a TMS failure can't lead to
-// another message. Any instruction from the same message is written first; then one goodbye.
-async function optOut(d: EngineDeps, conv: Conv, ctx: Stored, instruction: Op[], deadline: number, author: "bot" | "desk" = "bot") {
-  const proposal: Proposal = { id: randomUUID(), ops: [...instruction, { op: "opt-out", body: {} }], draft: {}, pieces: [] };
+// another message. Any instruction from the same message is written first; then one goodbye. `desk`: who at the desk
+// opted them out, so the Why panel credits the desk, not a customer's STOP.
+async function optOut(d: EngineDeps, conv: Conv, ctx: Stored, instruction0: Op[], deadline: number, desk: string | null = null) {
+  let instruction = instruction0;
+  let proposal: Proposal = { id: randomUUID(), ops: [...instruction, { op: "opt-out", body: {} }], draft: {}, pieces: [] };
   await d.db.insert(optOuts).values({ ...subjectOf(conv.tenantId, conv.awb, ctx.phoneHash), at: d.now() }).onConflictDoNothing();
   await d.db.update(conversations).set({ phase: "opted_out", pendingProposal: proposal, nextActionAt: null, ctx, language: ctx.lang, updatedAt: d.now() }).where(eq(conversations.id, conv.id));
-  await event(d, conv, "opted_out", { with: instruction.map((o) => o.op) });
+  // The desk passes no instruction, so its proposal is opt-out only and keeps this id: the retry below is for
+  // control_moved, which decide never answers to an opt-out alone.
+  if (desk) await event(d, conv, "desk_write", { proposal_id: proposal.id, ops: ["opt-out"], by: desk });
+  await event(d, conv, "opted_out", { with: instruction.map((o) => o.op), ...(desk ? { source: "desk" } : {}) });
   const ledger = await ledgerFor(d, conv);
-  const dec = await decide(ledger, conv.id, proposal.id, conv.controlVersion);
+  let dec = await decide(ledger, conv.id, proposal.id, conv.controlVersion);
+  if (!dec.ok && dec.reason === "control_moved") {
+    // The desk took over in between: the instruction is theirs now, and the opt-out still goes through (step 8).
+    instruction = [];
+    proposal = { ...proposal, id: randomUUID(), ops: [{ op: "opt-out", body: {} }] };
+    await d.db.update(conversations).set({ pendingProposal: proposal }).where(eq(conversations.id, conv.id));
+    dec = await decide(ledger, conv.id, proposal.id, conv.controlVersion);
+  }
   const ex = dec.ok ? await execute(ledger, proposal.id, { deadline }) : null;
   let pieces: Piece[] = ["bye"];
   if (instruction.length > 0 && ex?.ops.filter((o) => o.op !== "opt-out").every((o) => o.status === "done" || o.status === "noop" || o.status === "reconciled")) {
     const aw = afterWrite(ctx, instruction, "done", await paymentLink(d, conv), null, d.now());
     pieces = [...aw.pieces.filter((x) => x !== "q.when_deliver"), "bye.after"];
   }
-  await say(d, conv, ctx.lang, pieces, { goodbye: true, author }); // the one goodbye: canMessage is already false
+  await say(d, conv, ctx.lang, pieces, { goodbye: true, author: desk ? "desk" : "bot" }); // the one goodbye: canMessage is already false
 }
 
 // Section 11.3: always obey the TMS's opted_out too. Nothing more is sent.
@@ -455,7 +481,7 @@ async function tmsSaysOptedOut(d: EngineDeps, conv: Conv, ctx: Stored) {
 
 // ---- the desk (section 12) -------------------------------------------------------------------------------------
 
-export type DeskFail = { ok: false; status: 404 | 409 | 422 | 503; code: string; holder?: string | null };
+export type DeskFail = { ok: false; status: 404 | 409 | 422 | 503; code: string; holder?: string | null; reason?: string };
 
 // control=human and a bumped control_version: a bot turn already running sees the change before it replies or
 // writes (apply, T29). Two agents can't hold one conversation; taking it again is a no-op for its holder.
@@ -499,6 +525,12 @@ export async function deskMessage(d: EngineDeps, conversationId: string, by: str
   const no = holding(conv, by);
   if (no || !conv) return no ?? { ok: false, status: 404, code: "NOT_FOUND" };
   if (!(await canMessage(d.db, conv))) return { ok: false, status: 409, code: "OPTED_OUT" };
+  // Section 11.4: the guard checks the desk too. Blocked, it tells the desk why; the text is never logged.
+  const g = promiseGuard(text);
+  if (!g.ok) {
+    log("promise_guard_blocked", { conversation_id: conv.id, author: "desk" });
+    return { ok: false, status: 422, code: "PROMISE", reason: g.reason };
+  }
   await addMessage(d, conv.id, "desk", text);
   await event(d, conv, "message_out", { author: "desk" });
   return { ok: true };
@@ -508,7 +540,7 @@ export type DeskAction =
   | { action: "book"; date: string; slot: Slot }
   | { action: "address"; line1: string; landmark: string | null; pincode: string }
   | { action: "prepaid" }
-  | { action: "rto"; reason?: string | undefined }
+  | { action: "rto"; reason: RtoReason }
   | { action: "optout" };
 
 // The desk's writes take the customer's path (section 12): the turn lease, the same checks (slot, pincode, opt-out,
@@ -522,8 +554,7 @@ export async function deskWrite(d: EngineDeps, conversationId: string, by: strin
     const deadline = d.now().getTime() + d.cfg.turnBudgetMs;
     if (!(await canMessage(d.db, conv))) return { ok: false, status: 409, code: "OPTED_OUT" };
     if (a.action === "optout") {
-      await event(d, conv, "desk_write", { ops: ["opt-out"], by });
-      await optOut(d, conv, ctx, [], deadline, "desk");
+      await optOut(d, conv, ctx, [], deadline, by);
       return { ok: true, outcome: "done", ops: [] };
     }
     const ledger = await ledgerFor(d, conv);
@@ -542,7 +573,7 @@ export async function deskWrite(d: EngineDeps, conversationId: string, by: strin
     } else if (a.action === "prepaid") {
       if (ctx.facts.paymentMode.startsWith("PREPAID")) return { ok: false, status: 422, code: "ALREADY_PREPAID" };
       op = { op: "payment-mode", body: { mode: "prepaid" } };
-    } else op = { op: "rto", body: { reason: a.reason ?? "Desk confirmed the return with the customer" } };
+    } else op = { op: "rto", body: { reason: a.reason } };
 
     const proposal: Proposal = { id: randomUUID(), ops: [op], draft: {}, pieces: [] };
     await d.db.update(conversations).set({ pendingProposal: proposal, updatedAt: d.now() }).where(eq(conversations.id, conv.id));
@@ -612,12 +643,19 @@ export async function runDue(d: EngineDeps): Promise<{ resumed: number; reminded
       if (ex.ops.some((o) => o.code === "OPTED_OUT")) return tmsSaysOptedOut(d, conv, conv.ctx as Stored);
       const code = ex.ops.find((o) => o.status === "failed")?.code ?? null;
       const aw = afterWrite(conv.ctx as Ctx, ops, ex.outcome, await paymentLink(d, conv), code, d.now());
+      // The confirmation comes from whoever made the write, while they still hold the conversation: the desk's own
+      // "we'll confirm here shortly" is kept. A bot write that lands after a takeover is the desk's to tell (step 8).
+      const [cur] = await d.db.select({ control: conversations.control }).from(conversations).where(eq(conversations.id, cid));
+      const bot = cur?.control === "bot";
+      const desks = await d.db.select({ detail: timelineEvents.detail }).from(timelineEvents).where(and(eq(timelineEvents.conversationId, cid), eq(timelineEvents.kind, "desk_write")));
+      const deskMade = desks.some((e) => (e.detail as { proposal_id?: string }).proposal_id === s.proposalId);
+      const author = bot ? "bot" : deskMade ? "desk" : null;
       await d.db
         .update(conversations)
-        .set({ ctx: aw.ctx, phase: aw.phase, nextActionAt: aw.human || conv.needsHuman ? null : nextAction(d, aw.phase, aw.ctx, conv.reminderSentAt !== null), ...(aw.human ? { needsHuman: true, needsHumanReason: aw.human } : {}), updatedAt: d.now() })
+        .set({ ctx: aw.ctx, phase: aw.phase, nextActionAt: aw.human || conv.needsHuman || !bot ? null : nextAction(d, aw.phase, aw.ctx, conv.reminderSentAt !== null), ...(aw.human ? { needsHuman: true, needsHumanReason: aw.human } : {}), updatedAt: d.now() })
         .where(eq(conversations.id, cid));
       await event(d, conv, "late_confirmation", { outcome: ex.outcome });
-      await say(d, conv, aw.ctx.lang, aw.pieces);
+      if (author) await say(d, conv, aw.ctx.lang, aw.pieces, { author });
     });
   }
 

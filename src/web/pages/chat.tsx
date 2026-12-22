@@ -1,12 +1,14 @@
 // The customer's web chat (section 12; UI §7), phone-first. Every word on it comes from the templates, in the
 // customer's language. Chips send ordinary text through the same engine as typing. A signed link opens it.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle } from "lucide-react";
 import * as React from "react";
 import type { Lang } from "../../core/lang";
+import { PAGE_TEXT } from "../../core/page-text";
 import { Chips, Composer, Thread } from "../components/chat";
 import { Logo } from "../components/frames";
-import { ErrorState, Loading } from "../components/states";
-import { api, errorText } from "../lib/api";
+import { Loading } from "../components/states";
+import { api } from "../lib/api";
 import { cn } from "../lib/utils";
 
 export interface ChatView {
@@ -23,7 +25,7 @@ export function CustomerChat({ token, embedded = false }: { token: string; embed
   const qc = useQueryClient();
   const key = ["chat", token];
   const [sending, setSending] = React.useState(false);
-  const [err, setErr] = React.useState<string | null>(null);
+  const [failed, setFailed] = React.useState(false);
   // A new message from the bot or the desk (a reminder, a reply) shows up within 5 s; no polling while hidden.
   const q = useQuery({ queryKey: key, queryFn: () => api<ChatView>(`/api/chat/${token}`), refetchInterval: () => (document.hidden || sending ? false : 5_000) });
   React.useEffect(() => {
@@ -33,17 +35,17 @@ export function CustomerChat({ token, embedded = false }: { token: string; embed
   }, [embedded, q.data]);
   const send = async (text: string) => {
     setSending(true);
-    setErr(null);
+    setFailed(false);
     try {
       qc.setQueryData(key, await api<ChatView>(`/api/chat/${token}/messages`, { text }));
-    } catch (e) {
-      setErr(errorText(e));
+    } catch {
+      setFailed(true);
     } finally {
       setSending(false);
     }
   };
-  if (q.isPending) return <Loading rows={5} label="Loading" />;
-  if (q.isError) return <ErrorState error={q.error} />;
+  if (q.isPending) return <Loading rows={5} label={null} />;
+  if (q.isError) return <Unavailable />;
   const v = q.data;
   return (
     <div className={cn("flex flex-col bg-surface-card", embedded ? "h-full" : "mx-auto h-dvh max-w-[480px] border-x border-hairline")} lang={HTML_LANG[v.language]}>
@@ -59,14 +61,28 @@ export function CustomerChat({ token, embedded = false }: { token: string; embed
       {v.demo && <p className="bg-note-butter px-4 py-1.5 text-center font-label text-body-sm font-semibold text-amber-text">{v.ui.demo}</p>}
       <Thread messages={v.messages} lang={v.language} className="flex-1" live customer label={v.ui.messages} />
       <div className="flex flex-col gap-3 border-t border-hairline p-3">
-        {err && (
-          <p role="alert" lang="en" className="text-body-sm text-red">
-            {err}
+        {failed && (
+          <p role="alert" lang={HTML_LANG[v.language]} className="text-body-sm text-red">
+            {PAGE_TEXT["ui.send_failed"][v.language]}
           </p>
         )}
         <Chips chips={v.chips} onPick={send} disabled={sending} lang={v.language} />
         <Composer placeholder={v.ui.placeholder} sendLabel={v.ui.send} onSend={send} disabled={sending} lang={v.language} />
       </div>
+    </div>
+  );
+}
+
+// The page couldn't load, so there is no conversation and no language yet: the template in all four.
+function Unavailable() {
+  return (
+    <div role="alert" className="mx-auto flex max-w-[480px] flex-col items-center gap-3 px-6 py-16 text-center">
+      <AlertTriangle className="size-6 text-red" strokeWidth={1.75} aria-hidden />
+      {(["en", "hinglish", "hi", "ta"] as const).map((l) => (
+        <p key={l} lang={HTML_LANG[l]} className="font-semibold">
+          {PAGE_TEXT["ui.unavailable"][l]}
+        </p>
+      ))}
     </div>
   );
 }

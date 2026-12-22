@@ -1,7 +1,8 @@
-// UI §6 top bar: logo, name, the tagline, nav, the Live dot, initials. No Night pill (UI §8.1). Below lg the nav takes
-// a second row; on a phone the name and tagline are for screen readers only.
+// UI §6 top bar: logo, name, the tagline, nav, "LLM degraded" while the model is down (section 9.2 rule 7), the Live
+// dot, initials. No Night pill (UI §8.1). Below lg the nav takes a second row; on a phone the name and tagline are for
+// screen readers only.
 import { useQueryClient } from "@tanstack/react-query";
-import { LogOut } from "lucide-react";
+import { LogOut, TriangleAlert } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveState } from "../lib/live";
 import { Link, navigate, usePath } from "../lib/router";
@@ -14,7 +15,7 @@ const NAV = [
   { to: "/try", label: "Try it", also: [] },
 ];
 
-export function TopBar({ email, demo }: { email: string; demo: boolean }) {
+export function TopBar({ email, demo, llm }: { email: string; demo: boolean; llm: "ok" | "degraded" }) {
   const path = usePath();
   const live = useLiveState();
   const qc = useQueryClient();
@@ -48,6 +49,12 @@ export function TopBar({ email, demo }: { email: string; demo: boolean }) {
           {demo && (
             <span className="whitespace-nowrap rounded-sm bg-note-butter px-2 py-0.5 font-label text-label-caps text-amber-text uppercase">
               Demo<span className="max-md:hidden"> access · sandbox only</span>
+            </span>
+          )}
+          {llm === "degraded" && (
+            <span role="status" className="flex items-center gap-1 whitespace-nowrap rounded-sm bg-note-butter px-2 py-0.5 font-label text-label-caps text-amber-text uppercase" title="The model is not answering. The rules read messages meanwhile, and anything unclear gets a question.">
+              <TriangleAlert className="size-3.5" strokeWidth={1.75} aria-hidden />
+              LLM<span className="max-md:sr-only"> degraded</span>
             </span>
           )}
           <span className="flex items-center gap-1.5 whitespace-nowrap font-label text-body-sm font-semibold" title={live ? "Updates arrive as they happen" : "Refreshing every 15 s"}>

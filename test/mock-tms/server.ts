@@ -52,6 +52,7 @@ export interface MockTms {
   chaos?: { failReads: number; lose: number; rnd: () => number };
   addNdr(apiKey: string, overrides?: Partial<NdrItem>): NdrItem; // like POST /v1/sandbox/ndr, without using quota
   afterList?: (apiKey: string) => void;
+  beforeWrite?: () => Promise<void>; // tests: hold a write before it commits
   requests: { at: Date; key: string; method: string; path: string; status: number }[];
   close(): Promise<void>;
 }
@@ -267,6 +268,7 @@ export async function startMockTms(opts: { now?: () => Date; ndrs?: number } = {
     const write = /^\/v1\/shipments\/([^/]+)\/(reattempt|address|payment-mode|rto|opt-out)$/.exec(path);
     if (req.method !== "POST" || !write) return err(404, "NOT_FOUND", "No such route");
     if (!body) return err(400, "BAD_JSON", "Body is not JSON");
+    if (mock.beforeWrite) await mock.beforeWrite();
     if (mock.fail.unwritten) {
       mock.fail.unwritten--;
       return err(500, "INTERNAL", "Upstream timeout");

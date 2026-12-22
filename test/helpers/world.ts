@@ -8,6 +8,7 @@ import { startMockTms } from "../mock-tms/server.js";
 import { testDb } from "./db.js";
 
 export const OPS_PASSWORD = "ops-test-password";
+export const WEBHOOK_SECRET = "world-webhook-secret-0123456789";
 const json = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 export const CFG: EngineCfg = { reminderAfterMin: 60, handoffAfterMin: 60, rtoUndoMin: 30, turnBudgetMs: 55_000 };
 export type Reply = { status: number; body: { conversation_id?: string; messages?: { text: string }[]; error?: { code: string } } };
@@ -24,6 +25,7 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
   const engine = wire({ db: t.db, tmsUrl: mock.url, llm, cfg: { ...CFG, ...o.cfg }, owner: "test", now, sleep });
   // The console's own TMS tenant (TMS_API_KEY in production): Try it makes its sandbox NDRs there.
   const liveKey = mock.addTenant();
+  let rung = 0; // doorbell rings
   const live = await tenantFor(t.db, liveKey, "live");
   const { app, drain } = createApp({
     engine,
@@ -32,6 +34,10 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
     commit: "test",
     ...(o.webRoot ? { webRoot: o.webRoot } : {}),
     startedAt: new Date(),
+    webhookSecret: WEBHOOK_SECRET,
+    doorbell: () => {
+      rung++;
+    },
     console: { sessionSecret: "test-session-secret-0123456789abcdef", opsPassword: OPS_PASSWORD, liveTenantId: live.id, secure: false, listen: t.listen, goLiveAt: new Date(o.at), outreachMode: "fresh" },
   });
   // A signed-in browser: its session cookie on every request.
@@ -52,6 +58,7 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
     return { status: res.status, body: text.trim() ? JSON.parse(text) : null };
   };
   return {
+    rung: () => rung,
     db: t.db,
     second: t.second,
     mock,

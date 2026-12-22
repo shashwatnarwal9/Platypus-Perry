@@ -3,11 +3,12 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Reading } from "../../src/core/parse.js";
+import { type ConversationView, whyPanels } from "../../src/core/view.js";
 import { chatToken } from "../../src/server/crypto.js";
 import { handleInbound, startConversation } from "../../src/server/engine.js";
 import { poll } from "../../src/server/feed.js";
 import type { LlmReader } from "../../src/server/llm.js";
-import { auditLog, conversations, messages, timelineEvents, tmsOperations } from "../../src/server/schema.js";
+import { auditLog, conversations, llmCalls, messages, timelineEvents, tmsOperations } from "../../src/server/schema.js";
 import { type World, world } from "../helpers/world.js";
 
 let w: World;
@@ -44,7 +45,7 @@ describe("sign-in (section 11.5)", () => {
     const bad = await w.app.request("/api/auth/signin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "lead@example.com", password: "nope" }) });
     expect(bad.status).toBe(401);
     const s = await w.signIn("ops", "Lead@Example.com");
-    expect((await s.get("/api/console/me")).body).toEqual({ email: "lead@example.com", demo: false });
+    expect((await s.get("/api/console/me")).body).toEqual({ email: "lead@example.com", demo: false, llm: "degraded" }); // this world has no model
     const audit = await w.db.select().from(auditLog).where(and(eq(auditLog.action, "sign_in"), eq(auditLog.actor, "lead@example.com")));
     expect(audit.length).toBe(1);
   });
@@ -56,9 +57,17 @@ describe("sign-in (section 11.5)", () => {
     expect((await w.app.request("/api/console/me", { headers: { cookie: forged } })).status).toBe(401);
   });
 
+  it("a form posted from another site is refused, at sign-in and in the console (CSRF)", async () => {
+    const form = (path: string, cookie = "") =>
+      w.app.request(path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://evil.example", cookie }, body: "email=a%40b.c&password=x" });
+    expect((await form("/api/auth/signin")).status).toBe(403);
+    const desk = await w.signIn("ops");
+    expect((await form("/api/console/try", desk.cookie)).status).toBe(403);
+  });
+
   it("Demo access is a session limited to demo data", async () => {
     const s = await w.signIn("demo");
-    expect((await s.get("/api/console/me")).body).toEqual({ email: "demo", demo: true });
+    expect((await s.get("/api/console/me")).body).toEqual({ email: "demo", demo: true, llm: "degraded" });
   });
 });
 
@@ -201,6 +210,151 @@ describe("T29: takeover during a bot turn", () => {
   });
 });
 
+describe("T29: control that changes while a turn runs (section 9.1 step 8)", () => {
+  // A gate: the code under test stops at it until the test opens it.
+  const held = () => {
+    let entered!: () => void;
+    let release!: () => void;
+    const inside = new Promise<void>((r) => (entered = r));
+    const gate = new Promise<void>((r) => (release = r));
+    const wait = async () => {
+      entered();
+      await gate;
+    };
+    return { inside, release, wait };
+  };
+
+  it("the desk takes over while the write is at the TMS: the write lands, the bot sends no reply", async () => {
+    const x = await world({ at: "2026-12-21T05:00:10Z" });
+    const h = held();
+    try {
+      const c = await liveConv({}, x);
+      await handleInbound(x.engine, c.id, "tomorrow evening"); // read back: a proposal
+      x.mock.beforeWrite = h.wait;
+      const turn = handleInbound(x.engine, c.id, "yes"); // a bare yes: the rules read it, decide() passes, the write starts
+      await h.inside;
+      const desk = await x.signIn("ops");
+      expect((await desk.post(`/api/console/conversations/${c.id}/takeover`)).status).toBe(200);
+      h.release();
+      await turn;
+      expect(x.mock.tenant(x.liveKey).shipments.get(c.n.awb)?.timeline.some((e) => e.event === "REATTEMPT_SCHEDULED")).toBe(true);
+      const thread = await x.db.select().from(messages).where(eq(messages.conversationId, c.id)).orderBy(messages.seq);
+      expect(thread.at(-1)).toMatchObject({ author: "customer", text: "yes" });
+      const v = (await desk.get(`/api/console/conversations/${c.id}`)).body;
+      expect(JSON.stringify(v.timeline)).toContain("reattempt"); // the desk sees the booking and tells the customer
+    } finally {
+      x.mock.beforeWrite = undefined;
+      h.release();
+      await x.close();
+    }
+  });
+
+  it("the desk hands back while the message is being read: the bot answers it", async () => {
+    const h = held();
+    const evening: Reading = { language: "en", intents: ["reschedule"], day: { kind: "tomorrow" }, slot: "evening", address: { line1: null, landmark: null }, info_question: null, gloss_en: "Tomorrow evening, not morning.", confidence: 0.95 };
+    const llm: LlmReader = {
+      read: async () => {
+        await h.wait();
+        return { ok: true, model: "gated", reading: evening } as Awaited<ReturnType<LlmReader["read"]>>;
+      },
+    };
+    const x = await world({ at: "2026-12-21T05:00:10Z", llm });
+    try {
+      const c = await liveConv({}, x);
+      const desk = await x.signIn("ops");
+      expect((await desk.post(`/api/console/conversations/${c.id}/takeover`)).status).toBe(200);
+      const turn = handleInbound(x.engine, c.id, "tomorrow evening please, not morning"); // a negation: the model reads it
+      await h.inside;
+      expect((await desk.post(`/api/console/conversations/${c.id}/handback`)).status).toBe(200);
+      h.release();
+      await turn;
+      const thread = await x.db.select().from(messages).where(eq(messages.conversationId, c.id)).orderBy(messages.seq);
+      expect(thread.at(-1)?.author).toBe("bot");
+    } finally {
+      h.release();
+      await x.close();
+    }
+  });
+});
+
+describe("a write the due job lands later (section 9.1 step 8)", () => {
+  const thread = (x: World, id: string) => x.db.select().from(messages).where(eq(messages.conversationId, id)).orderBy(messages.seq);
+
+  it("the bot's write, after the desk took over: the timeline shows it, the bot says nothing", async () => {
+    const x = await world({ at: "2026-12-21T05:00:10Z" });
+    try {
+      const c = await liveConv({}, x);
+      await handleInbound(x.engine, c.id, "tomorrow evening");
+      x.mock.fail.unwritten = 50; // every attempt fails before anything is written
+      await handleInbound(x.engine, c.id, "yes");
+      expect((await thread(x, c.id)).at(-1)?.templateIds).toContain("saving");
+      const desk = await x.signIn("ops");
+      expect((await desk.post(`/api/console/conversations/${c.id}/takeover`)).status).toBe(200);
+      x.mock.fail.unwritten = 0;
+      x.advance(61_000);
+      await x.due();
+      expect(x.mock.tenant(x.liveKey).shipments.get(c.n.awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED")).toHaveLength(1);
+      expect((await thread(x, c.id)).at(-1)?.templateIds).toContain("saving"); // nothing new
+    } finally {
+      await x.close();
+    }
+  });
+
+  it("the desk's own write: its \"we'll confirm here shortly\" is kept, in the desk's name", async () => {
+    const x = await world({ at: "2026-12-21T05:00:10Z" });
+    try {
+      const c = await liveConv({}, x);
+      const desk = await x.signIn("ops");
+      await desk.post(`/api/console/conversations/${c.id}/takeover`);
+      x.mock.fail.unwritten = 50;
+      const r = await desk.post(`/api/console/conversations/${c.id}/actions`, { action: "book", date: "2026-12-22", slot: "evening" });
+      expect(r.body.outcome).toBe("pending");
+      x.mock.fail.unwritten = 0;
+      x.advance(61_000);
+      await x.due();
+      const last = (await thread(x, c.id)).at(-1);
+      expect(last?.author).toBe("desk");
+      expect(last?.templateIds).toContain("done.reattempt");
+    } finally {
+      await x.close();
+    }
+  });
+});
+
+describe("an opt-out during a takeover (section 9.1 step 8: it goes through whoever is in control)", () => {
+  it("read by the model while the desk takes over: recorded, written to the TMS, one goodbye, nothing more", async () => {
+    let entered!: () => void;
+    let release!: () => void;
+    const inside = new Promise<void>((r) => (entered = r));
+    const gate = new Promise<void>((r) => (release = r));
+    const stop: Reading = { language: "en", intents: ["opt_out"], day: { kind: "none" }, slot: "none", address: { line1: null, landmark: null }, info_question: null, gloss_en: "Please stop messaging me.", confidence: 0.95 };
+    const llm: LlmReader = {
+      read: async () => {
+        entered();
+        await gate;
+        return { ok: true, model: "gated", reading: stop } as Awaited<ReturnType<LlmReader["read"]>>;
+      },
+    };
+    const x = await world({ at: "2026-12-21T05:00:10Z", llm });
+    try {
+      const c = await liveConv({}, x);
+      const turn = handleInbound(x.engine, c.id, "please don't message me again"); // a negation: the model reads it
+      await inside;
+      const desk = await x.signIn("ops");
+      expect((await desk.post(`/api/console/conversations/${c.id}/takeover`)).status).toBe(200);
+      release();
+      await turn;
+      expect(x.mock.tenant(x.liveKey).shipments.get(c.n.awb)?.opted_out).toBe(true);
+      const thread = await x.db.select().from(messages).where(eq(messages.conversationId, c.id)).orderBy(messages.seq);
+      expect(thread.at(-1)?.author).toBe("bot"); // the one goodbye
+      expect((await desk.post(`/api/console/conversations/${c.id}/messages`, { text: "Hello?" })).status).toBe(409);
+    } finally {
+      release();
+      await x.close();
+    }
+  });
+});
+
 describe("desk actions (section 12: the same write path and checks)", () => {
   it("only the holder can type; the customer sees the desk's message; an opted-out customer gets nothing", async () => {
     const c = await liveConv();
@@ -214,6 +368,20 @@ describe("desk actions (section 12: the same write path and checks)", () => {
     const after = await desk.post(`/api/console/conversations/${c.id}/messages`, { text: "One more thing" });
     expect(after.status).toBe(409);
     expect(after.body.error.code).toBe("OPTED_OUT");
+  });
+
+  it("the promise guard checks the desk's messages too: blocked, nothing sent, and the desk is told why (section 11.4)", async () => {
+    const c = await liveConv();
+    const desk = await w.signIn("ops", "ravi@example.com");
+    await desk.post(`/api/console/conversations/${c.id}/takeover`);
+    const r = await desk.post(`/api/console/conversations/${c.id}/messages`, { text: "Sorry for the trouble, we'll give you 10% off" });
+    expect(r.status).toBe(422);
+    expect(r.body.error.code).toBe("PROMISE");
+    expect(r.body.error.message).toContain("% off");
+    const thread = await w.db.select().from(messages).where(eq(messages.conversationId, c.id));
+    expect(thread.some((m) => m.text.includes("10% off"))).toBe(false);
+    expect((await desk.post(`/api/console/conversations/${c.id}/messages`, { text: "मुफ्त डिलीवरी कर देंगे" })).status).toBe(422);
+    expect((await desk.post(`/api/console/conversations/${c.id}/messages`, { text: "We'll try again tomorrow evening." })).status).toBe(200);
   });
 
   it("the desk books a slot: one write with its own key and a templated confirmation", async () => {
@@ -236,6 +404,32 @@ describe("desk actions (section 12: the same write path and checks)", () => {
     expect(await row(c.id)).toMatchObject({ control: "human" });
   });
 
+  it("the desk's opt-out is the desk's in the Why panel, not a customer's STOP", async () => {
+    const c = await liveConv();
+    await handleInbound(w.engine, c.id, "kal shaam");
+    const desk = await w.signIn("ops", "ravi@example.com");
+    await desk.post(`/api/console/conversations/${c.id}/takeover`);
+    expect((await desk.post(`/api/console/conversations/${c.id}/actions`, { action: "optout" })).status).toBe(200);
+    const v = (await desk.get(`/api/console/conversations/${c.id}`)).body as ConversationView;
+    const why = whyPanels(v).find((x) => x.ops.some((o) => o.opType === "opt-out"));
+    expect(why).toMatchObject({ by: "desk", deskBy: "ravi@example.com", understood: null, yes: null });
+    expect(why?.rule).toContain("The desk opted the customer out");
+    expect(v.timeline.filter((e) => e.kind === "opted_out").map((e) => e.detail.source)).toEqual(["desk"]); // the timeline says who
+  });
+
+  it("a re-attempt's TMS note leads back to the conversation, from the bot and from the desk (section 8)", async () => {
+    const notes = (awb: string) => w.mock.tenant(w.liveKey).shipments.get(awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").map((e) => e.detail.split(": ")[1]);
+    const bot = await liveConv();
+    await handleInbound(w.engine, bot.id, "kal shaam");
+    await handleInbound(w.engine, bot.id, "haan");
+    expect(notes(bot.n.awb)).toEqual([`Dellivery NDR Rescue ${bot.id.slice(0, 8)}`]);
+    const c = await liveConv();
+    const desk = await w.signIn("ops");
+    await desk.post(`/api/console/conversations/${c.id}/takeover`);
+    expect((await desk.post(`/api/console/conversations/${c.id}/actions`, { action: "book", date: "2026-12-22", slot: "evening" })).status).toBe(200);
+    expect(notes(c.n.awb)).toEqual([`Dellivery NDR Rescue ${c.id.slice(0, 8)}`]);
+  });
+
   it("the desk's writes are checked like the bot's: no Sunday, no unserviceable pincode, no street under 5 characters", async () => {
     const c = await liveConv();
     const desk = await w.signIn("ops");
@@ -250,6 +444,39 @@ describe("desk actions (section 12: the same write path and checks)", () => {
     expect((await act({ action: "address", line1: "B-17", landmark: null, pincode: "400021" })).status).toBe(400); // the TMS needs 5 characters
     const ops = await w.db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, c.id));
     expect(ops.map((o) => o.opType)).toEqual(["address"]);
+  });
+
+  it("the desk's return takes one of the fixed reasons to the TMS, never typed text (section 8: no PII in reason)", async () => {
+    const c = await liveConv();
+    const desk = await w.signIn("ops");
+    await desk.post(`/api/console/conversations/${c.id}/takeover`);
+    const act = (body: object) => desk.post(`/api/console/conversations/${c.id}/actions`, body);
+    expect((await act({ action: "rto", reason: "Kavya says her husband refused it, call 9811122233" })).status).toBe(400);
+    expect((await act({ action: "rto" })).status).toBe(400);
+    expect((await act({ action: "rto", reason: "Customer says not ordered" })).status).toBe(200);
+    const ops = await w.db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, c.id));
+    expect(ops.map((o) => [o.opType, o.body])).toEqual([["rto", { reason: "Customer says not ordered" }]]);
+  });
+});
+
+describe("LLM degraded (section 9.2 rule 7)", () => {
+  it("the console says so while the model is failing, and when there is none", async () => {
+    expect((await (await w.signIn("ops")).get("/api/console/me")).body.llm).toBe("degraded"); // this world has no model
+    const x = await world({ at: "2026-12-21T05:00:10Z", llm: { read: async () => ({ ok: false, reason: "error" }) } });
+    try {
+      const ops = await x.signIn("ops");
+      const llm = async () => (await ops.get("/api/console/me")).body.llm;
+      const call = (outcome: string, min: number) => x.db.insert(llmCalls).values({ conversationId: null, model: "m", outcome, ms: 1, at: new Date(x.now().getTime() + min * MIN) });
+      expect(await llm()).toBe("ok"); // nothing has failed
+      await call("ok", 1);
+      expect(await llm()).toBe("ok");
+      await call("timeout", 2);
+      expect(await llm()).toBe("degraded");
+      await call("ok", 3); // the fallback answered, or the next call did
+      expect(await llm()).toBe("ok");
+    } finally {
+      await x.close();
+    }
   });
 });
 

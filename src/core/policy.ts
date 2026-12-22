@@ -5,6 +5,7 @@ import type { Lang } from "./lang.js";
 import { type Intent, type Parsed, parse } from "./parse.js";
 import { alternative, earliest, lastDay, resolveDay, SLOTS, type Slot, slotProblem } from "./slots.js";
 import type { Address, Piece } from "./templates.js";
+import { RTO_REASONS } from "./view.js";
 
 export type OpType = "address" | "payment-mode" | "reattempt" | "rto" | "opt-out";
 export type Op = { op: OpType; body: Record<string, unknown> };
@@ -218,7 +219,7 @@ function build(c: Ctx, d: Draft, t: Turn, wantsAddress: boolean, wantsDelivery: 
   if (d.rto) {
     if (f.status === "RTO_CONFIRMED") return { pieces: ["why.returned"], ask: "none", phase: "resolved" };
     const pieces: Piece[] = [["rb.rto", facts(c)], ...(d.never ? (["rb.family"] as Piece[]) : []), "q.return"];
-    return { pieces, propose: { ops: [{ op: "rto", body: { reason: d.never ? "Customer says not ordered" : "Customer asked to return" } }], draft: d } };
+    return { pieces, propose: { ops: [{ op: "rto", body: { reason: d.never ? RTO_REASONS[1] : RTO_REASONS[0] } }], draft: d } };
   }
   const ops: Op[] = [];
   const rb: Piece[] = [];

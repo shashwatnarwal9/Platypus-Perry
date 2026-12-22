@@ -1,7 +1,7 @@
 // The shipment report (UI §7): what happened, from stored records only. Printing hides the bars and buttons.
 // "Copy as text" copies masked text unless Show details is on. Opening it makes no TMS or AI call.
 import * as React from "react";
-import { LANG_LABEL, type ConversationView } from "../../core/view";
+import { LANG_LABEL, type ConversationView, type OpView } from "../../core/view";
 import type { Me } from "../App";
 import { ErrorState, Loading } from "../components/states";
 import { ReplayedChip } from "../components/tags";
@@ -28,10 +28,10 @@ const WHO_TONE = { TMS: "sky", Bot: "butter", Customer: "mint", Desk: "blue" } a
 export function summary(v: ConversationView) {
   const landed = v.ops.filter((o) => LANDED.has(o.status) && o.opType !== "opt-out");
   const parts = [`Delivery failed on ${date(v.failedAt)} because ${WHY_FAILED[v.reason] ?? "of the courier's reason"}.`];
-  const desk = v.timeline.some((e) => e.kind === "desk_write");
+  const byDesk = (o: OpView) => v.timeline.some((e) => e.kind === "desk_write" && e.detail.proposal_id === o.proposalId);
   const replied = v.thread.some((m) => m.author === "customer");
   if (v.thread.length > 0) parts.push(`We wrote to the customer in ${LANG_LABEL[v.language]}${replied ? ", and they replied" : ", with no reply yet"}.`);
-  for (const o of landed) parts.push(`${desk ? "The desk" : "After the customer's yes, the bot"} wrote it to the TMS, which confirmed: ${lcFirst(landedText(o))}.`);
+  for (const o of landed) parts.push(`${byDesk(o) ? "The desk" : "After the customer's yes, the bot"} wrote it to the TMS, which confirmed: ${lcFirst(landedText(o))}.`);
   if (v.timeline.some((e) => e.kind === "tms_attempt" && e.detail.replayed === true)) parts.push("The TMS replayed the first result for the same key, so there is one write, not two.");
   if (v.phase === "opted_out") parts.push("The customer opted out: no more messages about this parcel.");
   if (landed.length === 0 && v.phase !== "opted_out") parts.push(v.needsHuman ? "It is with the desk now." : "Nothing is written to the TMS yet.");

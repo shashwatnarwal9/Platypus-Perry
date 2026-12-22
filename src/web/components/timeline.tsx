@@ -63,9 +63,11 @@ export function buildNotes(v: Pick<ConversationView, "failedAt" | "reason" | "re
       case "needs_human":
         notes.push({ id, at: e.at, tone: "problem", who: "Bot", title: "Needs a person", detail: String(d.reason ?? "").replaceAll("_", " ") });
         break;
-      case "opted_out":
-        notes.push({ id, at: e.at, tone: "muted", who: d.source === "tms" ? "TMS" : "Customer", title: d.source === "tms" ? "Opted out in the TMS" : "Customer opted out" });
+      case "opted_out": {
+        const [who, title] = d.source === "tms" ? (["TMS", "Opted out in the TMS"] as const) : d.source === "desk" ? (["Desk", "The desk opted the customer out"] as const) : (["Customer", "Customer opted out"] as const);
+        notes.push({ id, at: e.at, tone: "muted", who, title });
         break;
+      }
       case "takeover":
         notes.push({ id, at: e.at, tone: "desk", who: "Desk", title: `${String(d.by ?? "The desk")} took over` });
         break;

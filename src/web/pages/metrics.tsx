@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlarmClock, CircleCheck, Clock, IndianRupee, Package, Phone } from "lucide-react";
 import * as React from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, XAxis, YAxis, type YAxisTickContentProps } from "recharts";
-import { type Metrics as M, PRICES } from "../../core/metrics";
+import { type Metrics as M, metricsPath, PRICES } from "../../core/metrics";
 import { REASON_LABEL } from "../../core/view";
 import { ErrorState, Loading } from "../components/states";
 import { NativeSelect, NativeSelectOption } from "../components/ui/native-select";
@@ -23,7 +23,7 @@ export default function Metrics({ demo }: { demo: boolean }) {
   const sources = demo ? ["demo", "simulated"] : ["live", "demo", "simulated", "eval"];
   const [source, setSource] = React.useState(sources[0] as string);
   const [days, setDays] = React.useState(1);
-  const q = useQuery({ queryKey: ["metrics", source, days], queryFn: () => api<Res>(`/api/console/metrics?source=${source}&days=${days}`), placeholderData: keepPreviousData });
+  const q = useQuery({ queryKey: ["metrics", source, days], queryFn: () => api<Res>(metricsPath(source, days)), placeholderData: keepPreviousData });
   React.useEffect(() => {
     document.title = "Metrics · Dellivery NDR Rescue";
   }, []);

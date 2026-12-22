@@ -4,6 +4,7 @@
 // ponytail: warm tone only. The formal tone is fourth on the spec's cut list (section 18); add a second table when a
 // brand asks for it.
 import type { Lang } from "./lang.js";
+import { PAGE_TEXT } from "./page-text.js";
 import { formatDay, type Slot } from "./slots.js";
 
 type Text = Record<Lang, string>;
@@ -385,6 +386,7 @@ const T = {
   "ui.send": { en: "Send", hinglish: "Bhejiye", hi: "भेजें", ta: "அனுப்பு" },
   "ui.demo": { en: "Demo · test parcel", hinglish: "Demo · test parcel", hi: "डेमो · टेस्ट पार्सल", ta: "டெமோ · சோதனை பார்சல்" },
   "ui.messages": { en: "Messages", hinglish: "Messages", hi: "संदेश", ta: "செய்திகள்" },
+  ...PAGE_TEXT,
 } satisfies Record<string, Text>;
 
 export type TemplateId = keyof typeof T;
