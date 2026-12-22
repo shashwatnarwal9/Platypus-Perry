@@ -13,6 +13,8 @@ ENV NODE_ENV=production
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+# Migrations for the release command (dist/migrate.js reads ../drizzle).
+COPY drizzle ./drizzle
 EXPOSE 8080
 # Node directly, not npm, so SIGTERM reaches the process.
 CMD ["node", "dist/server/main.js"]
