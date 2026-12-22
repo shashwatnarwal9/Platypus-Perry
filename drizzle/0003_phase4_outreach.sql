@@ -1,0 +1,1 @@
+ALTER TABLE "ndrs" ADD COLUMN "contacted_at" timestamp with time zone;

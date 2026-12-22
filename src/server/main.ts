@@ -1,7 +1,8 @@
 import { hostname } from "node:os";
-import { createApp, serveApp, wire } from "./app.js";
+import { createApp, type Job, serveApp, tenantFor, wire } from "./app.js";
 import { db, sql } from "./db.js";
 import { runDue } from "./engine.js";
+import { type OutreachMode, outreach, pollJob, sweep } from "./feed.js";
 import { jsonKeepAlive } from "./keepalive.js";
 import { llmFromEnv } from "./llm.js";
 import { log } from "./log.js";
@@ -24,8 +25,31 @@ const engine = wire({
     turnBudgetMs: Number(env.TURN_BUDGET_MS ?? 55_000),
   },
 });
+// The live demo tenant (TMS_API_KEY) gets the feed and outreach. A key the eval hook registered first stays an eval
+// tenant, and an eval tenant never gets either (section 8).
+const live = env.TMS_API_KEY ? await tenantFor(db, env.TMS_API_KEY, "live") : null;
+const outreachMode: OutreachMode = env.OUTREACH_MODE === "off" || env.OUTREACH_MODE === "all" ? env.OUTREACH_MODE : "fresh";
+const jobs: Job[] = [{ name: "due", everyMs: 15_000, run: () => runDue(engine) }];
+if (live?.kind === "live") {
+  const feed = { db, tms: engine.tms(live), tenantId: live.id, now: engine.now };
+  jobs.push(
+    { name: "poll", everyMs: 60_000, run: pollJob(feed) },
+    { name: "outreach", everyMs: 30_000, run: () => outreach(engine, live, { mode: outreachMode, max: 5 }) },
+    { name: "sweep", everyMs: 3_600_000, run: () => sweep(feed) },
+  );
+}
+
 let ready = false;
-const app = createApp({ engine, hooks: env.EVAL_HOOKS_ENABLED === "true", ready: () => ready, commit: env.GIT_COMMIT ?? "dev", startedAt: new Date() });
+let kick: (name: string) => boolean = () => false;
+const app = createApp({
+  engine,
+  hooks: env.EVAL_HOOKS_ENABLED === "true",
+  ready: () => ready,
+  commit: env.GIT_COMMIT ?? "dev",
+  startedAt: new Date(),
+  webhookSecret: env.WEBHOOK_SECRET,
+  doorbell: () => void kick("poll"),
+});
 
 // TEMPORARY, Gate 0 only: measures what Fly's proxy does to a request that stays silent. Remove after.
 app.app.get("/slow", (c) => {
@@ -34,10 +58,11 @@ app.app.get("/slow", (c) => {
   return c.req.query("keepalive") === "1" ? jsonKeepAlive(work) : work.then((v) => c.json(v as object));
 });
 
-const running = serveApp(app, Number(env.PORT ?? 8080), db, [{ name: "due", everyMs: 15_000, run: () => runDue(engine) }], owner, (port) => {
+const running = serveApp(app, Number(env.PORT ?? 8080), db, jobs, owner, (port) => {
   ready = true;
-  log("listening", { port, hooks: env.EVAL_HOOKS_ENABLED === "true", llm: engine.llm !== null });
+  log("listening", { port, hooks: env.EVAL_HOOKS_ENABLED === "true", llm: engine.llm !== null, live_tenant: live?.kind === "live" ? live.keyLast4 : null, outreach: outreachMode, webhook: Boolean(env.WEBHOOK_SECRET) });
 });
+kick = running.kick;
 
 // Fly sends SIGTERM and waits kill_timeout (90 s): stop the jobs and new requests, let running turns finish, exit.
 process.on("SIGTERM", async () => {

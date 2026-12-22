@@ -14,7 +14,7 @@ import { decide, execute, type LedgerDeps } from "./ledger.js";
 import type { LlmReader } from "./llm.js";
 import { log } from "./log.js";
 import { conversations, messages, ndrs, optOuts, shipments, type tenants, timelineEvents, tmsOperations } from "./schema.js";
-import type { Shipment, TmsClient } from "./tms.js";
+import type { NdrItem, Shipment, TmsClient } from "./tms.js";
 
 export interface EngineCfg {
   reminderAfterMin: number;
@@ -179,16 +179,22 @@ function factsFrom(n: { customer: { name: string }; brand: string; items: { name
 
 export type Started = { ok: true; conversationId: string; messages: Out } | { ok: false; status: 401 | 404 | 503 };
 
-// Section 10 start: GET the NDR and the shipment in parallel (two calls), then the opener.
-export async function startConversation(d: EngineDeps, tenant: Tenant, awb: string, source: "eval" | "live" | "demo" | "simulated"): Promise<Started> {
-  const tms = d.tms(tenant);
-  const deadline = d.now().getTime() + d.cfg.turnBudgetMs;
-  const [n, s] = await Promise.all([tms.ndr(awb, { deadline }), tms.shipment(awb, { deadline })]);
-  const fail = (r: { ok: false; kind: string; status?: number }): Started => ({ ok: false, status: r.kind === "refused" ? (r.status === 401 ? 401 : 404) : 503 });
-  if (!n.ok) return fail(n as { ok: false; kind: string; status?: number });
-  const item = n.body.data.find((x) => x.awb === awb);
-  if (!item) return { ok: false, status: 404 };
-  if (!s.ok) return fail(s as { ok: false; kind: string; status?: number });
+// Section 10 start: GET the NDR and the shipment in parallel (two calls), then the opener. Outreach passes the NDR
+// from the feed and the shipment it has just read (section 8), so it costs no more calls here.
+export async function startConversation(d: EngineDeps, tenant: Tenant, awb: string, source: "eval" | "live" | "demo" | "simulated", known?: { item: NdrItem; shipment: Shipment }): Promise<Started> {
+  let item: NdrItem | undefined = known?.item;
+  let shipment: Shipment | undefined = known?.shipment;
+  if (!item || !shipment) {
+    const tms = d.tms(tenant);
+    const deadline = d.now().getTime() + d.cfg.turnBudgetMs;
+    const [n, s] = await Promise.all([tms.ndr(awb, { deadline }), tms.shipment(awb, { deadline })]);
+    const fail = (r: { ok: false; kind: string; status?: number }): Started => ({ ok: false, status: r.kind === "refused" ? (r.status === 401 ? 401 : 404) : 503 });
+    if (!n.ok) return fail(n as { ok: false; kind: string; status?: number });
+    item = n.body.data.find((x) => x.awb === awb);
+    if (!item) return { ok: false, status: 404 };
+    if (!s.ok) return fail(s as { ok: false; kind: string; status?: number });
+    shipment = s.body;
+  }
 
   // A repeat start for an AWB whose conversation has no customer message yet returns the same conversation.
   const [prev] = await d.db.select().from(conversations).where(and(eq(conversations.tenantId, tenant.id), eq(conversations.awb, awb))).orderBy(desc(conversations.createdAt)).limit(1);
@@ -205,16 +211,17 @@ export async function startConversation(d: EngineDeps, tenant: Tenant, awb: stri
 
   const at = d.now();
   const phoneHash = hash("phone", item.customer.phone.replace(/\D/gu, "").slice(-10));
+  // Any start counts as contact, so outreach never opens a second conversation for this NDR (section 8).
   await d.db
     .insert(ndrs)
-    .values({ tenantId: tenant.id, ndrId: item.ndr_id, awb, phoneHash, data: item, firstSeenAt: at, lastSeenAt: at })
-    .onConflictDoUpdate({ target: [ndrs.tenantId, ndrs.ndrId], set: { lastSeenAt: at, data: item } });
+    .values({ tenantId: tenant.id, ndrId: item.ndr_id, awb, phoneHash, data: item, firstSeenAt: at, lastSeenAt: at, contactedAt: at })
+    .onConflictDoUpdate({ target: [ndrs.tenantId, ndrs.ndrId], set: { lastSeenAt: at, data: item, contactedAt: sql`coalesce(${ndrs.contactedAt}, ${at.toISOString()}::timestamptz)` } });
   await d.db
     .insert(shipments)
-    .values({ tenantId: tenant.id, awb, state: s.body, updatedAt: at })
-    .onConflictDoUpdate({ target: [shipments.tenantId, shipments.awb], set: { state: s.body, updatedAt: at } });
+    .values({ tenantId: tenant.id, awb, state: shipment, updatedAt: at })
+    .onConflictDoUpdate({ target: [shipments.tenantId, shipments.awb], set: { state: shipment, updatedAt: at } });
 
-  const facts = factsFrom(item, s.body);
+  const facts = factsFrom(item, shipment);
   const lang = openerLanguage(item.customer.preferred_language, item.address.city);
   const o = opener(facts);
   const ctx: Stored = { ...newCtx(facts, lang, o.ask), phoneHash };
@@ -226,7 +233,7 @@ export async function startConversation(d: EngineDeps, tenant: Tenant, awb: stri
   await event(d, conv, "conversation_started", { reason: facts.reason, lang, source });
 
   // Section 8: the feed doesn't show opt-outs, so the shipment decides before any first message.
-  if (s.body.opted_out || !(await canMessage(d.db, conv))) {
+  if (shipment.opted_out || !(await canMessage(d.db, conv))) {
     await d.db.update(conversations).set({ phase: "opted_out", nextActionAt: null }).where(eq(conversations.id, conv.id));
     return { ok: true, conversationId: conv.id, messages: [] };
   }

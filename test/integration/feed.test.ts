@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { hash } from "../../src/server/crypto.js";
-import { poll, sweep } from "../../src/server/feed.js";
+import { poll, pollJob, sweep } from "../../src/server/feed.js";
 import { ndrs, tenants } from "../../src/server/schema.js";
 import { tmsClient } from "../../src/server/tms.js";
 import { testDb } from "../helpers/db.js";
@@ -95,6 +95,21 @@ describe("feed reader (section 8)", () => {
     expect(await poll(deps())).toMatchObject({ fresh: 30, incompleteAt: 11 });
     mock.afterList = undefined;
     expect(await poll(deps(), {}, 11)).toMatchObject({ fresh: 30, incompleteAt: null });
+    const have = await stored();
+    expect(openIds().filter((id) => !have.has(id))).toEqual([]);
+  });
+
+  it("the poll job carries the missed page to its next run by itself", async () => {
+    await sweep(deps());
+    for (let i = 0; i < 60; i++) mock.addNdr(key);
+    let lists = 0;
+    mock.afterList = () => {
+      if (++lists === 2) mock.fail.reads = 8; // the first run reads page 1 and page 12, then fails at page 11
+    };
+    const run = pollJob(deps());
+    await run();
+    mock.afterList = undefined;
+    await run(); // page 12 is known now: without the carried page this run would stop there
     const have = await stored();
     expect(openIds().filter((id) => !have.has(id))).toEqual([]);
   });

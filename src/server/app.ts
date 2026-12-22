@@ -1,9 +1,11 @@
 // The HTTP side: section 10's eval hooks and health, plus the job runner and graceful stop. main.ts wires the real
 // dependencies; tests and the eval harness build the same app around the mock TMS and PGlite.
+import { timingSafeEqual } from "node:crypto";
 import type { Server } from "node:http";
 import { serve } from "@hono/node-server";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { html } from "hono/html";
 import { z } from "zod";
 import { hash, seal, unseal } from "./crypto.js";
@@ -36,6 +38,17 @@ export interface AppDeps {
   ready: () => boolean;
   commit: string;
   startedAt: Date;
+  webhookSecret?: string | undefined; // WEBHOOK_SECRET, the webhook's path segment: without it there is no webhook
+  doorbell?: () => void; // runs the poll now (serveApp's kick)
+}
+
+// The webhook payload's shape, to record it in docs/tms-contract.md: keys and types, values only for ids and times.
+const SAFE_KEY = /^(?:event|type|ndr_id|awb|reason_code|status|attempt_no|timestamp|\w+_at)$/u;
+export function payloadShape(v: unknown, key = ""): unknown {
+  if (Array.isArray(v)) return v.length > 0 ? [payloadShape(v[0], key)] : [];
+  if (v !== null && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, payloadShape(x, k)]));
+  if (typeof v === "string" || typeof v === "number") return SAFE_KEY.test(key) ? v : typeof v;
+  return v;
 }
 
 const err = (status: number, code: string, message: string) => Response.json({ error: { code, message } }, { status });
@@ -43,13 +56,14 @@ const StartBody = z.object({ awb: z.string().min(1).max(64), tms_api_key: z.stri
 const MessageBody = z.object({ text: z.string().max(100_000) });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
-// Section 10: an eval tenant per TMS key, found by keyed hash; the key itself is stored encrypted.
-async function evalTenant(db: Db, key: string): Promise<Tenant> {
+// A tenant per TMS key, found by keyed hash; the key itself is stored encrypted. Eval tenants come from the hooks
+// (section 10); the live tenant from TMS_API_KEY. A key keeps the kind it was first seen with.
+export async function tenantFor(db: Db, key: string, kind: Tenant["kind"]): Promise<Tenant> {
   const keyHash = hash("tms-key", key);
   const find = async () => (await db.select().from(tenants).where(eq(tenants.keyHash, keyHash)))[0];
   const found = await find();
   if (found) return found;
-  await db.insert(tenants).values({ kind: "eval", keyHash, keyEnc: seal(key), keyLast4: key.slice(-4) }).onConflictDoNothing();
+  await db.insert(tenants).values({ kind, keyHash, keyEnc: seal(key), keyLast4: key.slice(-4) }).onConflictDoNothing();
   const row = await find();
   if (!row) throw new Error("tenant insert failed");
   return row;
@@ -71,6 +85,28 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
     void q.then((r) => log("hook", { hook, status: r instanceof Response ? r.status : 200, ms: Date.now() - t0 }));
     return jsonKeepAlive(q, a.keepAliveMs);
   };
+
+  // Section 8: the TMS webhook is a doorbell. The secret path segment keeps strangers from ringing it, and its body
+  // is never trusted: only its shape is logged.
+  const secret = a.webhookSecret ? Buffer.from(a.webhookSecret) : null;
+  app.post(
+    "/api/tms/webhook/:secret",
+    async (c, next) => {
+      const given = Buffer.from(c.req.param("secret"));
+      if (!secret || given.length !== secret.length || !timingSafeEqual(given, secret)) return c.notFound();
+      await next();
+    },
+    bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.text("too large", 413) }),
+    async (c) => {
+      let shape: unknown = "not json";
+      try {
+        shape = payloadShape(JSON.parse(await c.req.text()));
+      } catch {}
+      log("webhook", { shape: JSON.stringify(shape) });
+      a.doorbell?.();
+      return c.json({ ok: true });
+    },
+  );
 
   // For Fly: no database or TMS call.
   app.get("/healthz", (c) => (a.ready() ? c.text("ok") : c.text("starting", 503)));
@@ -117,7 +153,7 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
       const { awb, tms_api_key } = body.data;
       return track(
         (async () => {
-          const s = await startConversation(a.engine, await evalTenant(db, tms_api_key), awb, "eval");
+          const s = await startConversation(a.engine, await tenantFor(db, tms_api_key, "eval"), awb, "eval");
           if (s.ok) return { conversation_id: s.conversationId, messages: s.messages };
           if (s.status === 401) return err(401, "UNAUTHORIZED", "The TMS refused this key.");
           if (s.status === 404) return err(404, "NOT_FOUND", "No NDR for this AWB.");
@@ -171,24 +207,32 @@ export function serveApp(app: { app: Hono; drain: () => Promise<unknown> }, port
   let stopping = false;
   const running = new Set<Promise<unknown>>();
   const busy = new Set<string>();
-  const timers = jobs.map((j) =>
-    setInterval(() => {
-      if (stopping || busy.has(j.name)) return;
-      busy.add(j.name);
-      const p = (async () => {
-        if (await takeJob(db, j.name, owner, j.everyMs * 4)) await j.run();
-      })()
-        .catch((e) => log("job_error", { job: j.name, error: (e as Error).name }))
-        .finally(() => {
-          busy.delete(j.name);
-          running.delete(p);
-        });
-      running.add(p);
-    }, j.everyMs),
-  );
+  const lastKick = new Map<string, number>();
+  const tick = (j: Job) => {
+    if (stopping || busy.has(j.name)) return;
+    busy.add(j.name);
+    const p = (async () => {
+      if (await takeJob(db, j.name, owner, j.everyMs * 4)) await j.run();
+    })()
+      .catch((e) => log("job_error", { job: j.name, error: (e as Error).name }))
+      .finally(() => {
+        busy.delete(j.name);
+        running.delete(p);
+      });
+    running.add(p);
+  };
+  const timers = jobs.map((j) => setInterval(() => tick(j), j.everyMs));
   const server = serve({ fetch: app.app.fetch, port }, (info) => onListen?.(info.port)) as Server;
   return {
     server,
+    // The webhook doorbell: run a job now, at most once in 20 s however often it rings (section 13).
+    kick(name: string): boolean {
+      const j = jobs.find((x) => x.name === name);
+      if (!j || stopping || Date.now() - (lastKick.get(name) ?? 0) < 20_000) return false;
+      lastKick.set(name, Date.now());
+      tick(j);
+      return true;
+    },
     async shutdown() {
       stopping = true;
       for (const t of timers) clearInterval(t);

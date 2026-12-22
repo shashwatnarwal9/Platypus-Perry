@@ -23,6 +23,7 @@ export const ndrs = pgTable(
     data: jsonb("data").notNull(),
     firstSeenAt: ts("first_seen_at").notNull(),
     lastSeenAt: ts("last_seen_at").notNull(),
+    contactedAt: ts("contacted_at"), // outreach claimed it, or a conversation started: at most one opener per ndr_id
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.ndrId] }), index().on(t.tenantId, t.awb)],
 );

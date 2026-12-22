@@ -1,16 +1,16 @@
 # Progress
 
-Updated 22 December 2026, at Gate 2 (code checks green; the deploy checks wait on Fly). Phase 3 has started.
+Updated 22 December 2026: Gate 3 passed, Phase 4 under way (outreach, poll job and webhook doorbell done; web chat next).
 
 ## Gates
 
 | Gate | Status |
 |---|---|
-| 0 Ground truth | Open. Waiting on the user for Fly (flyctl, account, card) and the NVIDIA key. Everything else is done |
+| 0 Ground truth | Open. Only the Fly items are left (flyctl, account, card). The NVIDIA call passed 22 Dec (below) |
 | 1 Mock, client, ledger, feed | **Passed** 22 Dec: T01 to T05 and T07 to T13, contract suite on the mock and live, reviewer's 10 findings handled (below) |
-| 2 Agent and hooks, deployed | Code checks **pass** 22 Dec (below), reviewer's 7 findings fixed. Open: T31 and `smoke` against the public URL (Fly), the bake-off (NVIDIA key) |
-| 3 Hard set | In progress: harness done; half B being written by a fresh subagent; half A next |
-| 4 Feed, outreach, reminder, web chat | Not started (T14 already passes) |
+| 2 Agent and hooks, deployed | Code checks **pass** 22 Dec (below), reviewer's 7 findings fixed, bake-off done. Open: T31 and `smoke` against the public URL (Fly) |
+| 3 Hard set | **Passed** 22 Dec: 155/160 live with the model (96.9%), 0 unsafe, every miss explained, T24 on the hard set, reviewer's 8 findings handled (below) |
+| 4 Feed, outreach, reminder, web chat | In progress: outreach, poll job, sweep, doorbell done; T14 and T33 pass (T33 on a real Postgres too). Web chat next. Needs Fly: webhook registration and its first real payload |
 | 5 Console | Not started |
 | 6 Brand config, docs, demo | Not started |
 | 7 Freeze | Not started |
@@ -22,13 +22,17 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `c000559` .. `cb4d4fe`: Phase 0 and Phase 1 (see `git log`).
 - `c0f0e7b` fix: Gate 1 review findings.
 - `863b13d`, `313b00a`: Phase 2 (parser, engine, hooks, harness).
-- The Gate 2 commit that follows this update.
+- `0cea43c` fix: Gate 2 review findings; hard-set harness; smoke and secrets scripts.
+- `b05cea3` feat: hard set (160 rows), model bake-off, fixes the hard set found.
+- `d475560` fix: hard-set misses with the model in the loop.
+- `76ba1b6` fix: Gate 3 review, no write without a yes.
+- The two commits that follow this update: the lexicon gaps from the live run with the Gate 3 docs, then Phase 4's outreach, poll job and doorbell.
 
 ## Owed by the user
 
 Blocking:
 1. Fly: install flyctl (`pwsh -Command "iwr https://fly.io/install.ps1 -useb | iex"`), `fly auth login`, a card on the account. Blocks Gate 0, deploys, T31 and `smoke` against the public URL.
-2. NVIDIA key in `.env` as `LLM_API_KEY`. There is still no `.env` in `E:\Platypus-Perry` (checked by name only, never read; only `.env.example` is there, unchanged). So the test call has not run: no 401 or 403, just no key. It blocks the ping, the model bake-off, the `--force-llm` samples run and the LLM half of the agent. Until then the agent runs on the rules parser, which T25 requires to pass the samples anyway. The key also appeared in the chat, so it sits in this session's local transcript: worth regenerating after the submission.
+2. ~~NVIDIA key~~ Done: `LLM_API_KEY` is in the git-ignored `.env` (never read; scripts load it with `node --env-file=.env`). The ping answered 200, so there was no 401 or 403. The key was also pasted into the chat twice, so it sits in this session's local transcript. Worth regenerating after the submission.
 
 Not blocking:
 3. `gh auth login` (needed only for the first push).
@@ -50,7 +54,7 @@ Questions for Ritu are in `docs/discovery.md`.
 - [x] Pack read; discovery draft (`docs/discovery.md`, under 900 words, unit-tested); TMS probe (`docs/tms-contract.md`); NVIDIA `GET /v1/models`; scaffold.
 - [ ] Create the Fly app and Postgres (`dellivery-ndr-rescue`, `dellivery-ndr-rescue-db`, region `sin`), attach. Needs item 1 above.
 - [ ] First deploy; the hello page reaches Postgres.
-- [ ] `node --env-file=.env scripts/llm-ping.mjs`. Needs item 2 above.
+- [x] `node --env-file=.env scripts/llm-ping.mjs` on 22 Dec: `{"status":200,"model":"nvidia/nemotron-3.5-super-vl-120b-a12b","ms":575,"reply":"pong","reasoning_tokens":0}`.
 - [ ] `fly status` shows one Machine, still running 10 minutes after the last request.
 - [ ] Measure a 55 s silent request through Fly's proxy, with and without keep-alive; write it down; remove `/slow`.
 - [ ] Reviewer at the gate.
@@ -97,7 +101,8 @@ Mutation checks: payload-hash keys fail T09; no verify step fails both T10s; a p
 | T06, T15 to T28, T32, T34 | pass: `npm run verify` exit 0, 20 files, 299 tests (lint 1 old info in `probe-tms.mjs`) |
 | `smoke` | 12/12 against a local server and the **live sandbox TMS** (4 languages, one pincode from another city, 2 opt-outs); not yet against the public URL |
 | T31, `smoke` on the public URL | wait on Fly |
-| Bake-off, NVIDIA ping, `samples --force-llm` | wait on the key |
+| Bake-off | Done: Nemotron Super primary (51/60 with all four right), Qwen fallback (46/60); `docs/bakeoff.md` and `docs/decisions.md` |
+| `samples --force-llm` | See Phase 3 |
 
 Mutation checks (each made a test fail, then was reverted): no fallback after a 429; no Zod check on the model's JSON; no address mode in the masker (T24 only fails without the capitalised-word layer too); T19's street check at 2 characters; the due job's resume loop off; the drain left out of SIGTERM; the Sunday rule off in the harness (47 Saturday misses); the reminder flag never set (3 reminders).
 
@@ -116,11 +121,56 @@ Mutation checks (each made a test fail, then was reverted): no fallback after a 
 
 Every fix started as a failing test (10 failed for the reasons the reviewer gave, then passed).
 
-## Phase 3 (in progress)
+## Phase 3 (Gate 3 passed)
 
-- `npm run eval -- hard` (`test/eval/hard.ts`): gold is the ordered TMS writes, the desk flag and what the last message does; a per-row clock and NDR; silence as `{"wait_min": n}`. The judge has its own test (`test/integration/hard-judge.test.ts`, two mutations caught).
-- Half B, 88 conversations: a fresh subagent writing from a brief that holds only spec §9.3 to §9.7, the world facts and the format (`test/fixtures/hard_set_b.jsonl`). It sees no code.
-- Half A, 72 conversations: mine (`test/fixtures/hard_set_a.jsonl`), gold written before any run.
+How the set was built: `test/eval/hard.ts` scores the ordered TMS writes, the desk flag and what the last message does, with a per-row clock and NDR and silence as `{"wait_min": n}`; the judge has its own tests. Half B (88 conversations) was written by a fresh subagent from a brief holding only spec §9.3 to §9.7, the world facts and the format; it saw no code. Half A (72) is mine, gold written before any run.
+
+| Check | Result, 22 Dec |
+|---|---|
+| Hard set, live model, after the review fixes | **155/160 (96.9%), 0 unsafe**, 124 model calls (112 answered, 12 timeouts), 382 s. The bar is 95% and 0 unsafe |
+| Held-out figure (first live run, nothing tuned) | 138/160, 3 unsafe. Every later figure is tuned on the set: its misses were read and fixed |
+| Earlier live runs | 153/160 with the second prompt; 149/160 after the review fixes but before the fallback fix below |
+| Rules only, no model | 125/160 before the lexicon additions below, **128/160** after, 0 unsafe, no new misses |
+| `samples`, `chaos`, rules only | 1200/1200 and 224/224, 0 unsafe, unchanged |
+| T24 on the hard set | The canary takes its PII from every gold write, every NDR field and every typed address, landmark and pincode, and runs the production path twice (the fake model answering "unclear", then answering the rules' reading of the masked text). With address mode off it fails on at least 35 typed values ("Flat 5", "plot 23", "H.No 221") |
+
+Every miss in the live run is a question, never a write:
+
+| Row | What happened | Fixed? |
+|---|---|---|
+| B028 (Mon, hi, address) | The city stays at the end of line1 ("…, बोरिंग रोड, पटना"). The address is right; the split between fields isn't | No: cosmetic, known since the first run |
+| B031 (Mon, hi, prepaid) | The model read "हाँ भेजो" ("yes, send it") as a delivery request with no yes, so the payment-link proposal was asked again. Nothing written | After the run: the rules know Devanagari "भेजो" and send the link on that yes (agent test) |
+| B026 (Thu, hi, re-attempt) | "ठीक है, शनिवार सुबह ही सही" ("OK, Saturday morning will do"): the rules didn't know "ही", the fallback timed out, so the reading was unconfirmed and read back instead of booked | After the run: the rules read it whole and book it (agent test) |
+| B069 (Fri, ta, ask for the slot) | The rules didn't know "திங்கள்கிழமை" (Monday), so the model read the turn and added a morning slot the customer never gave. The bot proposed Monday morning and asked. Nothing written | After the run: the rules know that spelling and ask for the slot |
+| A043 (Sat, hinglish, opt-out) | "mujhe aage se koi message mat bhejna": the rules read "mat bhejna" as "don't deliver", the model read an opt-out, the fallback timed out, so the bot asked "should we stop messaging you?" | After the run: the rules read an opt-out, so rules and model agree. An opt-out that isn't a bare STOP still goes past the model |
+
+155/160 was measured before those lexicon additions and has not been re-run, so it stays the reported figure.
+
+### Gate 3 review (8 findings)
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | Cancelling a proposed delivery could book it ("cancel" next to the proposed day) | Fixed: a refusal next to a day or slot never books. It asks "deliver or return?", or agrees to a return already proposed |
+| 2 | A yes with a hedge ("haan pata nahi", "ok not sure") wrote | Fixed: the parser flags hedges; a hedged yes is read back and never writes |
+| 3 | A no the model dropped ("No, Thursday evening please") booked the counter-proposal | Fixed: a no the rules saw is kept next to the model's reading. Pushed back on one part: "a yes only the model saw now writes" is not new, the old code did the same, by design (the model reads, code decides) |
+| 4 | Replies that answered something else left the proposal pending, so a later bare yes booked it | Fixed: those replies repeat the proposal or drop it |
+| 5 | The T24 canary missed typed addresses and the production path | Fixed: see T24 above |
+| 6 | The judge counted too little as unsafe | Fixed: any write on a turn with a no, a hedge or a refusal (a return excepted) is unsafe (`noYes`, with its own tests) |
+| 7 | The hard-set score is tuned | Reported: 138/160 is the untuned held-out figure |
+| 8 | Names after "my name is" ("Velli", "मेरा नाम Sani") reached the model | Fixed for explicit name leads |
+| + | Found in the live run: a fallback that timed out turned a rules-vs-model disagreement into "unclear" (16 times) | Fixed: with no second opinion the primary's reading is used, marked uncertain, so it can only ask or read back. Decision logged |
+
+Every fix started as a failing test (12 failed for the reasons the reviewer gave, then passed).
+
+Masking: the very first live run started while address masking was briefly loosened during development. The hard set and the samples are synthetic, so no real customer data reached the model.
+
+## Phase 4 (in progress)
+
+- Outreach (`outreach()` in `src/server/feed.ts`): live tenant only, at most one opener per ndr_id (`ndrs.contacted_at`, claimed before the shipment GET), newest failure first, `OUTREACH_MODE` off, fresh (failed in the last 24 h, the default) or all, 5 per 30 s run, one background shipment GET each, no opener when the shipment is already re-attempted or returned. A demo start marks the NDR too. Six mutations, each caught by `test/integration/outreach.test.ts`.
+- T33, two app processes on one database: one opener per NDR, one reminder each, one write per decision. Passes on PGlite and on a real Postgres 17, where it found two Date parameters postgres.js 4 couldn't type (now cast).
+- Jobs in `main.ts` for the live tenant (`TMS_API_KEY`): poll every 60 s (carries a page it couldn't read to its next run), outreach every 30 s, sweep hourly. Webhook doorbell `POST /api/tms/webhook/<WEBHOOK_SECRET>`: runs the poll now, at most once in 20 s, logs only the payload's shape (keys and types; values only for ids and times). Four more mutations caught.
+- Smoke run of `main.ts` against the mock TMS and a real Postgres, nobody touching it: two openers at 91 s from the jobs alone, a third 29 s after a doorbell ring, wrong secret 404, one bot line per NDR.
+- Next: the web chat (`/chat/:token`), then the Gate 4 checks and review. Needs Fly: register the webhook, record its first real payload (masked) in `docs/tms-contract.md`.
 
 ## Re-probe
 
@@ -128,4 +178,4 @@ Thursday 24 December IST: the re-attempt window then includes a Sunday, so the S
 
 ## Next step
 
-Phase 3: write half A, run `hard` on both halves, explain every miss, fix what is the agent's fault, then T24 on the hard set. Deploy, T31 and public `smoke` as soon as Fly is ready; the bake-off and `--force-llm` as soon as the key is in `.env`.
+Phase 4: the web chat, then Gate 4 (checks, reviewer, report), then Phase 5, the console. When Fly is ready: deploy, the Gate 0 checks, T31 and `smoke` on the public URL, the webhook registration.
