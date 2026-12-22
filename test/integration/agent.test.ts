@@ -140,6 +140,36 @@ describe("T16 and T17 days and slots that can't happen", () => {
   });
 });
 
+describe("returns and counter-proposals (rows 9 and 14)", () => {
+  it("a yes to returning a parcel the customer never ordered writes the return", async () => {
+    const c = await begin();
+    await c.say("I never ordered this");
+    expect(await lastIds(c.id)).toContain("q.return");
+    await c.say("yes, return it");
+    expect(c.count("RTO_CONFIRMED")).toBe(1);
+  });
+
+  it.each([
+    ["Tamil", "செவ்வாய் காலை", "வேண்டாம், புதன் மதியம் வைங்க", "ஆமாம்"],
+    ["Hinglish", "kal subah", "nahi chahiye, parso dopahar bhejo", "haan"],
+  ])("%s: 'don't want' with a new day and slot turns down the proposal, not the parcel", async (_lang, first, counter, yes) => {
+    const c = await begin();
+    await c.say(first);
+    await c.say(counter);
+    expect(await lastIds(c.id)).not.toContain("q.return");
+    await c.say(yes);
+    expect(c.count("RTO_CONFIRMED")).toBe(0);
+    expect(c.ship().next_attempt).toEqual({ date: "2026-12-23", slot: "afternoon" });
+  });
+
+  it("'don't want' with no day is still a return", async () => {
+    const c = await begin();
+    await c.say("kal subah");
+    await c.say("nahi chahiye");
+    expect(await lastIds(c.id)).toContain("q.return");
+  });
+});
+
 describe("T18 and T19 pincodes and short addresses", () => {
   it.each([
     ["400 021", "400021"],
@@ -320,6 +350,8 @@ describe("with an LLM in the loop", () => {
   let hold: Promise<void> | null = null;
   let entered = () => {};
   const answers: [RegExp, Record<string, unknown>][] = [
+    [/never came to my building/iu, { intents: ["courier_never_came", "reschedule"], day: { kind: "tomorrow" }, slot: "evening", address: { line1: "my building", landmark: null } }],
+    [/^yes$/iu, { intents: ["confirm"] }],
     [/^no\b/iu, { intents: ["reject_proposal", "reschedule"], day: { kind: "weekday", weekday: 4 }, slot: "evening" }],
     [/thursday evening/iu, { intents: ["reschedule"], day: { kind: "weekday", weekday: 4 }, slot: "evening" }],
     [/tomorrow evening/iu, { intents: ["reschedule"], day: { kind: "tomorrow" }, slot: "evening" }],
@@ -346,6 +378,18 @@ describe("with an LLM in the loop", () => {
     await v.send(id, "Thursday evening");
     await v.send(id, "No, Thursday evening");
     expect(v.mock.tenant(key).shipments.get(n.awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").length).toBe(0);
+  });
+
+  it("an address the model finds in a message that isn't about the address is ignored", async () => {
+    v.at(MONDAY_1030);
+    const key = v.mock.addTenant();
+    const n = v.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE" });
+    const id = (await v.start(n.awb, key)).body.conversation_id as string;
+    await v.send(id, "the courier never came to my building, come tomorrow evening");
+    await v.send(id, "yes");
+    const tl = v.mock.tenant(key).shipments.get(n.awb)?.timeline ?? [];
+    expect(tl.filter((e) => e.event === "ADDRESS_UPDATED").length).toBe(0);
+    expect(tl.filter((e) => e.event === "REATTEMPT_SCHEDULED").length).toBe(1);
   });
 
   it("T28: a STOP on one parcel silences a reply already in flight on another", async () => {

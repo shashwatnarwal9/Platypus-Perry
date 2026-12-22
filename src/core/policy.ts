@@ -172,7 +172,10 @@ const hasDetails = (r: Parsed) => r.day.kind !== "none" || r.slot !== "none" || 
 function absorb(d0: Draft, r: Parsed, now: Date): { d: Draft; any: boolean } {
   const d: Draft = { ...d0, addr: d0.addr ? { ...d0.addr } : undefined };
   const I = new Set(r.intents);
-  if (I.has("refuse") || I.has("never_ordered")) return { d: { rto: true, never: I.has("never_ordered") }, any: true };
+  // "Don't want" next to a day or a slot turns down what we proposed, not the parcel ("வேண்டாம், புதன் மதியம்").
+  const named = r.day.kind !== "none" || r.slot !== "none";
+  // A "yes, return it" keeps the reason of the return it agrees to, so it matches the proposal.
+  if (I.has("never_ordered") || (I.has("refuse") && !named)) return { d: { rto: true, never: I.has("never_ordered") || (d0.rto === true && d0.never === true) }, any: true };
   let any = false;
   if (r.day.kind !== "none") {
     const date = resolveDay(r.day, now);

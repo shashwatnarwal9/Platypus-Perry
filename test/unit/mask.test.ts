@@ -22,6 +22,12 @@ describe("PII masking before the LLM (section 11.1)", () => {
     expect(mask("Ask Priya to collect it tomorrow", known).masked).toBe("Ask ⟦NAME1⟧ to collect it tomorrow");
   });
 
+  it("an address word alone is enough for address mode, so a building name never reaches the model", () => {
+    const m = mask("nobody came to my flat in shanti apartments yesterday", {});
+    expect(m.addressMode).toBe(true);
+    expect(m.masked).not.toContain("shanti");
+  });
+
   it("leaves ordinary messages alone", () => {
     for (const t of ["kal shaam ko bhej do", "Tomorrow evening please", "नहीं, परसों सुबह", "நாளை மாலை", "deliver on 25 Dec after 6pm"]) expect(mask(t, known).masked).toBe(t);
   });

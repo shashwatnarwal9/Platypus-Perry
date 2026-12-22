@@ -30,7 +30,7 @@ const GENERIC = new Set(
     "bank hospital market mall station metro bus stop park church mosque masjid mandir office post college petrol pump shop " +
     "store garden ground circle gate ke paas pass saamne samne peeche piche mumbai delhi bengaluru bangalore chennai " +
     "coimbatore hyderabad pune lucknow patna jaipur kolkata के पास सामने पीछे मकान गली फ्लैट सेक्टर मोहल्ला नंबर मंदिर " +
-    "स्कूल पिनकोड அருகில் அருகே பக்கத்தில் எதிரில் வீடு தெரு நகர் சாலை கோவில் பள்ளி எண் பின்கோடு " +
+    "स्कूल पिनकोड அருகில் அருகே பக்கத்தில் எதிரில் pakkathula pakkathil pakkathile ethirla ethire arugil aruge வீடு தெரு நகர் சாலை கோவில் பள்ளி எண் பின்கோடு " +
     // dates and clock times the parser reads by regex, not from its lexicon
     "jan feb mar apr may jun jul aug sep sept oct nov dec january february march april june july august september " +
     "october november december जनवरी फरवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर सितम्बर अक्टूबर नवंबर नवम्बर दिसंबर " +

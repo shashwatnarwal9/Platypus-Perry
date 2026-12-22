@@ -54,6 +54,9 @@ const ASKED: Record<Ask, string> = {
   choices: "Reply 1 to deliver again, 2 to change the address, 3 to pay online, 4 to return it.",
   none: "Nothing; the request is handled.",
 };
+// What our last message asked, in English, so the model can read "yes" and "2" (section 9.2). The bake-off uses it too.
+export const askedLine = (ask: Ask, ops: Op[] | null) =>
+  ops ? `We proposed: ${ops.map((o) => (o.op === "reattempt" ? `delivery on ${o.body.date} ${o.body.slot}` : o.op)).join(", ")}. Is that correct?` : ASKED[ask];
 
 // ---- small helpers -------------------------------------------------------------------------------------------
 
@@ -301,12 +304,18 @@ async function read(d: EngineDeps, conv: Conv, ctx: Stored, text: string, propos
 
   const m = mask(text, { name: ctx.facts.name ?? ctx.facts.first, line1: ctx.facts.address.line1, landmark: ctx.facts.address.landmark, pincode: ctx.facts.address.pincode, brand: ctx.facts.brand, item: ctx.facts.item }, { expectAddress });
   if (!m.clean) return { r: rules, uncertain: true, reader: "rules_mask_unsure" };
-  const asked = proposal ? `We proposed: ${proposal.ops.map((o) => (o.op === "reattempt" ? `delivery on ${o.body.date} ${o.body.slot}` : o.op)).join(", ")}. Is that correct?` : ASKED[ctx.ask];
+  const asked = askedLine(ctx.ask, proposal?.ops ?? null);
   const input = { masked: m.masked, asked, conversationId: conv.id };
   const merge = (x: Reading): Parsed => {
     // Rules find addresses on the raw text; otherwise the model's spans, mapped back, and only if they were there.
     const own = rules.address.line1 || rules.address.landmark;
-    const address = own ? rules.address : { line1: x.address.line1 ? unmask(x.address.line1, m) : null, landmark: x.address.landmark ? unmask(x.address.landmark, m) : null };
+    // The model's spans count only if it says the address changes or we asked for one: "between 2 and 4" isn't one.
+    const theirs = expectAddress || x.intents.includes("fix_address");
+    const address = own
+      ? rules.address
+      : theirs
+        ? { line1: x.address.line1 ? unmask(x.address.line1, m) : null, landmark: x.address.landmark ? unmask(x.address.landmark, m) : null }
+        : { line1: null, landmark: null };
     return { ...x, address, gloss_en: x.gloss_en.replace(/⟦[A-Z]+\d+⟧/gu, (p) => m.spans[p] ?? p), pincode: rules.pincode, pincodeProblem: rules.pincodeProblem, pincodeRaw: rules.pincodeRaw, complete: true, negation: rules.negation };
   };
   const a = await d.llm.read(input);

@@ -148,7 +148,7 @@ const prep = (s: string) =>
     .trim();
 
 // ---- pincode and address ---------------------------------------------------------------------------------------
-const PIN_WORD = String.raw`(?:pin\s*code|pincode|pin|zip\s*code|zip|पिन\s*कोड|पिनकोड|பின்\s*கோடு|பின்கோடு)`;
+const PIN_WORD = String.raw`(?:pin\s*code|pincode|pin|zip\s*code|zip|पिन\s*कोड|पिनकोड|பின்\s*கோடு|பின்கோடு|पिन|பின்)`;
 function takePincode(text: string) {
   let t = text;
   if (!/(?<!\d)\d{5,7}(?!\d)/u.test(t)) t = t.replace(/(?<!\d)(\d{3}) (\d{3})(?!\d)/u, "$1$2"); // "400 021"
@@ -163,18 +163,38 @@ function takePincode(text: string) {
 
 const LANDMARK_BEFORE = /^(?:landmark\s*(?:is|:|-)?|near(?:\s+to)?|nr\.?|opp\.?|opposite(?:\s+to)?|behind|beside|next\s+to|in\s+front\s+of)\s+(.+)$/iu;
 const LANDMARK_AFTER =
-  /^(.+?)\s+(?:ke\s+paas|ke\s+pass|ke\s+saamne|ke\s+samne|ke\s+peeche|ke\s+piche|के\s+पास|के\s+सामने|के\s+पीछे|அருகில்|அருகே|பக்கத்தில்|எதிரில்)$/iu;
+  /^(.+?)\s+(?:ke\s+paas|ke\s+pass|ke\s+saamne|ke\s+samne|ke\s+peeche|ke\s+piche|के\s+पास|के\s+सामने|के\s+पीछे|அருகில்|அருகே|பக்கத்தில்|எதிரில்|pakkathula|pakkathil|pakkathile|ethirla|ethire|arugil|aruge)$/iu;
 // No "main": in Hinglish it means "I" ("main ghar pe nahi tha"). "4th Main" still counts by its digit.
 const ADDRESS_WORD =
   /(?:^|[\s,])(?:flat|house|h\.?\s?no|plot|sector|sec|lane|road|rd|street|st|nagar|colony|apartments?|apts?|cross|block|floor|tower|building|bldg|society|phase|layout|extension|extn|enclave|vihar|puram|gali|mohalla|chowk|marg|wing|villa|residency|complex|quarters?|मकान|गली|फ्लैट|सेक्टर|मोहल्ला|வீடு|தெரு|நகர்|சாலை)(?=$|[\s,.])/iu;
 const ADDRESS_CUE = /address|पता|முகவரி|landmark|ghar ka number|house no/iu;
-// We asked for an address, or the message has a pincode-like number or address words (section 11.1 address mode).
-export const addressShaped = (text: string, expectAddress = false) =>
-  expectAddress || /(?<!\d)(?:\d{5,7}|\d{3} \d{3})(?!\d)/u.test(normalizeDigits(text)) || ADDRESS_CUE.test(text) || ADDRESS_WORD.test(text);
-const LEAD_IN = /^(?:(?:(?:my|the|new|full|correct|complete)\s+)*address\s*(?:is)?\s*[:-]?\s*|(?:it\s+is|it's|its|yeh\s+hai|ye\s+hai)\s+)/iu;
 // A digit counts only if it isn't a date, a time or a percentage: "25 Dec", "after 6pm", "20% off" are not house numbers.
-const looksLikeAddress = (s: string) => ADDRESS_WORD.test(s) || /\d/u.test(takeDatesAndTimes(s, { day: [], slot: [], intents: [], q: null }));
-const explainsNothing = (s: string) => !COMPILED.some((c) => new RegExp(c.re.source, "u").test(prep(s)));
+const numbered = (s: string) => /\d/u.test(takeDatesAndTimes(normalizeDigits(s), { day: [], slot: [], intents: [], q: null }));
+const PIN_LIKE = /(?<!\d)(?:\d{5,7}|\d{3} \d{3})(?!\d)/u;
+// Section 11.1's address mode, for masking: we asked for an address, or the message has a pincode-like number, an
+// address cue or an address word. Strict on purpose: "my flat in shanti apartments" still masks the building.
+export const addressShaped = (text: string, expectAddress = false) =>
+  expectAddress || PIN_LIKE.test(normalizeDigits(text)) || ADDRESS_CUE.test(text) || ADDRESS_WORD.test(text);
+// Whether the parser looks for an address: the same, except that an address word counts only with a house number.
+// "Nobody came to my flat" is a complaint, not an address.
+const addressGiven = (text: string, expectAddress = false) =>
+  expectAddress || PIN_LIKE.test(normalizeDigits(text)) || ADDRESS_CUE.test(text) || (ADDRESS_WORD.test(text) && numbered(text));
+const LEAD_IN =
+  /^(?:(?:(?:my|the|new|full|correct|complete)\s+)*address\s*(?:is|ye\s+hai|yeh\s+hai|hai)?\s*[:-]?\s*|(?:it\s+is|it's|its|yeh\s+hai|ye\s+hai)\s+(?:[:-]\s*)?|ghar\s+ka\s+(?:number|no\.?)\s*[:-]?\s*)/iu;
+// A landmark that follows the address in the same part, with no comma: "... 2nd cross jayanagar near ganesha temple".
+const LANDMARK_INSIDE = /^(.*?\S)\s+((?:landmark|near|nr\.?|opp\.?|opposite|behind|beside|next\s+to)\s+\S.*)$/iu;
+const looksLikeAddress = (s: string) => ADDRESS_WORD.test(s) || numbered(s);
+// Reuses the lexicon's own regexes: copies would each compile again on first use (about a second for 1,500 of them).
+// They are global, so lastIndex is reset around the test.
+const explainsNothing = (s: string) => {
+  const p = prep(s);
+  return !COMPILED.some(({ re }) => {
+    re.lastIndex = 0;
+    const hit = re.test(p);
+    re.lastIndex = 0;
+    return hit;
+  });
+};
 
 // Only in a message shaped like an address (we asked for one, it has a pincode or an address cue): comma-separated
 // parts, line1 runs from the first part that looks like an address (a digit or an address word) until the landmark;
@@ -184,12 +204,21 @@ function takeAddress(text: string) {
   const rest: string[] = [];
   const line1: string[] = [];
   let landmark: string | null = null;
+  let ended = false; // a new sentence after the first part ("..., 641002. Monday evening"): the address is over
+  const landmarkOf = (s: string) => (landmark === null ? (LANDMARK_BEFORE.exec(s) ?? LANDMARK_AFTER.exec(s)) : null);
   text.split(",").forEach((seg, idx) => {
     let s = seg;
     if (idx === 0) {
       const parts = s.split(/(?<=[.।!?:])\s+/u);
       s = parts.pop() ?? "";
       rest.push(parts.join(" "));
+    } else if (/^\s*[.।!?]/u.test(s)) ended = true;
+    if (ended) {
+      const t = s.replace(/^\s*[.।!?]+/u, "").trim();
+      const lm = landmarkOf(t); // "400021. Near SBI ATM" still gives the landmark
+      if (lm) landmark = (lm[1] as string).trim();
+      else rest.push(t);
+      return;
     }
     s = s.trim();
     const lead = LEAD_IN.exec(s);
@@ -197,10 +226,15 @@ function takeAddress(text: string) {
       rest.push(lead[0]);
       s = s.slice(lead[0].length).trim();
     }
+    s = s.replace(/\s+(?:hai|है)$/iu, ""); // "ghar ka number B-17 hai"
     if (!s) return;
-    const lm = landmark === null ? (LANDMARK_BEFORE.exec(s) ?? LANDMARK_AFTER.exec(s)) : null;
+    const inside = landmark === null ? LANDMARK_INSIDE.exec(s) : null;
+    const lm = landmarkOf(s);
     if (lm) landmark = (lm[1] as string).trim();
-    else if (landmark === null && (looksLikeAddress(s) || (line1.length > 0 && explainsNothing(s)))) line1.push(s);
+    else if (inside && looksLikeAddress(inside[1] as string)) {
+      line1.push(inside[1] as string);
+      landmark = (LANDMARK_BEFORE.exec(inside[2] as string)?.[1] ?? (inside[2] as string)).trim();
+    } else if (landmark === null && (looksLikeAddress(s) || (line1.length > 0 && explainsNothing(s)))) line1.push(s);
     else rest.push(s);
   });
   return { rest: rest.join(" "), line1: line1.length > 0 ? line1.join(", ") : null, landmark };
@@ -287,7 +321,7 @@ export function parse(input: string, opts: { expectAddress?: boolean } = {}): Pa
   if (isExactStop(text)) f.intents.push("opt_out"); // "stop" alone is not in the lexicon: "stop the delivery" isn't one
 
   const pin = takePincode(text);
-  const shaped = addressShaped(text, opts.expectAddress);
+  const shaped = addressGiven(text, opts.expectAddress);
   const addr = shaped ? takeAddress(pin.text) : { rest: pin.text, line1: null, landmark: null };
   if (f.intents.length > 0) addr.rest = "";
   let rest = prep(takeDatesAndTimes(addr.rest, f));

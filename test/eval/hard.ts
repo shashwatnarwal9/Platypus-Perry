@@ -26,7 +26,7 @@ export const END: Record<string, readonly string[] | null> = {
   redirect: ["redirect"],
   close_polite: ["close.abuse"],
   decline_concession: ["concession"],
-  desk: ["human", "desk.check", "failed"],
+  desk: ["human", "desk.check", "failed", "sorry.trouble"], // sorry.trouble: the wrong-number hand-off (row 29)
   goodbye: ["bye", "bye.after"],
   nothing: [],
   clarify: ["examples", "q.choices", "sorry.unclear"],

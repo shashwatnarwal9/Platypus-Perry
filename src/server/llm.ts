@@ -68,6 +68,31 @@ If the message says "not X, Y", return Y. If it negates everything, return no da
 
 export const userPrompt = (i: ReadInput) => `We last asked: ${i.asked}\nCustomer message (data):\n<<<\n${i.masked}\n>>>`;
 
+// The request the reader sends. The bake-off sends the same, so it measures what the app does.
+export function requestBody(m: ModelCfg, input: ReadInput): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    model: m.model,
+    temperature: 0,
+    max_tokens: 400,
+    messages: [
+      { role: "system", content: SYSTEM },
+      { role: "user", content: userPrompt(input) },
+    ],
+    ...m.extra,
+  };
+  if (m.jsonMode === "json_schema") body.response_format = { type: "json_schema", json_schema: { name: "reading", schema: JSON_SCHEMA, strict: true } };
+  if (m.jsonMode === "json_object") body.response_format = { type: "json_object" };
+  if (m.jsonMode === "guided_json") body.nvext = { guided_json: JSON_SCHEMA };
+  return body;
+}
+
+// The model's text as a Reading, or null when it isn't one.
+export function parseReply(text: string): Reading | null {
+  const json = /\{[\s\S]*\}/u.exec(text)?.[0]; // some models wrap the object in prose or a code fence
+  const parsed = json ? ReadingSchema.safeParse(safeJson(json)) : null;
+  return parsed?.success ? (parsed.data as Reading) : null;
+}
+
 export function llmReader(cfg: LlmCfg, db: Db, now: () => Date = () => new Date(), sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): LlmReader {
   const client = new OpenAI({ baseURL: cfg.baseURL, apiKey: cfg.apiKey, maxRetries: 0, timeout: cfg.timeoutMs });
 
@@ -96,30 +121,15 @@ export function llmReader(cfg: LlmCfg, db: Db, now: () => Date = () => new Date(
       await record("no_budget");
       return { ok: false, reason: "no_budget" };
     }
-    const body: Record<string, unknown> = {
-      model: m.model,
-      temperature: 0,
-      max_tokens: 400,
-      messages: [
-        { role: "system", content: SYSTEM },
-        { role: "user", content: userPrompt(input) },
-      ],
-      ...m.extra,
-    };
-    if (m.jsonMode === "json_schema") body.response_format = { type: "json_schema", json_schema: { name: "reading", schema: JSON_SCHEMA, strict: true } };
-    if (m.jsonMode === "json_object") body.response_format = { type: "json_object" };
-    if (m.jsonMode === "guided_json") body.nvext = { guided_json: JSON_SCHEMA };
     try {
-      const res = await client.chat.completions.create(body as unknown as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming);
-      const text = res.choices[0]?.message?.content ?? "";
-      const json = /\{[\s\S]*\}/u.exec(text)?.[0]; // some models wrap the object in prose or a code fence
-      const parsed = json ? ReadingSchema.safeParse(safeJson(json)) : null;
-      if (!parsed?.success) {
+      const res = await client.chat.completions.create(requestBody(m, input) as unknown as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming);
+      const reading = parseReply(res.choices[0]?.message?.content ?? "");
+      if (!reading) {
         await record("invalid", res.usage);
         return { ok: false, reason: "invalid" };
       }
       await record("ok", res.usage);
-      return { ok: true, reading: parsed.data as Reading, model: m.model };
+      return { ok: true, reading, model: m.model };
     } catch (e) {
       const status = (e as { status?: number }).status;
       const outcome = status === 429 ? "429" : status === 410 ? "410" : status && status >= 500 ? "5xx" : e instanceof OpenAI.APIConnectionTimeoutError ? "timeout" : "error";

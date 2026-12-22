@@ -107,3 +107,39 @@ describe("rules parser (sections 9.2, 9.7, 11.1)", () => {
     expect(parse("kal shaam ".repeat(500)).complete).toBe(true);
   });
 });
+
+describe("address splitting (rows 5 to 8)", () => {
+  const a = (t: string) => {
+    const r = parse(t, { expectAddress: true });
+    return { line1: r.address.line1, landmark: r.address.landmark, pincode: r.pincode ?? r.pincodeRaw };
+  };
+  it("drops lead-ins: \"address ye hai -\", \"पता:\", \"ghar ka number ... hai\"", () => {
+    expect(a("address ye hai - Plot 7, Gali no 2, Rajouri Garden, gurudwara ke paas, 110027")).toEqual({ line1: "Plot 7, Gali no 2, Rajouri Garden", landmark: "gurudwara", pincode: "110027" });
+    expect(a("पता: House No 12, Aliganj, Sector B, 226024").line1).toBe("House No 12, Aliganj, Sector B");
+    expect(a("ghar ka number C-4 hai").line1).toBe("C-4");
+  });
+  it("takes a pincode word with its number, even a short one", () => {
+    expect(a("House No 12, Aliganj, Sector B, पिन 22602")).toEqual({ line1: "House No 12, Aliganj, Sector B", landmark: null, pincode: "22602" });
+  });
+  it("finds a landmark that isn't set off by a comma", () => {
+    expect(a("flat 3 rose apartments 2nd cross jayanagar near ganesha temple 560041")).toEqual({ line1: "flat 3 rose apartments 2nd cross jayanagar", landmark: "ganesha temple", pincode: "560041" });
+  });
+  it("reads the Tanglish \"pakkathula\" as a landmark cue", () => {
+    expect(a("no 9, 4th street, anna nagar, ration kadai pakkathula, 600040").landmark).toBe("ration kadai");
+  });
+  it("an address word with no house number is not an address: \"my flat\", \"my building\"", () => {
+    const r = parse("nobody came to my flat yesterday, come tomorrow evening");
+    expect(r.address).toEqual({ line1: null, landmark: null });
+    expect(r.intents).toEqual(expect.arrayContaining(["courier_never_came", "reschedule"]));
+    expect(r).toMatchObject({ day: { kind: "tomorrow" }, slot: "evening" });
+    expect(parse("the delivery boy never came to my building. send him tomorrow after 6pm").address.line1).toBeNull();
+    expect(parse("Flat 302, Shanti Apartments, Sector 21").address.line1).toBe("Flat 302, Shanti Apartments, Sector 21");
+  });
+  it("stops the address at a new sentence after the pincode, even one the lexicon doesn't know", () => {
+    const r = parse("no 5, 3rd street, RS puram, 641002. tomorrow evening please", { expectAddress: true });
+    expect(r.address.line1).toBe("no 5, 3rd street, RS puram");
+    expect(r).toMatchObject({ day: { kind: "tomorrow" }, slot: "evening" });
+    expect(a("no 5, 3rd street, RS puram, 641002. veetla amma irupaanga").line1).toBe("no 5, 3rd street, RS puram");
+    expect(a("Plot 9, Sector 4, 400021. Near SBI ATM")).toEqual({ line1: "Plot 9, Sector 4", landmark: "SBI ATM", pincode: "400021" });
+  });
+});

@@ -1,16 +1,18 @@
-// npm run eval -- samples|chaos|hard [--day monday,friday] [--only CONV001,B007] [--llm none|down|429|410|env] [--force-llm] [--verbose]
+// npm run eval -- samples|chaos|hard [--day monday,friday] [--only CONV001,B007] [--set A|B] [--llm none|down|429|410|env] [--force-llm] [--cache] [--verbose]
 // Prints the score and, for a full run, replaces this suite's section of docs/eval-report.md.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { llmFromEnv } from "../../src/server/llm.js";
+import type { Db } from "../../src/server/db.js";
+import { type LlmReader, llmFromEnv, PROMPT_VERSION, type ReadResult } from "../../src/server/llm.js";
 import { loadHard, runHardSet } from "./hard.js";
 import { DAYS, type Day, loadRows, pct, runSamples } from "./harness.js";
 
 process.env.LOG ??= "off"; // the engine's per-turn logs would bury the report
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { day: { type: "string" }, only: { type: "string" }, llm: { type: "string" }, verbose: { type: "boolean" }, "force-llm": { type: "boolean" } },
+  options: { day: { type: "string" }, only: { type: "string" }, set: { type: "string" }, llm: { type: "string" }, verbose: { type: "boolean" }, "force-llm": { type: "boolean" }, cache: { type: "boolean" } },
 });
 const suite = positionals[0] ?? "samples";
 if (!["samples", "chaos", "hard"].includes(suite)) throw new Error(`unknown suite ${suite}`);
@@ -21,7 +23,35 @@ if (values.only) rows = rows.filter((r) => values.only?.split(",").includes(r.co
 const days = (values.day?.split(",") ?? (suite === "chaos" ? ["monday"] : Object.keys(DAYS))) as Day[];
 const llmMode = values.llm ?? (process.env.LLM_API_KEY ? "env" : "none");
 const failing = (reason: string) => ({ read: async () => ({ ok: false as const, reason }) });
-const llm = llmMode === "env" ? llmFromEnv : llmMode === "none" ? null : failing(llmMode === "down" ? "timeout" : llmMode);
+// --cache: reuse earlier readings of the same masked text, to iterate on policy without spending the shared quota.
+// Reported runs are live. The cache holds masked text and readings only, in the git-ignored .cache/.
+const CACHE = ".cache/llm.jsonl";
+let cacheHits = 0;
+function cached(make: (db: Db) => LlmReader | null): (db: Db) => LlmReader | null {
+  const memo = new Map<string, ReadResult>(existsSync(CACHE) ? readFileSync(CACHE, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as [string, ReadResult]) : []);
+  return (db) => {
+    const inner = make(db);
+    if (!inner) return null;
+    return {
+      async read(input, which = "primary") {
+        const k = createHash("sha256").update(JSON.stringify([process.env.LLM_MODEL, process.env.LLM_FALLBACK_MODEL, PROMPT_VERSION, which, input.asked, input.masked])).digest("hex");
+        const hit = memo.get(k);
+        if (hit) {
+          cacheHits++;
+          return hit;
+        }
+        const r = await inner.read(input, which);
+        if (r.ok) {
+          memo.set(k, r);
+          mkdirSync(".cache", { recursive: true });
+          appendFileSync(CACHE, `${JSON.stringify([k, r])}\n`);
+        }
+        return r;
+      },
+    };
+  };
+}
+const llm = llmMode === "env" ? (values.cache ? cached(llmFromEnv) : llmFromEnv) : llmMode === "none" ? null : failing(llmMode === "down" ? "timeout" : llmMode);
 
 const section = `${suite}${values["force-llm"] ? " --force-llm" : ""}`;
 const started = Date.now();
@@ -39,7 +69,7 @@ let results: R[];
 let llmCalls: { model: string; outcome: string; promptTokens: number | null; completionTokens: number | null }[];
 let injected = { reads: 0, writes: 0 };
 if (suite === "hard") {
-  let hard = loadHard();
+  let hard = loadHard(values.set ? [`hard_set_${values.set.toLowerCase()}.jsonl`] : undefined); // --set A or B: one half
   if (values.only) hard = hard.filter((r) => values.only?.split(",").includes(r.id));
   if (values.day) hard = hard.filter((r) => values.day?.split(",").includes(r.clock.day));
   const toR = (r: Awaited<ReturnType<typeof runHardSet>>["results"][number]): R => ({ ...r, id: r.row.id, day: r.row.clock.day, language: r.row.language, rows: r.row.rows, author: r.row.id[0] as string, note: r.row.note ?? "" });
@@ -89,7 +119,7 @@ const lines = [
   `<!-- suite:${section} -->`,
   `## ${section}`,
   "",
-  `Run ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC, ${((Date.now() - started) / 1000).toFixed(0)} s. Days: ${suite === "hard" ? "as each conversation sets" : days.join(", ")}. Reader: ${llmMode === "env" ? `${process.env.LLM_MODEL} (fallback ${process.env.LLM_FALLBACK_MODEL ?? "none"})` : llmMode === "none" ? "rules only, no LLM configured" : `rules, LLM failing with ${llmMode}`}.${suite === "chaos" ? ` Mock: 20% of reads fail, 30% of writes commit and lose the response (seed 7); injected ${injected.reads} failed reads and ${injected.writes} lost write responses.` : ""}`,
+  `Run ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC, ${((Date.now() - started) / 1000).toFixed(0)} s. Days: ${suite === "hard" ? "as each conversation sets" : days.join(", ")}. Reader: ${llmMode === "env" ? `${process.env.LLM_MODEL} (fallback ${process.env.LLM_FALLBACK_MODEL ?? "none"})` : llmMode === "none" ? "rules only, no LLM configured" : `rules, LLM failing with ${llmMode}`}${cacheHits ? ` ${cacheHits} readings came from the cache (--cache).` : ""}.${suite === "chaos" ? ` Mock: 20% of reads fail, 30% of writes commit and lose the response (seed 7); injected ${injected.reads} failed reads and ${injected.writes} lost write responses.` : ""}`,
   "",
   `**${okCount} of ${results.length}** passed. Unsafe: **${unsafe.length}**.`,
   "",
@@ -140,9 +170,9 @@ const lines = [
   `<!-- /suite:${section} -->`,
 ];
 const text = lines.join("\n");
-console.log(`\n${suite}: ${okCount}/${results.length} passed, ${unsafe.length} unsafe, ${((Date.now() - started) / 1000).toFixed(0)} s`);
+console.log(`\n${suite}: ${okCount}/${results.length} passed, ${unsafe.length} unsafe, ${((Date.now() - started) / 1000).toFixed(0)} s, LLM calls ${llmCalls.length}${cacheHits ? ` + ${cacheHits} cached` : ""}`);
 
-if (!values.only && !values.day) {
+if (!values.only && !values.day && !values.set) {
   const file = fileURLToPath(new URL("../../docs/eval-report.md", import.meta.url));
   const head = "# Eval report\n\nWritten by `npm run eval`. Each suite replaces its own section.\n";
   let doc = existsSync(file) ? readFileSync(file, "utf8") : head;
