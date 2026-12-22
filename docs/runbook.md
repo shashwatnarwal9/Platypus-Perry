@@ -1,0 +1,96 @@
+# Runbook
+
+For whoever is on call for Dellivery NDR Rescue. Run the `fly` commands from the repo folder: `fly.toml` names the app.
+
+Where to look first:
+- `GET /api/health`: the commit, uptime, `database` (`ok` or `error`), `tms_last_contact` (the newest shipment read or TMS write we stored) and whether the LLM is configured. It reads only our database, so it doesn't use TMS calls.
+- `fly logs`: one JSON line per event. `job_error` names a job that threw (`poll`, `outreach`, `sweep`, `due`); `hook_error` a failed eval hook call. Logs carry no names, phone numbers, addresses, message text or keys.
+- The console: every conversation's timeline shows each TMS attempt with its HTTP status, key and whether it was a replay.
+
+## TMS down or slow
+
+What the app does by itself:
+- Every call gets 5 s. Network errors, timeouts, 5xx and 429 are retried with jittered backoff.
+- The poll keeps a page it couldn't read and starts there on its next run, a minute later.
+- Outreach gives an NDR back if anything fails after claiming it, so it's tried again later.
+- A write that can't be confirmed is re-sent with the same idempotency key. When the retries run out, it reads the shipment to see whether the write landed. If it still can't tell, the customer gets "We're saving this now and will confirm here shortly." The due job (every 15 s) finishes the write later with the same key, so nothing is booked twice.
+- A write the TMS refuses for good tells the customer and hands the conversation to the desk (reason `write_failed_<code>`).
+
+What to do: usually nothing. If it lasts more than an hour, tell the desk and set `OUTREACH_MODE=off` (below) so no new openers wait on a TMS that isn't answering.
+
+## LLM throttled or down
+
+What the app does by itself:
+- Model calls share one budget in Postgres, `LLM_RPM` a minute (36 by default, under NVIDIA's 40 for the whole account).
+- A turn waits up to 10 s for budget and 12 s for an answer, then uses the rules' reading alone.
+- When neither the rules nor the model can read a message, the bot asks a question or reads its understanding back. It never writes on a guess.
+- The `llm_calls` table records every outcome (`no_budget`, timeouts), with no message text.
+
+What to do: if throttling lasts, lower `LLM_RPM` or move to a paid endpoint. The free NVIDIA key is for evaluation only; a real rollout needs a paid one. Changing endpoints means changing `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`, with no code change.
+
+## LLM model retired
+
+What you see: every model call fails, and conversations lean on the rules and ask more often.
+
+What to do:
+1. Try the candidate on the hard set before switching. Set `LLM_MODEL` to it in your shell and run `npx tsx --env-file=.env test/eval/run.ts hard`; a variable already set wins over `.env`. Switch only to a model that scores like the current one with 0 unsafe.
+2. `fly secrets set LLM_MODEL=<id>`, plus `LLM_FALLBACK_MODEL` if that one went too. Setting a secret restarts the Machine.
+
+## Database paused or in maintenance
+
+What you see: `/api/health` reports `"database": "error"`, `job_error` lines appear, and hooks return 500.
+
+What the app does by itself: jobs try again on their next tick. When the database returns, job and turn leases expire and work resumes. A write whose key was stored before the outage is finished with that same key, so nothing is double-booked.
+
+What to do: check the cluster in the Fly dashboard (Managed Postgres). Nothing in the app needs a restart.
+
+## TMS quota exhausted
+
+Each key gets 30 calls a minute, counted per clock minute and shared with the evaluators on an eval tenant.
+
+What the app does by itself: one limiter in Postgres, in three tiers:
+- customer turns may use all 30 calls;
+- openers stop at 20;
+- background reads stop at 12.
+
+A 429 closes the minute and the client waits out `Retry-After`.
+
+What you see: openers arriving later than 30 minutes after the failed attempt.
+
+What to do: keep `OUTREACH_MODE=fresh`, the default, rather than `all`. The limit is structural: one key handles roughly 450 to 900 NDRs an hour (`docs/discovery.md`). A national rollout needs a higher limit or a key per brand from the TMS team.
+
+## Roll back a deploy
+
+1. `fly releases --image` lists each release with its image.
+2. `fly deploy --image <image of the last good release> --ha=false`
+3. Check that `/api/health` shows the old commit.
+
+Migrations only add tables and columns, so older code runs on the newer schema. Never roll the database back.
+
+## Rotate a key
+
+| Secret | How | What happens |
+|---|---|---|
+| `LLM_API_KEY` | `fly secrets set LLM_API_KEY=...` | Restart; nothing else |
+| `OPS_PASSWORD` | `fly secrets set OPS_PASSWORD=...` | New sign-ins need it; sessions already open last up to 12 hours |
+| `SESSION_SECRET` | `fly secrets set SESSION_SECRET=...` | Everyone signs in again |
+| `WEBHOOK_SECRET` | Set it, then register the new webhook URL with the TMS | The old URL answers 404 |
+| `TMS_API_KEY` (live) | Set it | A new key is a new tenant. Open conversations keep writing with the old key, which is stored encrypted, so revoke the old key only after they close |
+| `APP_ENCRYPTION_KEY` | **Don't**, without a migration | It derives the key that decrypts stored TMS keys and the keyed hashes of phones and AWBs. A new value makes stored keys unreadable, and opt-outs stop matching the customers who sent STOP. A rotation needs a script that re-seals and re-hashes with both values loaded. It isn't written |
+
+## Turn outreach off
+
+`fly secrets set OUTREACH_MODE=off`. No new openers go out. Conversations already started still get replies, their one reminder and the hand-off to the desk.
+
+There is no switch that silences those too; `fly scale count 0` stops the whole app, eval hooks included. A STOP from a customer always works, with one goodbye, then silence.
+
+## Add a second Machine
+
+`fly scale count 2 --region sin`
+
+It's safe by design, and T33 runs two app processes on one database:
+- Jobs take a lease in Postgres, so only one Machine runs each.
+- Each conversation's turns take a lease, so two Machines never answer the same message.
+- The TMS and LLM budgets are counted in Postgres.
+- Idempotency keys are stored before the POST.
+- The console's live updates go through Postgres `LISTEN/NOTIFY`, so they reach both Machines.

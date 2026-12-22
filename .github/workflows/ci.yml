@@ -1,0 +1,21 @@
+# Lint, both typechecks, every test (PGlite and the mock TMS: no database, key or account needed), the build, and the
+# Playwright runs. The same command as locally: npm run verify.
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run verify
