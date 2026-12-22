@@ -1,0 +1,202 @@
+// The HTTP side: section 10's eval hooks and health, plus the job runner and graceful stop. main.ts wires the real
+// dependencies; tests and the eval harness build the same app around the mock TMS and PGlite.
+import type { Server } from "node:http";
+import { serve } from "@hono/node-server";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { html } from "hono/html";
+import { z } from "zod";
+import { hash, seal, unseal } from "./crypto.js";
+import type { Db } from "./db.js";
+import { type EngineCfg, type EngineDeps, handleInbound, startConversation, type Tenant } from "./engine.js";
+import { jsonKeepAlive } from "./keepalive.js";
+import type { LlmReader } from "./llm.js";
+import { log } from "./log.js";
+import { conversations, jobLeases, shipments, tenants, timelineEvents } from "./schema.js";
+import { tmsClient } from "./tms.js";
+
+// The engine's dependencies from a database and a TMS URL. `now` and `sleep` are for tests.
+export function wire(o: { db: Db; tmsUrl: string; llm: LlmReader | null; cfg: EngineCfg; owner: string; now?: () => Date; sleep?: (ms: number) => Promise<void> }): EngineDeps {
+  const now = o.now ?? (() => new Date());
+  return {
+    db: o.db,
+    now,
+    llm: o.llm,
+    cfg: o.cfg,
+    owner: o.owner,
+    tms: (t) => tmsClient({ baseUrl: o.tmsUrl, apiKey: unseal(t.keyEnc), keyHash: t.keyHash, db: o.db, now, ...(o.sleep ? { sleep: o.sleep } : {}) }),
+    tenant: async (id) => (await o.db.select().from(tenants).where(eq(tenants.id, id)))[0],
+  };
+}
+
+export interface AppDeps {
+  engine: EngineDeps;
+  hooks: boolean; // EVAL_HOOKS_ENABLED
+  keepAliveMs?: number;
+  ready: () => boolean;
+  commit: string;
+  startedAt: Date;
+}
+
+const err = (status: number, code: string, message: string) => Response.json({ error: { code, message } }, { status });
+const StartBody = z.object({ awb: z.string().min(1).max(64), tms_api_key: z.string().min(1).max(512) });
+const MessageBody = z.object({ text: z.string().max(100_000) });
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+// Section 10: an eval tenant per TMS key, found by keyed hash; the key itself is stored encrypted.
+async function evalTenant(db: Db, key: string): Promise<Tenant> {
+  const keyHash = hash("tms-key", key);
+  const find = async () => (await db.select().from(tenants).where(eq(tenants.keyHash, keyHash)))[0];
+  const found = await find();
+  if (found) return found;
+  await db.insert(tenants).values({ kind: "eval", keyHash, keyEnc: seal(key), keyLast4: key.slice(-4) }).onConflictDoNothing();
+  const row = await find();
+  if (!row) throw new Error("tenant insert failed");
+  return row;
+}
+
+export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown> } {
+  const { db } = a.engine;
+  const app = new Hono();
+  // Turns keep running after their client leaves; SIGTERM waits for them.
+  const inflight = new Set<Promise<unknown>>();
+  const track = <T>(p: Promise<T>, hook: string) => {
+    const q = p.catch((e) => {
+      log("hook_error", { hook, error: (e as Error).name });
+      return err(500, "INTERNAL", "Something went wrong.");
+    });
+    inflight.add(q);
+    void q.finally(() => inflight.delete(q));
+    return jsonKeepAlive(q, a.keepAliveMs);
+  };
+
+  // For Fly: no database or TMS call.
+  app.get("/healthz", (c) => (a.ready() ? c.text("ok") : c.text("starting", 503)));
+
+  // For people: stored data only. A TMS call here every 15 s would eat 4 of its 30 requests a minute.
+  const health = async () => {
+    try {
+      const [read] = await db.select({ at: shipments.updatedAt }).from(shipments).orderBy(desc(shipments.updatedAt)).limit(1);
+      const [write] = await db.select({ at: timelineEvents.at }).from(timelineEvents).where(eq(timelineEvents.kind, "tms_attempt")).orderBy(desc(timelineEvents.at)).limit(1);
+      const last = [read?.at, write?.at].filter((x): x is Date => x instanceof Date).sort((x, y) => y.getTime() - x.getTime())[0];
+      return { ok: true, tms_last_contact: last?.toISOString() ?? null };
+    } catch {
+      return { ok: false, tms_last_contact: null };
+    }
+  };
+  app.get("/api/health", async (c) => {
+    const h = await health();
+    return c.json({
+      commit: a.commit,
+      uptime_s: Math.round((Date.now() - a.startedAt.getTime()) / 1000),
+      database: h.ok ? "ok" : "error",
+      tms_last_contact: h.tms_last_contact,
+      llm_configured: a.engine.llm !== null,
+      hooks: a.hooks,
+    });
+  });
+
+  // ponytail: a placeholder until the console (Phase 5) takes this route.
+  app.get("/", async (c) => {
+    const h = await health();
+    return c.html(
+      html`<!doctype html>
+        <html lang="en">
+          <head><meta charset="utf-8" /><title>Dellivery NDR Rescue</title></head>
+          <body><h1>Dellivery NDR Rescue</h1><p>Database: ${h.ok ? "connected" : "error (see logs)"}</p></body>
+        </html>`,
+    );
+  });
+
+  if (a.hooks) {
+    app.post("/api/eval/conversations", async (c) => {
+      const body = StartBody.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return err(400, "BAD_REQUEST", 'Send {"awb": string, "tms_api_key": string}.');
+      const { awb, tms_api_key } = body.data;
+      return track(
+        (async () => {
+          const s = await startConversation(a.engine, await evalTenant(db, tms_api_key), awb, "eval");
+          if (s.ok) return { conversation_id: s.conversationId, messages: s.messages };
+          if (s.status === 401) return err(401, "UNAUTHORIZED", "The TMS refused this key.");
+          if (s.status === 404) return err(404, "NOT_FOUND", "No NDR for this AWB.");
+          return err(503, "TMS_UNAVAILABLE", "The TMS can't be reached. Try again.");
+        })(),
+        "start",
+      );
+    });
+
+    app.post("/api/eval/conversations/:id/messages", async (c) => {
+      const id = c.req.param("id");
+      const body = MessageBody.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return err(400, "BAD_REQUEST", 'Send {"text": string}.');
+      const notFound = () => err(404, "NOT_FOUND", "No such conversation.");
+      if (!UUID.test(id)) return notFound();
+      const [conv] = await db
+        .select({ id: conversations.id })
+        .from(conversations)
+        .innerJoin(tenants, eq(tenants.id, conversations.tenantId))
+        .where(and(eq(conversations.id, id), eq(tenants.kind, "eval")));
+      if (!conv) return notFound();
+      return track(
+        handleInbound(a.engine, id, body.data.text).then((r) => (r.ok ? { messages: r.messages } : notFound())),
+        "message",
+      );
+    });
+  }
+  return { app, drain: () => Promise.all([...inflight]) };
+}
+
+// ---- jobs (section 7): each under a lease in job_leases, so two Machines never run the same job at once ---------
+
+export interface Job {
+  name: string;
+  everyMs: number;
+  run: () => Promise<unknown>;
+}
+
+const takeJob = async (db: Db, name: string, owner: string, ms: number) =>
+  (
+    await db
+      .insert(jobLeases)
+      .values({ name, owner, until: new Date(Date.now() + ms) })
+      .onConflictDoUpdate({ target: jobLeases.name, set: { owner, until: new Date(Date.now() + ms) }, setWhere: sql`${jobLeases.until} < now() or ${jobLeases.owner} = ${owner}` })
+      .returning({ name: jobLeases.name })
+  ).length > 0;
+
+// Starts the HTTP server and the jobs. shutdown(): stop the jobs, stop taking requests, let running turns and jobs
+// finish, release the leases.
+export function serveApp(app: { app: Hono; drain: () => Promise<unknown> }, port: number, db: Db, jobs: Job[], owner: string, onListen?: (port: number) => void) {
+  let stopping = false;
+  const running = new Set<Promise<unknown>>();
+  const busy = new Set<string>();
+  const timers = jobs.map((j) =>
+    setInterval(() => {
+      if (stopping || busy.has(j.name)) return;
+      busy.add(j.name);
+      const p = (async () => {
+        if (await takeJob(db, j.name, owner, j.everyMs * 4)) await j.run();
+      })()
+        .catch((e) => log("job_error", { job: j.name, error: (e as Error).name }))
+        .finally(() => {
+          busy.delete(j.name);
+          running.delete(p);
+        });
+      running.add(p);
+    }, j.everyMs),
+  );
+  const server = serve({ fetch: app.app.fetch, port }, (info) => onListen?.(info.port)) as Server;
+  return {
+    server,
+    async shutdown() {
+      stopping = true;
+      for (const t of timers) clearInterval(t);
+      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+      // Keep-alive sockets (Fly's proxy, fetch) would hold close() for their idle timeout: shut each one as soon as
+      // it has no request on it. A request in progress is never cut.
+      const idle = setInterval(() => server.closeIdleConnections(), 100);
+      await Promise.all([...running, app.drain(), closed]);
+      clearInterval(idle);
+      if (jobs.length > 0) await db.delete(jobLeases).where(and(eq(jobLeases.owner, owner), inArray(jobLeases.name, jobs.map((j) => j.name))));
+    },
+  };
+}

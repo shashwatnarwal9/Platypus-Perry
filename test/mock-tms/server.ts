@@ -47,6 +47,9 @@ export interface MockTms {
   tenant(apiKey: string): Tenant;
   // writes: commit, then fail as writeMode says. unwritten: fail with 500 before anything is written.
   fail: { reads: number; writes: number; writeMode: "500" | "hang" | "drop"; unwritten?: number };
+  // The chaos suite (section 14.3): a share of reads fail with 500; a share of writes commit and then lose the
+  // response (a 500 or a dropped connection).
+  chaos?: { failReads: number; lose: number; rnd: () => number };
   addNdr(apiKey: string, overrides?: Partial<NdrItem>): NdrItem; // like POST /v1/sandbox/ndr, without using quota
   afterList?: (apiKey: string) => void;
   requests: { at: Date; key: string; method: string; path: string; status: number }[];
@@ -223,8 +226,8 @@ export async function startMockTms(opts: { now?: () => Date; ndrs?: number } = {
     t.used++;
 
     if (req.method === "GET") {
-      if (mock.fail.reads > 0) {
-        mock.fail.reads--;
+      if (mock.fail.reads > 0 || (mock.chaos && mock.chaos.rnd() < mock.chaos.failReads)) {
+        if (mock.fail.reads > 0) mock.fail.reads--;
         return err(500, "INTERNAL", "Upstream timeout");
       }
       if (path === "/v1/ndr") {
@@ -270,11 +273,16 @@ export async function startMockTms(opts: { now?: () => Date; ndrs?: number } = {
     }
     // A switched-on failure happens after the commit, replays included: the caller can't tell whether it landed.
     const answer = (result: object, replay: boolean) => {
+      const c = mock.chaos;
+      let mode: "500" | "hang" | "drop" | null = c && c.rnd() < c.lose ? (c.rnd() < 0.5 ? "500" : "drop") : null;
       if (mock.fail.writes > 0) {
         mock.fail.writes--;
-        if (mock.fail.writeMode === "500") return err(500, "INTERNAL", "Upstream timeout");
+        mode = mock.fail.writeMode;
+      }
+      if (mode) {
+        if (mode === "500") return err(500, "INTERNAL", "Upstream timeout");
         log(0);
-        if (mock.fail.writeMode === "hang") return void hung.add(res);
+        if (mode === "hang") return void hung.add(res);
         return void req.socket.destroy();
       }
       send(200, result, replay ? { "idempotent-replay": "true" } : {});

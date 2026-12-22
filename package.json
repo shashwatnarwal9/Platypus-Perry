@@ -17,12 +17,14 @@
     "verify": "npm run lint && npm run typecheck && vitest run && npm run build",
     "fetch-pack": "node scripts/fetch-pack.mjs",
     "probe": "node scripts/probe-tms.mjs",
-    "test:contract": "node scripts/test-contract.mjs"
+    "test:contract": "node scripts/test-contract.mjs",
+    "eval": "tsx test/eval/run.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.4",
+    "openai": "^7.80.0",
     "postgres": "^4.3.0",
     "zod": "^4.6.7"
   },

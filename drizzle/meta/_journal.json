@@ -15,6 +15,13 @@
       "when": 1797913595517,
       "tag": "0001_timeline_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797916688962,
+      "tag": "0002_phase2_agent",
+      "breakpoints": true
     }
   ]
 }

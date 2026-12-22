@@ -1,57 +1,50 @@
-import { serve } from "@hono/node-server";
-import { Hono } from "hono";
-import { html } from "hono/html";
-import { sql } from "./db.js";
+import { hostname } from "node:os";
+import { createApp, serveApp, wire } from "./app.js";
+import { db, sql } from "./db.js";
+import { runDue } from "./engine.js";
 import { jsonKeepAlive } from "./keepalive.js";
+import { llmFromEnv } from "./llm.js";
+import { log } from "./log.js";
 
-const log = (event: string, fields: Record<string, unknown> = {}) =>
-  console.log(JSON.stringify({ t: new Date().toISOString(), event, ...fields }));
-
-const app = new Hono();
-let ready = false;
-
-// For Fly's health check: no database or TMS call.
-app.get("/healthz", (c) => (ready ? c.text("ok") : c.text("starting", 503)));
-
-app.get("/", async (c) => {
-  let db = "not configured (no DATABASE_URL)";
-  if (sql) {
-    try {
-      const [row] = await sql`select now()::text as now, current_setting('server_version') as version`;
-      db = `connected: Postgres ${row?.version}, database time ${row?.now}`;
-    } catch (e) {
-      log("db_error", { code: (e as { code?: string }).code ?? "unknown" });
-      db = "error (see logs)";
-    }
-  }
-  return c.html(
-    html`<!doctype html>
-      <html lang="en">
-        <head><meta charset="utf-8" /><title>Dellivery NDR Rescue</title></head>
-        <body><h1>Dellivery NDR Rescue</h1><p>Database: ${db}</p></body>
-      </html>`,
-  );
+if (!db) {
+  log("no_database", { hint: "set DATABASE_URL" });
+  process.exit(1);
+}
+const env = process.env;
+const owner = `${env.FLY_MACHINE_ID ?? hostname()}:${process.pid}`;
+const engine = wire({
+  db,
+  tmsUrl: env.TMS_BASE_URL ?? "https://d2fx6o52qv8n2b.cloudfront.net",
+  llm: llmFromEnv(db),
+  owner,
+  cfg: {
+    reminderAfterMin: Number(env.REMINDER_AFTER_MIN ?? 60),
+    handoffAfterMin: Number(env.HANDOFF_AFTER_MIN ?? 60),
+    rtoUndoMin: Number(env.RTO_UNDO_MIN ?? 30),
+    turnBudgetMs: Number(env.TURN_BUDGET_MS ?? 55_000),
+  },
 });
+let ready = false;
+const app = createApp({ engine, hooks: env.EVAL_HOOKS_ENABLED === "true", ready: () => ready, commit: env.GIT_COMMIT ?? "dev", startedAt: new Date() });
 
 // TEMPORARY, Gate 0 only: measures what Fly's proxy does to a request that stays silent. Remove after.
-app.get("/slow", (c) => {
+app.app.get("/slow", (c) => {
   const seconds = Math.min(Number(c.req.query("s") ?? 55) || 0, 120);
   const work = new Promise((resolve) => setTimeout(() => resolve({ slept_s: seconds }), seconds * 1000));
   return c.req.query("keepalive") === "1" ? jsonKeepAlive(work) : work.then((v) => c.json(v as object));
 });
 
-const server = serve({ fetch: app.fetch, port: Number(process.env.PORT ?? 8080) }, (info) => {
+const running = serveApp(app, Number(env.PORT ?? 8080), db, [{ name: "due", everyMs: 15_000, run: () => runDue(engine) }], owner, (port) => {
   ready = true;
-  log("listening", { port: info.port });
+  log("listening", { port, hooks: env.EVAL_HOOKS_ENABLED === "true", llm: engine.llm !== null });
 });
 
-// Fly sends SIGTERM and waits kill_timeout (90 s): stop taking requests, let running ones finish, then exit.
-process.on("SIGTERM", () => {
+// Fly sends SIGTERM and waits kill_timeout (90 s): stop the jobs and new requests, let running turns finish, exit.
+process.on("SIGTERM", async () => {
   ready = false;
   log("sigterm");
   setTimeout(() => process.exit(1), 85_000).unref();
-  server.close(async () => {
-    await sql?.end({ timeout: 5 });
-    process.exit(0);
-  });
+  await running.shutdown();
+  await sql?.end({ timeout: 5 });
+  process.exit(0);
 });

@@ -39,20 +39,67 @@ export const shipments = pgTable(
   (t) => [primaryKey({ columns: [t.tenantId, t.awb] })],
 );
 
-export const conversations = pgTable("conversations", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  tenantId: uuid("tenant_id").notNull().references(() => tenants.id),
-  awb: text("awb").notNull(),
-  ndrId: text("ndr_id"),
-  phase: text("phase").notNull().default("awaiting_customer"),
-  control: text("control").notNull().default("bot"),
-  controlVersion: integer("control_version").notNull().default(0),
-  language: text("language"),
-  pendingProposal: jsonb("pending_proposal"),
-  outcome: text("outcome"),
-  source: text("source").notNull(),
-  createdAt: ts("created_at").notNull().defaultNow(),
-  updatedAt: ts("updated_at").notNull().defaultNow(),
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id),
+    awb: text("awb").notNull(),
+    ndrId: text("ndr_id"),
+    phase: text("phase").notNull().default("awaiting_customer"),
+    control: text("control").notNull().default("bot"),
+    controlVersion: integer("control_version").notNull().default(0),
+    language: text("language"),
+    pendingProposal: jsonb("pending_proposal"),
+    outcome: text("outcome"),
+    source: text("source").notNull(),
+    ctx: jsonb("ctx").notNull().default({}), // facts from the TMS, what we last asked, details collected so far
+    needsHuman: boolean("needs_human").notNull().default(false),
+    needsHumanReason: text("needs_human_reason"),
+    tags: text("tags").array().notNull().default([]),
+    reminderSentAt: ts("reminder_sent_at"),
+    nextActionAt: ts("next_action_at"), // the due job's alarm: reminder, then hand-off
+    leaseOwner: text("lease_owner"), // the turn lease: one turn at a time per conversation
+    leaseUntil: ts("lease_until"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index().on(t.tenantId, t.awb), index().on(t.nextActionAt)],
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    conversationId: uuid("conversation_id").notNull().references(() => conversations.id),
+    seq: integer("seq").notNull(),
+    author: text("author", { enum: ["customer", "bot", "desk"] }).notNull(),
+    text: text("text").notNull(),
+    templateIds: text("template_ids").array(),
+    understood: jsonb("understood"), // the reading behind a customer message: intents, gloss_en, which reader
+    deliveredAt: ts("delivered_at"), // when a bot message went out (hook response, chat)
+    at: ts("at").notNull(),
+  },
+  (t) => [unique().on(t.conversationId, t.seq)],
+);
+
+// One row per LLM request: model, outcome, latency, tokens. Never the text.
+export const llmCalls = pgTable("llm_calls", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  conversationId: uuid("conversation_id"),
+  model: text("model").notNull(),
+  outcome: text("outcome").notNull(), // ok | timeout | 429 | 410 | 5xx | invalid | no_budget | error
+  ms: integer("ms").notNull(),
+  promptTokens: integer("prompt_tokens"),
+  completionTokens: integer("completion_tokens"),
+  at: ts("at").notNull(),
+});
+
+// A job runs on one Machine at a time.
+export const jobLeases = pgTable("job_leases", {
+  name: text("name").primaryKey(),
+  owner: text("owner").notNull(),
+  until: ts("until").notNull(),
 });
 
 // The write ledger (section 8): one row per TMS write of one confirmed decision.

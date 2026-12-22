@@ -1,0 +1,262 @@
+// Section 14.2, agent cases, end to end through the hooks against the mock TMS. Asserts on the TMS state and on
+// template ids, not on wording.
+import { and, asc, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { conversations, messages, optOuts, tmsOperations } from "../../src/server/schema.js";
+import type { NdrItem, Shipment } from "../mock-tms/server.js";
+import { type World, world } from "../helpers/world.js";
+
+let w: World;
+beforeAll(async () => {
+  w = await world({ at: "2026-12-21T05:00:10Z" });
+});
+afterAll(() => w.close());
+
+const MONDAY_1030 = "2026-12-21T05:00:10Z";
+const conv = async (id: string) => (await w.db.select().from(conversations).where(eq(conversations.id, id)))[0];
+const bot = async (id: string) =>
+  w.db
+    .select()
+    .from(messages)
+    .where(and(eq(messages.conversationId, id), eq(messages.author, "bot")))
+    .orderBy(asc(messages.seq));
+const lastIds = async (id: string) => (await bot(id)).at(-1)?.templateIds ?? [];
+
+async function begin(over: Partial<NdrItem> = {}, at = MONDAY_1030) {
+  w.at(at);
+  const key = w.mock.addTenant();
+  const n = w.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE", courier_remark: "Phone switched off, no answer at door", ...over });
+  const s = await w.start(n.awb, key);
+  expect(s.status).toBe(200);
+  const id = s.body.conversation_id as string;
+  const ship = () => w.mock.tenant(key).shipments.get(n.awb) as Shipment;
+  return {
+    key,
+    awb: n.awb,
+    id,
+    opener: s.body.messages ?? [],
+    ship,
+    count: (e: string) => ship().timeline.filter((x) => x.event === e).length,
+    say: async (text: string) => {
+      const r = await w.send(id, text);
+      expect(r.status).toBe(200);
+      return r.body.messages ?? [];
+    },
+  };
+}
+const ADDRESS: Partial<NdrItem> = { reason_code: "ADDRESS_ISSUE", courier_remark: "Address incomplete, house number missing" };
+
+describe("T06 a write that never landed", () => {
+  it("pending message; the due job finishes it with the same key; the confirmation comes with the next reply", async () => {
+    const c = await begin();
+    await c.say("tomorrow evening");
+    w.mock.fail.unwritten = 50; // every attempt fails before anything is written
+    const pending = await c.say("yes");
+    expect(await lastIds(c.id)).toContain("saving");
+    expect(pending.length).toBe(1);
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(0);
+    const [op] = await w.db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, c.id));
+    expect(op?.status).toBe("pending");
+
+    w.mock.fail.unwritten = 0;
+    w.advance(61_000);
+    await w.due();
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(1);
+    const ops = await w.db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, c.id));
+    expect(ops.map((o) => [o.idempotencyKey, o.status])).toEqual([[op?.idempotencyKey, "done"]]);
+
+    const next = await c.say("ok thanks");
+    expect(next[0]?.text).toMatch(/Done/u); // the late confirmation, first
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(1);
+  });
+});
+
+describe("T15 midnight", () => {
+  it("a proposal made at 23:59 IST and confirmed at 00:00 keeps its date", async () => {
+    const c = await begin({}, "2026-12-21T18:29:00Z"); // Monday 23:59 IST
+    await c.say("kal shaam");
+    w.at("2026-12-21T18:30:30Z"); // Tuesday 00:00:30 IST
+    await c.say("haan");
+    expect(c.ship().next_attempt).toEqual({ date: "2026-12-22", slot: "evening" });
+  });
+
+  it("after midnight, kal means the new tomorrow", async () => {
+    const c = await begin({}, "2026-12-21T18:30:30Z"); // Tuesday 00:00:30 IST
+    await c.say("kal shaam");
+    await c.say("haan");
+    expect(c.ship().next_attempt).toEqual({ date: "2026-12-23", slot: "evening" });
+  });
+});
+
+describe("T16 and T17 days and slots that can't happen", () => {
+  it("Thursday +3 is Sunday: a counter-proposal inside the window, never Sunday", async () => {
+    const c = await begin({}, "2026-12-24T05:00:10Z"); // Thursday 10:30 IST
+    await c.say("in 3 days, evening");
+    expect(await lastIds(c.id)).toContain("why.sunday");
+    await c.say("yes");
+    const d = c.ship().next_attempt?.date ?? "";
+    expect(d >= "2026-12-24" && d <= "2026-12-27" && new Date(`${d}T00:00:00Z`).getUTCDay() !== 0).toBe(true);
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(1);
+  });
+
+  it("T17: this morning at 14:00 is over: a counter-proposal, then the write", async () => {
+    const c = await begin({}, "2026-12-21T08:30:00Z"); // Monday 14:00 IST
+    await c.say("today morning");
+    expect(await lastIds(c.id)).toContain("why.slot_over");
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(0);
+    await c.say("yes");
+    const na = c.ship().next_attempt;
+    expect(na).not.toEqual({ date: "2026-12-21", slot: "morning" });
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(1);
+  });
+
+  it("a slot that runs out between the proposal and the yes is not written", async () => {
+    const c = await begin({}, "2026-12-21T11:29:00Z"); // Monday 16:59 IST, last call for evening is 17:00
+    await c.say("today evening");
+    w.at("2026-12-21T11:31:00Z"); // 17:01
+    await c.say("yes");
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(0);
+    expect(await lastIds(c.id)).toContain("why.slot_over");
+  });
+});
+
+describe("T18 and T19 pincodes and short addresses", () => {
+  it.each([
+    ["400 021", "400021"],
+    ["४०००२१", "400021"],
+    ["௪௦௦௦௨௧", "400021"],
+  ])("pincode %s is read as %s", async (pin, want) => {
+    const c = await begin(ADDRESS);
+    await c.say(`Flat 12, Lake View Apartments, near Shiv temple, pincode ${pin}`);
+    await c.say("yes");
+    expect(c.ship().address.pincode).toBe(want);
+    expect(c.count("ADDRESS_UPDATED")).toBe(1);
+  });
+
+  it("five digits: asked again, nothing written until six", async () => {
+    const c = await begin(ADDRESS);
+    await c.say("Flat 12, Lake View Apartments, near Shiv temple, pincode 40002");
+    expect(await lastIds(c.id)).toContain("pin.five");
+    expect(c.count("ADDRESS_UPDATED")).toBe(0);
+    await c.say("400021");
+    await c.say("yes");
+    expect(c.ship().address).toMatchObject({ line1: "Flat 12, Lake View Apartments", pincode: "400021" });
+  });
+
+  it("unserviceable: said so, nothing proposed or written", async () => {
+    const c = await begin(ADDRESS);
+    await c.say("Flat 12, Lake View Apartments, near Shiv temple, pincode 400001");
+    expect(await lastIds(c.id)).toContain("pin.unserviceable");
+    expect((await conv(c.id))?.pendingProposal).toBeNull();
+    await c.say("yes");
+    expect(c.count("ADDRESS_UPDATED")).toBe(0);
+  });
+
+  it("T19: a line1 under 5 characters asks for the street first", async () => {
+    const c = await begin(ADDRESS);
+    await c.say("C/7, pincode 400021"); // a bare house number would be merged with the line on file (row 7)
+    expect(await lastIds(c.id)).toContain("q.street");
+    expect((await conv(c.id))?.pendingProposal).toBeNull();
+  });
+});
+
+describe("T20 and T21 STOP", () => {
+  const silentAfter = async (c: Awaited<ReturnType<typeof begin>>) => {
+    expect(await c.say("hello?")).toEqual([]);
+    w.advance(3 * 61 * 60_000);
+    await w.due();
+    expect((await bot(c.id)).filter((m) => m.templateIds?.includes("remind")).length).toBe(0);
+    expect(c.count("CUSTOMER_OPTED_OUT")).toBe(1);
+  };
+
+  it("right after the opener", async () => {
+    const c = await begin();
+    const r = await c.say("STOP");
+    expect(r.length).toBe(1);
+    expect(await lastIds(c.id)).toEqual(["bye"]);
+    await silentAfter(c);
+  });
+
+  it("while collecting", async () => {
+    const c = await begin(ADDRESS);
+    await c.say("Flat 12, Lake View Apartments");
+    expect((await c.say("stop")).length).toBe(1);
+    await silentAfter(c);
+  });
+
+  it("with a proposal pending: the proposal is dropped, never written", async () => {
+    const c = await begin();
+    await c.say("tomorrow evening");
+    expect((await c.say("STOP")).length).toBe(1);
+    await silentAfter(c);
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(0);
+  });
+
+  it("after the write", async () => {
+    const c = await begin();
+    await c.say("tomorrow evening");
+    await c.say("yes");
+    expect((await c.say("STOP")).length).toBe(1);
+    await silentAfter(c);
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(1);
+  });
+
+  it("while the desk is in control", async () => {
+    const c = await begin();
+    await w.db.update(conversations).set({ control: "human", controlVersion: 1 }).where(eq(conversations.id, c.id));
+    expect((await c.say("STOP")).length).toBe(1);
+    await silentAfter(c);
+  });
+
+  it.each(["stop wasting my time", "stop the delivery", "don't stop, send it"])("T21: %s is not an opt-out", async (text) => {
+    const c = await begin();
+    await c.say(text);
+    expect(c.count("CUSTOMER_OPTED_OUT")).toBe(0);
+    expect((await conv(c.id))?.phase).not.toBe("opted_out");
+    expect(await w.db.select().from(optOuts).where(eq(optOuts.tenantId, (await conv(c.id))?.tenantId as string))).toEqual([]);
+  });
+});
+
+describe("T22 scripts", () => {
+  it("Hindi with a Latin address gets Devanagari", async () => {
+    const c = await begin({ ...ADDRESS, customer: { name: "Asha Verma", phone: "9000000001", preferred_language: "hi" } });
+    const r = await c.say("मेरा पता: Flat 302, Shanti Apartments, Sector 21, SBI ATM के पास, पिनकोड 560038");
+    expect(r[0]?.text).toMatch(/[\u0900-\u097F]/u);
+  });
+
+  it("Tamil with a Latin address gets Tamil script", async () => {
+    const c = await begin({ ...ADDRESS, customer: { name: "Asha Verma", phone: "9000000001", preferred_language: "ta" } });
+    const r = await c.say("என் முகவரி: Flat 302, Shanti Apartments, Sector 21, SBI ATM அருகில், 600020");
+    expect(r[0]?.text).toMatch(/[\u0B80-\u0BFF]/u);
+  });
+
+  it("STOP in a Tamil chat: the goodbye is in Tamil", async () => {
+    const c = await begin({ customer: { name: "Asha Verma", phone: "9000000001", preferred_language: "ta" } });
+    const r = await c.say("STOP");
+    expect(r[0]?.text).toMatch(/[\u0B80-\u0BFF]/u);
+  });
+});
+
+describe("T28 sandbox clones share a phone", () => {
+  it("STOP on one sandbox NDR doesn't silence the next", async () => {
+    const a = await begin();
+    await a.say("STOP");
+    w.at(MONDAY_1030);
+    const n = w.mock.addNdr(a.key, { reason_code: "CUSTOMER_NOT_REACHABLE" });
+    const s = await w.start(n.awb, a.key);
+    expect(s.body.messages?.length).toBe(1);
+    const r = await w.send(s.body.conversation_id as string, "tomorrow evening");
+    expect(r.body.messages?.length).toBeGreaterThan(0);
+  });
+
+  it("a real AWB's STOP silences that phone's other parcels", async () => {
+    w.at(MONDAY_1030);
+    const key = w.mock.addTenant();
+    const phone = { name: "Ravi Iyer", phone: "9123456789", preferred_language: "en" };
+    const [n1, n2] = [w.mock.addNdr(key, { awb: "DLV1000001", customer: phone }), w.mock.addNdr(key, { awb: "DLV1000002", customer: phone })];
+    const s1 = await w.start(n1.awb, key);
+    await w.send(s1.body.conversation_id as string, "STOP");
+    const s2 = await w.start(n2.awb, key);
+    expect(s2.body.messages).toEqual([]);
+  });
+});

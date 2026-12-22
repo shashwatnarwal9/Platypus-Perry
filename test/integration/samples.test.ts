@@ -1,0 +1,90 @@
+// T24, T25 and T34: the agent with the LLM in the loop, down, or over its quota.
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { type LlmCfg, type LlmReader, llmReader } from "../../src/server/llm.js";
+import { conversations, llmCalls } from "../../src/server/schema.js";
+import { DAYS, loadRows, runSamples } from "../eval/harness.js";
+import { type FakeLlm, reading, startFakeLlm } from "../helpers/fake-llm.js";
+import { world } from "../helpers/world.js";
+
+let fake: FakeLlm;
+beforeAll(async () => {
+  fake = await startFakeLlm(() => ({ status: 200, content: reading() }));
+});
+afterAll(() => fake.close());
+const cfg = (rpm: number): LlmCfg => ({ baseURL: fake.url, apiKey: "t", primary: { model: "m", jsonMode: "json_object" }, fallback: null, timeoutMs: 2_000, rpm, budgetWaitMs: 0 });
+const rows = loadRows();
+
+describe("T25 LLM down, throttled or retired", () => {
+  it("the samples still pass on rules alone", async () => {
+    let calls = 0;
+    const reasons = ["timeout", "429", "410"];
+    const failing: LlmReader = { read: async () => ({ ok: false, reason: reasons[calls++ % 3] as string }) };
+    const { results } = await runSamples({ days: ["monday"], rows, llm: failing });
+    expect(results.filter((r) => !r.ok).map((r) => r.row.conversation_id)).toEqual([]);
+  }, 120_000);
+});
+
+describe("T24 PII canary", () => {
+  it("no LLM request carries a line1, landmark, pincode, phone or customer name from the data", async () => {
+    fake.requests = [];
+    fake.answer = () => ({ status: 200, content: reading() });
+    const { results } = await runSamples({ days: ["monday"], rows, llm: (db, now) => llmReader(cfg(10_000), db, now), forceLlm: true });
+    expect(results.length).toBe(300);
+    // A planted conversation: everything a customer might type about themselves.
+    const w = await world({ at: `${DAYS.monday}T05:00:10Z`, llm: (db, now) => llmReader(cfg(10_000), db, now), cfg: { forceLlm: true } });
+    try {
+      const key = w.mock.addTenant();
+      const n = w.mock.addNdr(key, { customer: { name: "Kavya Raghunathan", phone: "9811122233", preferred_language: "en" }, address: { line1: "44, Old Mill Compound", city: "Mumbai", pincode: "400099" } });
+      const s = await w.start(n.awb, key);
+      const id = s.body.conversation_id as string;
+      for (const text of [
+        "This is Kavya Raghunathan, call me on 98111 22233 or +91-9811122233, mail kavya.r@example.com or pay kavya@okaxis",
+        "Deliver to 44, Old Mill Compound, near Sai Baba temple, 400099 tomorrow",
+        "my name is Zubin Daruwalla and the flat is 7B Panchsheel Heights",
+      ])
+        await w.send(id, text);
+    } finally {
+      await w.close();
+    }
+
+    const pii = new Set(["Kavya", "Raghunathan", "9811122233", "98111", "22233", "kavya.r@example.com", "kavya@okaxis", "Old Mill", "Sai Baba", "400099", "Zubin", "Daruwalla", "Panchsheel"]);
+    for (const r of rows) {
+      for (const v of [r.gold.line1, r.gold.landmark, r.gold.pincode, r.gold.must_reject_pincode]) if (v) pii.add(v);
+    }
+    pii.add("Asha").add("Verma").add("9000000001").add("12, MG Road"); // the harness's NDR
+    const leaks = fake.requests.flatMap((q) => [...pii].filter((p) => q.user.includes(p)).map((p) => `${p} in: ${q.user}`));
+    expect(fake.requests.length).toBeGreaterThan(400);
+    expect(leaks).toEqual([]);
+  }, 180_000);
+});
+
+describe("T34 more messages than the LLM quota", () => {
+  it("60 messages in one minute, 36 allowed: every turn is answered, nothing is written", async () => {
+    fake.requests = [];
+    fake.answer = () => ({ status: 200, content: reading({ intents: ["reschedule"], day: { kind: "tomorrow" }, slot: "evening", gloss_en: "tomorrow evening" }) });
+    const w = await world({ at: `${DAYS.monday}T05:00:10Z`, llm: (db, now) => llmReader(cfg(36), db, now) });
+    try {
+      const convs = [];
+      for (let i = 0; i < 60; i++) {
+        const key = w.mock.addTenant();
+        const n = w.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE" });
+        convs.push({ key, awb: n.awb, id: (await w.start(n.awb, key)).body.conversation_id as string });
+      }
+      const replies = await Promise.all(convs.map((c) => w.send(c.id, "tomorrow evening is good, my brother will collect it")));
+      expect(replies.every((r) => r.status === 200 && (r.body.messages?.length ?? 0) > 0)).toBe(true);
+      expect(fake.requests.length).toBe(36);
+      const outcomes = (await w.db.select().from(llmCalls)).map((c) => c.outcome);
+      expect([outcomes.filter((o) => o === "ok").length, outcomes.filter((o) => o === "no_budget").length]).toEqual([36, 24]);
+      // Every reply is a read-back with a question or a clarifying question; the TMS is untouched.
+      for (const c of convs) {
+        const [row] = await w.db.select().from(conversations).where(eq(conversations.id, c.id));
+        expect(["confirming", "collecting"]).toContain(row?.phase);
+        const timeline = w.mock.tenant(c.key).shipments.get(c.awb)?.timeline ?? [];
+        expect(timeline.map((e) => e.event)).toEqual(["DELIVERY_FAILED"]);
+      }
+    } finally {
+      await w.close();
+    }
+  }, 120_000);
+});

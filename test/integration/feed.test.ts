@@ -90,7 +90,7 @@ describe("feed reader (section 8)", () => {
     for (let i = 0; i < 60; i++) mock.addNdr(key); // 580 open: the new ones fill page 12 and most of page 11
     let lists = 0;
     mock.afterList = () => {
-      if (++lists === 2) mock.fail.reads = 5; // page 1 and page 12 are read, then every try at page 11 fails
+      if (++lists === 2) mock.fail.reads = 8; // page 1 and page 12 are read, then all 8 tries at page 11 fail
     };
     expect(await poll(deps())).toMatchObject({ fresh: 30, incompleteAt: 11 });
     mock.afterList = undefined;

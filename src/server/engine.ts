@@ -1,0 +1,467 @@
+// Section 7: one engine for every channel. startConversation() and handleInbound() are the only ways in; the eval
+// hooks, the web chat and the demo all call them. Section 9.1 is the turn; the due job lives here too, because it
+// finishes what turns leave behind (pending writes, reminders, hand-offs) under the same turn lease.
+import { randomUUID } from "node:crypto";
+import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { type Lang, openerLanguage, turnLanguage } from "../core/lang.js";
+import { mask, unmask } from "../core/mask.js";
+import { gloss, isExactStop, MAX_CHARS, type Parsed, parse, type Reading } from "../core/parse.js";
+import { type Ask, afterWrite, type Ctx, type Facts, newCtx, type Op, opener, openQuestion, type Phase, type Plan, type Proposal, plan, recheck } from "../core/policy.js";
+import { type Piece, promiseGuard, render } from "../core/templates.js";
+import { hash } from "./crypto.js";
+import type { Db } from "./db.js";
+import { decide, execute, type LedgerDeps } from "./ledger.js";
+import type { LlmReader } from "./llm.js";
+import { log } from "./log.js";
+import { conversations, messages, ndrs, optOuts, shipments, type tenants, timelineEvents, tmsOperations } from "./schema.js";
+import type { Shipment, TmsClient } from "./tms.js";
+
+export interface EngineCfg {
+  reminderAfterMin: number;
+  handoffAfterMin: number;
+  rtoUndoMin: number;
+  turnBudgetMs: number;
+  forceLlm?: boolean; // evals only (section 14.3): ask the model even when the rules have read the message
+}
+export type Tenant = typeof tenants.$inferSelect;
+export interface EngineDeps {
+  db: Db;
+  now: () => Date;
+  tms: (tenant: Tenant) => TmsClient;
+  tenant: (id: string) => Promise<Tenant | undefined>;
+  llm: LlmReader | null;
+  cfg: EngineCfg;
+  owner: string; // this process, for leases
+}
+type Conv = typeof conversations.$inferSelect;
+type Stored = Ctx & { phoneHash: string };
+export type Out = { text: string }[];
+
+const SANDBOX_AWB = /^DLVS[0-9A-F]{8}$/u;
+const ASKING: Phase[] = ["awaiting_customer", "collecting", "confirming"];
+const ASKED: Record<Ask, string> = {
+  day_slot: "Which day and time suits you?",
+  when_deliver: "Which day and time should we deliver it?",
+  slot: "Which time suits you: morning, afternoon or evening?",
+  address: "Send the house number and street, a landmark and the pincode in one message.",
+  pincode: "Send the correct 6-digit pincode.",
+  street: "Add the street or area to the house number.",
+  pay_or_cash: "Pay online instead, or keep cash ready and choose a day?",
+  deliver_or_return: "Deliver it again, or return it to the seller?",
+  how_proceed: "How should we proceed?",
+  change: "The delivery is already booked or returned. Would you like to change it?",
+  what_change: "What should we change?",
+  choices: "Reply 1 to deliver again, 2 to change the address, 3 to pay online, 4 to return it.",
+  none: "Nothing; the request is handled.",
+};
+
+// ---- small helpers -------------------------------------------------------------------------------------------
+
+// Section 11.3: STOP on one parcel silences all of that customer's parcels; sandbox clones share one phone, so
+// those are scoped by AWB.
+const subjectOf = (tenantId: string, awb: string, phoneHash: string) =>
+  SANDBOX_AWB.test(awb) ? { tenantId, scope: "awb" as const, subjectHash: hash("awb", awb) } : { tenantId, scope: "phone" as const, subjectHash: phoneHash };
+
+// Section 11.3: one guard for every outbound path (opener, reply, reminder, desk message, late confirmation).
+export async function canMessage(db: Db, conv: Conv): Promise<boolean> {
+  if (conv.phase === "opted_out") return false;
+  const s = subjectOf(conv.tenantId, conv.awb, (conv.ctx as Stored).phoneHash);
+  const [row] = await db.select().from(optOuts).where(and(eq(optOuts.tenantId, s.tenantId), eq(optOuts.scope, s.scope), eq(optOuts.subjectHash, s.subjectHash)));
+  return !row;
+}
+
+async function addMessage(d: EngineDeps, conversationId: string, author: "customer" | "bot" | "desk", text: string, extra: { templateIds?: string[]; understood?: unknown } = {}) {
+  for (let i = 0; ; i++) {
+    const [m] = await d.db.select({ n: sql<number>`coalesce(max(${messages.seq}), 0)` }).from(messages).where(eq(messages.conversationId, conversationId));
+    try {
+      const [row] = await d.db
+        .insert(messages)
+        .values({ conversationId, seq: Number(m?.n ?? 0) + 1, author, text, templateIds: extra.templateIds ?? null, understood: extra.understood ?? null, at: d.now() })
+        .returning();
+      return row as typeof messages.$inferSelect;
+    } catch (e) {
+      if (i >= 4) throw e; // two writers took the same seq: the unique constraint said no, take the next one
+    }
+  }
+}
+
+const event = (d: EngineDeps, conv: Pick<Conv, "tenantId" | "awb" | "id">, kind: string, detail: Record<string, unknown>) =>
+  d.db.insert(timelineEvents).values({ tenantId: conv.tenantId, awb: conv.awb, conversationId: conv.id, kind, detail, at: d.now() });
+
+// Render, guard (section 11.4), store. Returns false if the guard blocked it.
+async function say(d: EngineDeps, conv: Conv, lang: Lang, pieces: Piece[]): Promise<boolean> {
+  if (pieces.length === 0) return true;
+  const { text, ids } = render(lang, pieces);
+  const g = promiseGuard(text);
+  if (!g.ok) {
+    log("promise_guard_blocked", { conversation_id: conv.id, templates: ids.join(",") });
+    return false;
+  }
+  await addMessage(d, conv.id, "bot", text, { templateIds: ids });
+  await event(d, conv, "message_out", { templates: ids, lang });
+  return true;
+}
+
+// Every bot and desk message not yet returned, oldest first (section 10: including a late confirmation).
+async function collect(d: EngineDeps, conversationId: string): Promise<Out> {
+  const rows = await d.db
+    .update(messages)
+    .set({ deliveredAt: d.now() })
+    .where(and(eq(messages.conversationId, conversationId), inArray(messages.author, ["bot", "desk"]), isNull(messages.deliveredAt)))
+    .returning();
+  return rows.sort((a, b) => a.seq - b.seq).map((m) => ({ text: m.text }));
+}
+
+// The turn lease (section 9.1 step 1): one turn at a time per conversation; a second message waits for it.
+async function takeLease(d: EngineDeps, conversationId: string, token: string, waitUntil: number): Promise<boolean> {
+  for (;;) {
+    const now = d.now();
+    const got = await d.db
+      .update(conversations)
+      .set({ leaseOwner: token, leaseUntil: new Date(now.getTime() + d.cfg.turnBudgetMs + 30_000) })
+      .where(and(eq(conversations.id, conversationId), or(isNull(conversations.leaseUntil), lt(conversations.leaseUntil, now))))
+      .returning({ id: conversations.id });
+    if (got.length > 0) return true;
+    if (Date.now() > waitUntil) return false;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+const releaseLease = (d: EngineDeps, conversationId: string, token: string) =>
+  d.db.update(conversations).set({ leaseOwner: null, leaseUntil: null }).where(and(eq(conversations.id, conversationId), eq(conversations.leaseOwner, token)));
+
+async function withLease<T>(d: EngineDeps, conversationId: string, waitMs: number, fn: () => Promise<T>): Promise<T | undefined> {
+  const token = `${d.owner}:${randomUUID()}`;
+  if (!(await takeLease(d, conversationId, token, Date.now() + waitMs))) return undefined;
+  try {
+    return await fn();
+  } finally {
+    await releaseLease(d, conversationId, token);
+  }
+}
+
+const ledgerFor = async (d: EngineDeps, conv: Conv): Promise<LedgerDeps> => {
+  const t = await d.tenant(conv.tenantId);
+  if (!t) throw new Error("conversation without tenant");
+  return { db: d.db, tms: d.tms(t), tenantId: t.id, now: d.now };
+};
+const nextAction = (d: EngineDeps, phase: Phase, ctx: Ctx, reminded: boolean) =>
+  ASKING.includes(phase) && !ctx.silent ? new Date(d.now().getTime() + (reminded ? d.cfg.handoffAfterMin : d.cfg.reminderAfterMin) * 60_000) : null;
+
+function factsFrom(n: { customer: { name: string }; brand: string; items: { name: string }[]; cod_amount: number; reason_code: string; courier_remark: string }, s: Shipment): Facts {
+  return {
+    first: n.customer.name.trim().split(/\s+/u)[0] ?? "",
+    brand: n.brand,
+    item: n.items[0]?.name ?? "order",
+    amount: n.cod_amount,
+    reason: n.reason_code,
+    remark: n.courier_remark,
+    address: { line1: s.address.line1, landmark: s.address.landmark ?? null, city: s.address.city, pincode: s.address.pincode },
+    paymentMode: s.payment_mode,
+    paymentLink: s.payment_link ?? null,
+    status: s.status,
+    nextAttempt: s.next_attempt,
+    rtoAt: s.timeline.findLast((e) => e.event === "RTO_CONFIRMED")?.at ?? null,
+  };
+}
+
+// ---- start ---------------------------------------------------------------------------------------------------
+
+export type Started = { ok: true; conversationId: string; messages: Out } | { ok: false; status: 401 | 404 | 503 };
+
+// Section 10 start: GET the NDR and the shipment in parallel (two calls), then the opener.
+export async function startConversation(d: EngineDeps, tenant: Tenant, awb: string, source: "eval" | "live" | "demo" | "simulated"): Promise<Started> {
+  const tms = d.tms(tenant);
+  const deadline = d.now().getTime() + d.cfg.turnBudgetMs;
+  const [n, s] = await Promise.all([tms.ndr(awb, { deadline }), tms.shipment(awb, { deadline })]);
+  const fail = (r: { ok: false; kind: string; status?: number }): Started => ({ ok: false, status: r.kind === "refused" ? (r.status === 401 ? 401 : 404) : 503 });
+  if (!n.ok) return fail(n as { ok: false; kind: string; status?: number });
+  const item = n.body.data.find((x) => x.awb === awb);
+  if (!item) return { ok: false, status: 404 };
+  if (!s.ok) return fail(s as { ok: false; kind: string; status?: number });
+
+  // A repeat start for an AWB whose conversation has no customer message yet returns the same conversation.
+  const [prev] = await d.db.select().from(conversations).where(and(eq(conversations.tenantId, tenant.id), eq(conversations.awb, awb))).orderBy(desc(conversations.createdAt)).limit(1);
+  if (prev && prev.outcome !== "superseded") {
+    const [spoke] = await d.db.select({ id: messages.id }).from(messages).where(and(eq(messages.conversationId, prev.id), eq(messages.author, "customer"))).limit(1);
+    if (!spoke) {
+      const all = await d.db.select().from(messages).where(eq(messages.conversationId, prev.id)).orderBy(asc(messages.seq));
+      await d.db.update(messages).set({ deliveredAt: d.now() }).where(and(eq(messages.conversationId, prev.id), isNull(messages.deliveredAt)));
+      return { ok: true, conversationId: prev.id, messages: all.filter((m) => m.author !== "customer").map((m) => ({ text: m.text })) };
+    }
+    await d.db.update(conversations).set({ phase: "closed", outcome: "superseded", nextActionAt: null, updatedAt: d.now() }).where(eq(conversations.id, prev.id));
+    await event(d, prev, "conversation_superseded", {});
+  }
+
+  const at = d.now();
+  const phoneHash = hash("phone", item.customer.phone.replace(/\D/gu, "").slice(-10));
+  await d.db
+    .insert(ndrs)
+    .values({ tenantId: tenant.id, ndrId: item.ndr_id, awb, phoneHash, data: item, firstSeenAt: at, lastSeenAt: at })
+    .onConflictDoUpdate({ target: [ndrs.tenantId, ndrs.ndrId], set: { lastSeenAt: at, data: item } });
+  await d.db
+    .insert(shipments)
+    .values({ tenantId: tenant.id, awb, state: s.body, updatedAt: at })
+    .onConflictDoUpdate({ target: [shipments.tenantId, shipments.awb], set: { state: s.body, updatedAt: at } });
+
+  const facts = factsFrom(item, s.body);
+  const lang = openerLanguage(item.customer.preferred_language, item.address.city);
+  const o = opener(facts);
+  const ctx: Stored = { ...newCtx(facts, lang, o.ask), phoneHash };
+  const [conv] = await d.db
+    .insert(conversations)
+    .values({ tenantId: tenant.id, awb, ndrId: item.ndr_id, source, language: lang, ctx, phase: "awaiting_customer", nextActionAt: nextAction(d, "awaiting_customer", ctx, false) })
+    .returning();
+  if (!conv) throw new Error("conversation insert returned nothing");
+  await event(d, conv, "conversation_started", { reason: facts.reason, lang, source });
+
+  // Section 8: the feed doesn't show opt-outs, so the shipment decides before any first message.
+  if (s.body.opted_out || !(await canMessage(d.db, conv))) {
+    await d.db.update(conversations).set({ phase: "opted_out", nextActionAt: null }).where(eq(conversations.id, conv.id));
+    return { ok: true, conversationId: conv.id, messages: [] };
+  }
+  await say(d, conv, lang, o.pieces);
+  return { ok: true, conversationId: conv.id, messages: await collect(d, conv.id) };
+}
+
+// ---- one turn ------------------------------------------------------------------------------------------------
+
+export type Handled = { ok: true; messages: Out } | { ok: false; status: 404 };
+
+export async function handleInbound(d: EngineDeps, conversationId: string, rawText: string): Promise<Handled> {
+  const text = rawText.slice(0, MAX_CHARS); // row 34
+  const [conv] = await d.db.select({ id: conversations.id }).from(conversations).where(eq(conversations.id, conversationId));
+  if (!conv) return { ok: false, status: 404 };
+  const msg = await addMessage(d, conversationId, "customer", text); // stored first: a lost turn never loses the message
+  const ran = await withLease(d, conversationId, d.cfg.turnBudgetMs, async () => {
+    await turn(d, conversationId, text, msg.id);
+    return true;
+  });
+  if (!ran) log("turn_lease_timeout", { conversation_id: conversationId });
+  return { ok: true, messages: await collect(d, conversationId) };
+}
+
+async function turn(d: EngineDeps, conversationId: string, text: string, messageId: number) {
+  const deadline = d.now().getTime() + d.cfg.turnBudgetMs;
+  const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, conversationId));
+  if (!conv) return;
+  const ctx = conv.ctx as Stored;
+  await d.db.update(conversations).set({ nextActionAt: null, updatedAt: d.now() }).where(eq(conversations.id, conv.id)); // they answered: no reminder for now
+
+  // Section 9.1 step 2: opted out, nothing; exact STOP, opt out now, no LLM, whoever is in control.
+  if (!(await canMessage(d.db, conv))) return;
+  if (isExactStop(text)) {
+    await understood(d, conv, messageId, { reader: "exact_stop", intents: ["opt_out"], gloss_en: "STOP" });
+    return optOut(d, conv, ctx, [], deadline);
+  }
+
+  ctx.lang = turnLanguage(text, ctx.lang); // section 9.3: Tamil in Latin letters is answered in Tamil script
+  const proposal = conv.pendingProposal as Proposal | null;
+  const { r, uncertain, reader } = await read(d, conv, ctx, text, proposal);
+  await understood(d, conv, messageId, { reader, intents: r.intents, gloss_en: r.gloss_en, day: r.day, slot: r.slot, uncertain });
+
+  // Step 3: the desk is in control. It gets the English line; an opt-out is still honoured; nothing else is sent.
+  if (conv.control !== "bot") {
+    if (r.intents.includes("opt_out") && !uncertain) return optOut(d, conv, ctx, [], deadline);
+    return;
+  }
+
+  // Step 7, first half: the pincode is checked before anything is proposed (section 2: check before writing).
+  const ledger = await ledgerFor(d, conv);
+  let pin: { pincode: string; valid: boolean; serviceable: boolean } | null = null;
+  const addressy = r.intents.includes("fix_address") || ["address", "pincode", "street"].includes(ctx.ask) || r.address.line1 !== null || r.address.landmark !== null;
+  if (r.pincode && addressy) {
+    const p = await ledger.tms.pincode(r.pincode, { deadline });
+    if (p.ok) pin = { pincode: r.pincode, valid: p.body.valid, serviceable: p.body.serviceable };
+  }
+  const p = plan(ctx, conv.phase as Phase, proposal, { text, r, uncertain, pin, now: d.now(), cfg: { rtoUndoMin: d.cfg.rtoUndoMin } });
+  await apply(d, conv, ledger, p, proposal, deadline);
+}
+
+async function understood(d: EngineDeps, conv: Conv, messageId: number, u: Record<string, unknown>) {
+  await d.db.update(messages).set({ understood: u }).where(eq(messages.id, messageId));
+  await event(d, conv, "message_in", { reader: u.reader, intents: u.intents });
+}
+
+// Section 9.1 steps 4 and 5, and section 9.2's fallback chain.
+async function read(d: EngineDeps, conv: Conv, ctx: Stored, text: string, proposal: Proposal | null): Promise<{ r: Parsed; uncertain: boolean; reader: string }> {
+  const expectAddress = ["address", "pincode", "street"].includes(ctx.ask);
+  const rules = parse(text, { expectAddress });
+  const noDetails = rules.day.kind === "none" && rules.slot === "none" && !rules.address.line1 && !rules.address.landmark;
+  const bareYesNo = proposal && rules.complete && noDetails && rules.pincodeRaw === null && rules.intents.length === 1 && ["confirm", "reject_proposal"].includes(rules.intents[0] as string);
+  const barePin = ctx.ask === "pincode" && rules.complete && noDetails && rules.pincodeRaw !== null && rules.intents.length === 0;
+  if (!d.cfg.forceLlm && (bareYesNo || barePin || (rules.complete && !rules.negation))) return { r: rules, uncertain: false, reader: "rules" };
+  if (!d.llm) return { r: rules, uncertain: true, reader: "rules_no_llm" };
+
+  const m = mask(text, { name: ctx.facts.first, line1: ctx.facts.address.line1, landmark: ctx.facts.address.landmark, pincode: ctx.facts.address.pincode, brand: ctx.facts.brand, item: ctx.facts.item }, { expectAddress });
+  if (!m.clean) return { r: rules, uncertain: true, reader: "rules_mask_unsure" };
+  const asked = proposal ? `We proposed: ${proposal.ops.map((o) => (o.op === "reattempt" ? `delivery on ${o.body.date} ${o.body.slot}` : o.op)).join(", ")}. Is that correct?` : ASKED[ctx.ask];
+  const input = { masked: m.masked, asked, conversationId: conv.id };
+  const merge = (x: Reading): Parsed => {
+    // Rules find addresses on the raw text; otherwise the model's spans, mapped back, and only if they were there.
+    const own = rules.address.line1 || rules.address.landmark;
+    const address = own ? rules.address : { line1: x.address.line1 ? unmask(x.address.line1, m) : null, landmark: x.address.landmark ? unmask(x.address.landmark, m) : null };
+    return { ...x, address, gloss_en: x.gloss_en.replace(/⟦[A-Z]+\d+⟧/gu, (p) => m.spans[p] ?? p), pincode: rules.pincode, pincodeProblem: rules.pincodeProblem, pincodeRaw: rules.pincodeRaw, complete: true, negation: rules.negation };
+  };
+  const a = await d.llm.read(input);
+  if (!a.ok) return { r: rules, uncertain: true, reader: `rules_after_${a.reason}` };
+  const first = merge(a.reading);
+  if (!disagree(rules, first)) return { r: first, uncertain: false, reader: a.model };
+  // Rule 6: rules and model disagree on intent, day or slot: the fallback model once; still unsettled, ask.
+  const b = await d.llm.read(input, "fallback");
+  if (b.ok && !disagree(first, merge(b.reading), true)) return { r: first, uncertain: false, reader: `${a.model}+${b.model}` };
+  return { r: { ...first, intents: ["unclear"] }, uncertain: true, reader: "disagreement" };
+}
+
+const KEY_INTENTS = ["reschedule", "fix_address", "pay_online", "refuse", "never_ordered", "opt_out", "confirm", "reject_proposal"];
+function disagree(a: Parsed, b: Parsed, both = false): boolean {
+  const day = (x: Parsed) => JSON.stringify([x.day.kind, x.day.weekday ?? null, x.day.day_of_month ?? null, x.day.month ?? null]);
+  if ((both || a.day.kind !== "none") && day(a) !== day(b)) return true;
+  if ((both || a.slot !== "none") && a.slot !== b.slot) return true;
+  const ka = a.intents.filter((i) => KEY_INTENTS.includes(i));
+  const kb = new Set(b.intents.filter((i) => KEY_INTENTS.includes(i)));
+  return both ? ka.length !== kb.size || ka.some((i) => !kb.has(i)) : ka.some((i) => !kb.has(i));
+}
+
+// Steps 6 to 8: do the work, then say what actually happened.
+async function apply(d: EngineDeps, conv: Conv, ledger: LedgerDeps, p0: Plan, proposal: Proposal | null, deadline: number) {
+  let p = p0;
+  // Step 8: before saving a reply or sending a write, check that the desk hasn't taken over (T29).
+  const [fresh] = await d.db.select().from(conversations).where(eq(conversations.id, conv.id));
+  if (!fresh || fresh.controlVersion !== conv.controlVersion || fresh.control !== "bot") return;
+  if (p.optOut) return optOut(d, fresh, p.ctx as Stored, p.optOut, deadline);
+
+  let pending: Proposal | null = p.dropProposal ? null : (fresh.pendingProposal as Proposal | null);
+  let pieces = p.pieces;
+  let ctx = p.ctx;
+  let phase = p.phase;
+  let human = p.human;
+  if (p.confirm && proposal) {
+    const dec = await decide(ledger, conv.id, proposal.id, conv.controlVersion);
+    if (!dec.ok) {
+      if (dec.reason === "opted_out" || dec.reason === "control_moved" || dec.reason === "no_conversation") return;
+      if (dec.reason === "not_pending") return; // a parallel yes already took it (T11)
+      p = recheck(ctx, proposal, d.now()); // the day or slot ran out between proposal and yes (T15)
+      [pieces, ctx, phase, pending] = [p.pieces, p.ctx, p.phase, null];
+    } else {
+      const ex = dec.repeated ? null : await execute(ledger, proposal.id, { deadline });
+      if (!ex) return; // the second of two parallel yeses: the first one answers
+      if (ex.ops.some((o) => o.code === "OPTED_OUT")) return tmsSaysOptedOut(d, conv, ctx as Stored);
+      const link = await paymentLink(d, conv);
+      const code = ex.ops.find((o) => o.status === "failed")?.code ?? null;
+      const aw = afterWrite(ctx, proposal.ops, ex.outcome, link, code, d.now());
+      [pieces, ctx, phase, human, pending] = [aw.pieces, aw.ctx, aw.phase, aw.human, null];
+    }
+  }
+  if (p.propose) pending = { id: randomUUID(), ops: p.propose.ops, draft: p.propose.draft, pieces: p.pieces };
+  await d.db
+    .update(conversations)
+    .set({
+      ctx,
+      phase,
+      language: ctx.lang,
+      pendingProposal: pending,
+      nextActionAt: nextAction(d, phase, ctx, fresh.reminderSentAt !== null),
+      ...(human ? { needsHuman: true, needsHumanReason: human } : {}),
+      ...(p.tag && !fresh.tags.includes(p.tag) ? { tags: [...fresh.tags, p.tag] } : {}),
+      updatedAt: d.now(),
+    })
+    .where(eq(conversations.id, conv.id));
+  if (pending && p.propose) await event(d, conv, "proposal", { proposal_id: pending.id, ops: pending.ops.map((o) => o.op) });
+  if (human) await event(d, conv, "needs_human", { reason: human });
+  await say(d, fresh, ctx.lang, pieces);
+}
+
+async function paymentLink(d: EngineDeps, conv: Conv): Promise<string | null> {
+  const [s] = await d.db.select().from(shipments).where(and(eq(shipments.tenantId, conv.tenantId), eq(shipments.awb, conv.awb)));
+  return ((s?.state as { payment_link?: string | null } | undefined)?.payment_link ?? null) || null;
+}
+
+// Rows 20 and 22. Recorded on our side before the TMS is called (section 11.3), so a TMS failure can't lead to
+// another message. Any instruction from the same message is written first; then one goodbye.
+async function optOut(d: EngineDeps, conv: Conv, ctx: Stored, instruction: Op[], deadline: number) {
+  const proposal: Proposal = { id: randomUUID(), ops: [...instruction, { op: "opt-out", body: {} }], draft: {}, pieces: [] };
+  await d.db.insert(optOuts).values({ ...subjectOf(conv.tenantId, conv.awb, ctx.phoneHash), at: d.now() }).onConflictDoNothing();
+  await d.db.update(conversations).set({ phase: "opted_out", pendingProposal: proposal, nextActionAt: null, ctx, language: ctx.lang, updatedAt: d.now() }).where(eq(conversations.id, conv.id));
+  await event(d, conv, "opted_out", { with: instruction.map((o) => o.op) });
+  const ledger = await ledgerFor(d, conv);
+  const dec = await decide(ledger, conv.id, proposal.id, conv.controlVersion);
+  const ex = dec.ok ? await execute(ledger, proposal.id, { deadline }) : null;
+  let pieces: Piece[] = ["bye"];
+  if (instruction.length > 0 && ex?.ops.filter((o) => o.op !== "opt-out").every((o) => o.status === "done" || o.status === "noop" || o.status === "reconciled")) {
+    const aw = afterWrite(ctx, instruction, "done", await paymentLink(d, conv), null, d.now());
+    pieces = [...aw.pieces.filter((x) => x !== "q.when_deliver"), "bye.after"];
+  }
+  await say(d, conv, ctx.lang, pieces); // the one goodbye: canMessage is already false, so it goes out here only
+}
+
+// Section 11.3: always obey the TMS's opted_out too. Nothing more is sent.
+async function tmsSaysOptedOut(d: EngineDeps, conv: Conv, ctx: Stored) {
+  await d.db.insert(optOuts).values({ ...subjectOf(conv.tenantId, conv.awb, ctx.phoneHash), at: d.now() }).onConflictDoNothing();
+  await d.db.update(conversations).set({ phase: "opted_out", pendingProposal: null, nextActionAt: null, updatedAt: d.now() }).where(eq(conversations.id, conv.id));
+  await event(d, conv, "opted_out", { source: "tms" });
+}
+
+// ---- the due job (section 7: every 15 s) ----------------------------------------------------------------------
+
+// Pending writes are finished with their stored keys, under the conversation's turn lease, and the confirmation
+// follows. Then one reminder after REMINDER_AFTER_MIN; the desk after HANDOFF_AFTER_MIN more.
+export async function runDue(d: EngineDeps): Promise<{ resumed: number; reminded: number; handedOff: number }> {
+  const out = { resumed: 0, reminded: 0, handedOff: 0 };
+  const quiet = new Date(d.now().getTime() - 60_000);
+  const stuck = await d.db
+    .selectDistinct({ proposalId: tmsOperations.proposalId, conversationId: tmsOperations.conversationId })
+    .from(tmsOperations)
+    .where(and(eq(tmsOperations.status, "pending"), lt(tmsOperations.updatedAt, quiet)));
+  for (const s of stuck) {
+    if (!s.conversationId) continue;
+    const cid = s.conversationId;
+    await withLease(d, cid, 0, async () => {
+      const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, cid));
+      if (!conv) return;
+      const ledger = await ledgerFor(d, conv);
+      const ex = await execute(ledger, s.proposalId, { priority: "background", deadline: d.now().getTime() + d.cfg.turnBudgetMs });
+      out.resumed++;
+      if (ex.outcome === "pending") return;
+      const ops = (await d.db.select().from(tmsOperations).where(eq(tmsOperations.proposalId, s.proposalId))).map((o) => ({ op: o.opType, body: o.body }) as Op);
+      if (ops.some((o) => o.op === "opt-out") || !(await canMessage(d.db, conv))) return;
+      if (ex.ops.some((o) => o.code === "OPTED_OUT")) return tmsSaysOptedOut(d, conv, conv.ctx as Stored);
+      const code = ex.ops.find((o) => o.status === "failed")?.code ?? null;
+      const aw = afterWrite(conv.ctx as Ctx, ops, ex.outcome, await paymentLink(d, conv), code, d.now());
+      await d.db
+        .update(conversations)
+        .set({ ctx: aw.ctx, phase: aw.phase, nextActionAt: nextAction(d, aw.phase, aw.ctx, conv.reminderSentAt !== null), ...(aw.human ? { needsHuman: true, needsHumanReason: aw.human } : {}), updatedAt: d.now() })
+        .where(eq(conversations.id, cid));
+      await event(d, conv, "late_confirmation", { outcome: ex.outcome });
+      await say(d, conv, aw.ctx.lang, aw.pieces);
+    });
+  }
+
+  const due = await d.db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(and(lte(conversations.nextActionAt, d.now()), inArray(conversations.phase, ASKING), ne(conversations.control, "human")));
+  for (const { id } of due) {
+    await withLease(d, id, 0, async () => {
+      const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, id));
+      if (!conv?.nextActionAt || conv.nextActionAt > d.now() || !ASKING.includes(conv.phase as Phase)) return;
+      const ctx = conv.ctx as Stored;
+      if (!(await canMessage(d.db, conv))) return void (await d.db.update(conversations).set({ nextActionAt: null }).where(eq(conversations.id, id)));
+      if (!conv.reminderSentAt) {
+        // Row 33: one reminder that repeats the open question or the proposal. Never assume a yes.
+        const proposal = conv.pendingProposal as Proposal | null;
+        const repeat: Piece[] = proposal ? proposal.pieces.filter((x) => x !== "rb.ok") : [openQuestion(ctx)];
+        await d.db.update(conversations).set({ reminderSentAt: d.now(), nextActionAt: nextAction(d, conv.phase as Phase, ctx, true) }).where(eq(conversations.id, id));
+        await event(d, conv, "reminder", {});
+        await say(d, conv, ctx.lang, [["remind", { brand: ctx.facts.brand }], ...repeat]);
+        out.reminded++;
+      } else {
+        await d.db.update(conversations).set({ needsHuman: true, needsHumanReason: "no_reply", nextActionAt: null }).where(eq(conversations.id, id));
+        await event(d, conv, "needs_human", { reason: "no_reply" });
+        out.handedOff++;
+      }
+    });
+  }
+  return out;
+}
+
+export const glossOf = gloss; // the desk's English line for a rules-only reading

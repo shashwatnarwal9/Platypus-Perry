@@ -128,6 +128,8 @@ add(
   "sorry|so sorry|very sorry|maaf kijiye|maaf karna|maafi|माफ कीजिए|माफी|மன்னிக்கவும்|please|pls|plz|kindly|bhaiya|bhai|ji|sir|madam|mam|dear|hi|hello|namaste|नमस्ते|வணக்கம்|thanks|thank you|thanku|shukriya|dhanyavaad|धन्यवाद|நன்றி|🙏|i was travelling|i was traveling|i was out|out of station|i missed the call|missed the call|missed your call|phone band tha|phone was off|my phone was off|phone was switched off|फोन बंद था|போன் எடுக்கவில்லை|main ghar pe nahi tha|main ghar par nahi tha|ghar pe nahi tha|i was not at home|i was not home|मैं घर पर नहीं था|வீட்டில் இல்லை|i did not have cash|i didn't have cash|no cash|cash nahi tha|cash nahi hai|paise nahi the|नकद नहीं था|नकद नहीं है|पैसे नहीं थे|பணம் இல்லை|panam illai|it is|it's|its|is|it|the|a|an|this|that|in|on|at|for|to|of|and|me|my|i|we|you|will|can|can you|be|are|give me|what is the|what is|mein|में|ko|को|ka|ki|ke|hai|है|hain|हैं|tha|था|thi|थी|toh|to|तो|phir|फिर|abhi|अभी|now|ab|अब|also|bhi|भी|just|ek|ho|हो|kya|क्या|i will accept it|accept it|le lunga|le loonga|lunga|phir lunga|ले लूँगा|ले लूंगा|लूँगा|வாங்குகிறேன்|pehle|पहले|you people|you guys|tum log|तुम लोग|आप लोग|நீங்கள்|mujhe|mujhko|main|mai|hum|humein|humko|aap|aapko|tum|mera|meri|mere|hamara|hamari|apna|apni|ye|yeh|woh|wo|मुझे|मैं|हम|हमें|आप|आपको|मेरा|मेरी|यह|ये|वह|वो|நான்|எனக்கு|எனது|என்",
 );
 LEX.sort((a, b) => b.phrase.length - a.phrase.length); // longest first: "day after tomorrow" before "tomorrow"
+// Every word the lexicon knows: the masker keeps these (function, date, time and intent words), section 11.1.
+export const VOCAB = new Set(LEX.flatMap((e) => e.phrase.toLowerCase().replace(/\u093C/gu, "").split(/\s+/u)));
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const NOT_WORD = String.raw`[\p{L}\p{M}\p{N}']`;
@@ -166,6 +168,9 @@ const LANDMARK_AFTER =
 const ADDRESS_WORD =
   /(?:^|[\s,])(?:flat|house|h\.?\s?no|plot|sector|sec|lane|road|rd|street|st|nagar|colony|apartments?|apts?|cross|block|floor|tower|building|bldg|society|phase|layout|extension|extn|enclave|vihar|puram|gali|mohalla|chowk|marg|wing|villa|residency|complex|quarters?|मकान|गली|फ्लैट|सेक्टर|मोहल्ला|வீடு|தெரு|நகர்|சாலை)(?=$|[\s,.])/iu;
 const ADDRESS_CUE = /address|पता|முகவரி|landmark|ghar ka number|house no/iu;
+// We asked for an address, or the message has a pincode-like number or address words (section 11.1 address mode).
+export const addressShaped = (text: string, expectAddress = false) =>
+  expectAddress || /(?<!\d)(?:\d{5,7}|\d{3} \d{3})(?!\d)/u.test(normalizeDigits(text)) || ADDRESS_CUE.test(text) || ADDRESS_WORD.test(text);
 const LEAD_IN = /^(?:(?:(?:my|the|new|full|correct|complete)\s+)*address\s*(?:is)?\s*[:-]?\s*|(?:it\s+is|it's|its|yeh\s+hai|ye\s+hai)\s+)/iu;
 // A digit counts only if it isn't a date, a time or a percentage: "25 Dec", "after 6pm", "20% off" are not house numbers.
 const looksLikeAddress = (s: string) => ADDRESS_WORD.test(s) || /\d/u.test(takeDatesAndTimes(s, { day: [], slot: [], intents: [], q: null }));
@@ -282,7 +287,7 @@ export function parse(input: string, opts: { expectAddress?: boolean } = {}): Pa
   if (isExactStop(text)) f.intents.push("opt_out"); // "stop" alone is not in the lexicon: "stop the delivery" isn't one
 
   const pin = takePincode(text);
-  const shaped = opts.expectAddress || pin.raw !== null || ADDRESS_CUE.test(text) || ADDRESS_WORD.test(text);
+  const shaped = addressShaped(text, opts.expectAddress);
   const addr = shaped ? takeAddress(pin.text) : { rest: pin.text, line1: null, landmark: null };
   if (f.intents.length > 0) addr.rest = "";
   let rest = prep(takeDatesAndTimes(addr.rest, f));

@@ -40,6 +40,13 @@ describe("TMS client (section 8)", () => {
     expect(seen().map((q) => q.status)).toEqual([500, 500, 200]);
   });
 
+  it("a read is safe to repeat: 7 failures in a row still end in an answer; a write stops after 5 attempts", async () => {
+    mock.fail.reads = 7;
+    expect(await client().shipment(awb(0))).toMatchObject({ ok: true, attempts: 8 });
+    mock.fail = { reads: 0, writes: 0, writeMode: "500", unwritten: 7 };
+    expect(await client().write(awb(1), "rto", { reason: "t" }, "k-five")).toMatchObject({ ok: false, kind: "unknown", attempts: 5 });
+  });
+
   it("never retries a refusal: 400, 401, 404, 409, 422", async () => {
     const c = client();
     await c.write(awb(2), "opt-out", {}, "k-optout");

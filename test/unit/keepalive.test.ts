@@ -17,6 +17,13 @@ describe("jsonKeepAlive", () => {
     expect(JSON.parse(text)).toEqual({ ok: 2 });
   });
 
+  it("keeps the status of a quick Response, and sends only its body once streaming has started", async () => {
+    const quick = await jsonKeepAlive(resolveAfter(5, Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 })), 200);
+    expect([quick.status, await quick.json()]).toEqual([404, { error: { code: "NOT_FOUND" } }]);
+    const slow = await jsonKeepAlive(resolveAfter(120, Response.json({ error: { code: "TMS_UNAVAILABLE" } }, { status: 503 })), 30);
+    expect([slow.status, JSON.parse(await slow.text())]).toEqual([200, { error: { code: "TMS_UNAVAILABLE" } }]);
+  });
+
   it("puts an error in the body once streaming has started", async () => {
     const failing = new Promise((_, reject) => setTimeout(() => reject(new Error("boom")), 80));
     const res = await jsonKeepAlive(failing, 20);

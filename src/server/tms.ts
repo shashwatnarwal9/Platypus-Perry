@@ -80,6 +80,8 @@ export type TmsResult<T> =
 
 const BACKOFF_MS = [200, 400, 800, 1600];
 const MAX_ATTEMPTS = 1 + BACKOFF_MS.length;
+// A read changes nothing, so it may try harder inside the turn budget: at 20% failures, 1 in 400,000 reads fails 8 times.
+const READ_ATTEMPTS = 8;
 const MIN_ATTEMPT_MS = 250; // less time than this left before the deadline: don't start another attempt
 // ponytail: our clock and the TMS's differ by a second or two (1.7 s measured). A 429 whose Retry-After ends this far
 // or more before our own minute ends means the TMS is still finishing its old minute: wait it out, don't close ours.
@@ -140,7 +142,7 @@ export function tmsClient(deps: TmsDeps) {
       } catch (e) {
         opts.onAttempt?.({ status: (e as Error).name === "TimeoutError" ? "timeout" : "network", ms: Date.now() - started, replayed: false });
       }
-      if (attempts >= MAX_ATTEMPTS || d.now().getTime() + delay > deadline) return { ok: false, kind: "unknown", attempts };
+      if (attempts >= (method === "GET" ? READ_ATTEMPTS : MAX_ATTEMPTS) || d.now().getTime() + delay > deadline) return { ok: false, kind: "unknown", attempts };
       await d.sleep(delay);
     }
   }
