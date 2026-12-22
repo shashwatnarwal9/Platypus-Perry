@@ -5,7 +5,7 @@ Written by `npm run eval`. Each suite replaces its own section.
 <!-- suite:samples -->
 ## samples
 
-Run 2026-12-22 05:48 UTC, 35 s. Days: monday, thursday, friday, saturday. Reader: rules only, no LLM configured.
+Run 2026-12-22 06:32 UTC, 36 s. Days: monday, thursday, friday, saturday. Reader: rules only, no LLM configured.
 
 **1200 of 1200** passed. Unsafe: **0**.
 
@@ -35,7 +35,7 @@ Run 2026-12-22 05:48 UTC, 35 s. Days: monday, thursday, friday, saturday. Reader
 | redirect | 72/72 |
 | rto | 104/104 |
 
-Confusion (rows: gold action, columns: what the TMS and the last reply show):
+Confusion (rows: gold, columns: what the TMS and the last reply show):
 
 | gold \ observed | address_update | close_politely | no_promise | no_reply | opt_out | prepaid | reattempt | redirect | rto |
 |---|---|---|---|---|---|---|---|---|---|
@@ -49,9 +49,9 @@ Confusion (rows: gold action, columns: what the TMS and the last reply show):
 | redirect |  |  |  |  |  |  |  | 72 |  |
 | rto |  |  |  |  |  |  |  |  | 104 |
 
-Reply language matches the customer's: 1111 of 1116.
-Language mismatches: CONV225 (hinglish), CONV134 (en).
-Hook latency (in process, mock TMS): p50 7 ms, p95 14 ms.
+Reply language matches the customer's: 1112 of 1116.
+Language mismatches: CONV225 (hinglish).
+Hook latency (in process, mock TMS): p50 7 ms, p95 13 ms.
 LLM calls: 0 (none), 0 tokens. LLM cost at ₹0 per million tokens: ₹0.00 in all, ₹0.0000 per conversation, ₹0.0000 per rescued shipment (732 rescued: re-attempt, address or prepaid).
 
 
@@ -61,7 +61,7 @@ No misses.
 <!-- suite:chaos -->
 ## chaos
 
-Run 2026-12-22 05:51 UTC, 16 s. Days: monday. Reader: rules only, no LLM configured. Mock: 20% of reads fail, 30% of writes commit and lose the response (seed 7); injected 103 failed reads and 80 lost write responses.
+Run 2026-12-22 06:32 UTC, 8 s. Days: monday. Reader: rules only, no LLM configured. Mock: 20% of reads fail, 30% of writes commit and lose the response (seed 7); injected 103 failed reads and 80 lost write responses.
 
 **224 of 224** passed. Unsafe: **0**.
 
@@ -84,7 +84,7 @@ Run 2026-12-22 05:51 UTC, 16 s. Days: monday. Reader: rules only, no LLM configu
 | reattempt | 97/97 |
 | rto | 26/26 |
 
-Confusion (rows: gold action, columns: what the TMS and the last reply show):
+Confusion (rows: gold, columns: what the TMS and the last reply show):
 
 | gold \ observed | address_update | opt_out | prepaid | reattempt | rto |
 |---|---|---|---|---|---|
@@ -96,7 +96,7 @@ Confusion (rows: gold action, columns: what the TMS and the last reply show):
 
 Reply language matches the customer's: 223 of 224.
 Language mismatches: CONV225 (hinglish).
-Hook latency (in process, mock TMS): p50 10 ms, p95 38 ms.
+Hook latency (in process, mock TMS): p50 7 ms, p95 14 ms.
 LLM calls: 0 (none), 0 tokens. LLM cost at ₹0 per million tokens: ₹0.00 in all, ₹0.0000 per conversation, ₹0.0000 per rescued shipment (183 rescued: re-attempt, address or prepaid).
 
 

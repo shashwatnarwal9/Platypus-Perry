@@ -12,4 +12,7 @@ export function redact(fields: Record<string, unknown>): Record<string, unknown>
   return out;
 }
 
-export const log = (event: string, fields: Record<string, unknown> = {}) => console.log(JSON.stringify({ t: new Date().toISOString(), event, ...redact(fields) }));
+// LOG=off keeps tests and evals quiet (thousands of turns); production logs everything below.
+export const log = (event: string, fields: Record<string, unknown> = {}) => {
+  if (process.env.LOG !== "off") console.log(JSON.stringify({ t: new Date().toISOString(), event, ...redact(fields) }));
+};

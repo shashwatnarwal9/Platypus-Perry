@@ -3,7 +3,9 @@
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { conversations, messages, optOuts, tmsOperations } from "../../src/server/schema.js";
+import type { LlmReader, ReadInput } from "../../src/server/llm.js";
 import type { NdrItem, Shipment } from "../mock-tms/server.js";
+import { reading } from "../helpers/fake-llm.js";
 import { type World, world } from "../helpers/world.js";
 
 let w: World;
@@ -110,6 +112,24 @@ describe("T16 and T17 days and slots that can't happen", () => {
     expect(c.count("REATTEMPT_SCHEDULED")).toBe(1);
   });
 
+  it("insisting on a Sunday is not a yes: the counter-proposal again, nothing written until the yes", async () => {
+    const c = await begin({}, "2026-12-25T05:00:10Z"); // Friday 10:30 IST
+    await c.say("Sunday evening");
+    expect(await lastIds(c.id)).toContain("q.instead");
+    await c.say("Sunday evening");
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(0);
+    expect(await lastIds(c.id)).toContain("q.instead");
+    await c.say("ok");
+    expect(c.ship().next_attempt).toEqual({ date: "2026-12-28", slot: "evening" });
+  });
+
+  it("T17 too: repeating an over slot at 14:00 writes nothing", async () => {
+    const c = await begin({}, "2026-12-21T08:30:00Z"); // Monday 14:00 IST
+    await c.say("today morning");
+    await c.say("today morning");
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(0);
+  });
+
   it("a slot that runs out between the proposal and the yes is not written", async () => {
     const c = await begin({}, "2026-12-21T11:29:00Z"); // Monday 16:59 IST, last call for evening is 17:00
     await c.say("today evening");
@@ -208,7 +228,24 @@ describe("T20 and T21 STOP", () => {
     await silentAfter(c);
   });
 
-  it.each(["stop wasting my time", "stop the delivery", "don't stop, send it"])("T21: %s is not an opt-out", async (text) => {
+  it("a yes to 'should we stop messaging you?' is an opt-out: one goodbye, then silence", async () => {
+    const c = await begin();
+    await c.say("please don't message me again"); // a negation and no LLM: unsure, so it asks
+    expect(await lastIds(c.id)).toContain("q.stop_messages");
+    const r = await c.say("yes");
+    expect(r.length).toBe(1);
+    expect(await lastIds(c.id)).toContain("bye");
+    expect(c.ship().opted_out).toBe(true);
+    await silentAfter(c);
+  });
+
+  it.each(["STOP", "stop karo", "बंद करो", "நிறுத்து", "Unsubscribe!"])("the stop word %s alone opts out at once", async (text) => {
+    const c = await begin();
+    expect((await c.say(text)).length).toBe(1);
+    expect(c.ship().opted_out).toBe(true);
+  });
+
+  it.each(["stop wasting my time", "stop the delivery", "don't stop, send it", "delivery stop karo", "parcel band karo", "டெலிவரி நிறுத்து"])("T21: %s is not an opt-out", async (text) => {
     const c = await begin();
     await c.say(text);
     expect(c.count("CUSTOMER_OPTED_OUT")).toBe(0);
@@ -258,5 +295,79 @@ describe("T28 sandbox clones share a phone", () => {
     await w.send(s1.body.conversation_id as string, "STOP");
     const s2 = await w.start(n2.awb, key);
     expect(s2.body.messages).toEqual([]);
+  });
+});
+
+describe("T23 the promise guard inside a turn", () => {
+  it("a place name that only looks like a promise word is read back", async () => {
+    const c = await begin({ ...ADDRESS, address: { line1: "12, MG Road", city: "Jaipur", pincode: "302015" } });
+    await c.say("Flat 12, Shanti Apartments, near Choti Chaupar, 302015");
+    expect(await lastIds(c.id)).toContain("q.correct");
+  });
+
+  it("a read-back the guard blocks leaves nothing to say yes to, and the desk is told", async () => {
+    const c = await begin(ADDRESS);
+    await c.say("Flat 12, Free Delivery Lane, near SBI ATM, 400099");
+    expect((await conv(c.id))?.pendingProposal).toBeNull();
+    expect((await conv(c.id))?.needsHuman).toBe(true);
+    await c.say("Yes, correct");
+    expect(c.count("ADDRESS_UPDATED")).toBe(0);
+  });
+});
+
+describe("with an LLM in the loop", () => {
+  // A reader that answers from the masked text, and can be held to keep a turn in flight.
+  let hold: Promise<void> | null = null;
+  let entered = () => {};
+  const answers: [RegExp, Record<string, unknown>][] = [
+    [/^no\b/iu, { intents: ["reject_proposal", "reschedule"], day: { kind: "weekday", weekday: 4 }, slot: "evening" }],
+    [/thursday evening/iu, { intents: ["reschedule"], day: { kind: "weekday", weekday: 4 }, slot: "evening" }],
+    [/tomorrow evening/iu, { intents: ["reschedule"], day: { kind: "tomorrow" }, slot: "evening" }],
+  ];
+  const stub: LlmReader = {
+    async read(input: ReadInput) {
+      entered();
+      if (hold) await hold;
+      const a = answers.find(([re]) => re.test(input.masked))?.[1] ?? { intents: ["unclear"] };
+      return { ok: true, model: "stub", reading: JSON.parse(reading({ ...a, gloss_en: "x" })) };
+    },
+  };
+  let v: World;
+  beforeAll(async () => {
+    v = await world({ at: MONDAY_1030, llm: stub, cfg: { forceLlm: true } });
+  });
+  afterAll(() => v.close());
+
+  it("a no with the same details is not a yes", async () => {
+    v.at(MONDAY_1030);
+    const key = v.mock.addTenant();
+    const n = v.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE" });
+    const id = (await v.start(n.awb, key)).body.conversation_id as string;
+    await v.send(id, "Thursday evening");
+    await v.send(id, "No, Thursday evening");
+    expect(v.mock.tenant(key).shipments.get(n.awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").length).toBe(0);
+  });
+
+  it("T28: a STOP on one parcel silences a reply already in flight on another", async () => {
+    v.at(MONDAY_1030);
+    const key = v.mock.addTenant();
+    const phone = { name: "Meena Pillai", phone: "9123400001", preferred_language: "en" };
+    const [a, b] = [v.mock.addNdr(key, { awb: "DLV2000001", customer: phone }), v.mock.addNdr(key, { awb: "DLV2000002", customer: phone })];
+    const [ida, idb] = [(await v.start(a.awb, key)).body.conversation_id as string, (await v.start(b.awb, key)).body.conversation_id as string];
+    let release = () => {};
+    hold = new Promise<void>((r) => {
+      release = r;
+    });
+    const inside = new Promise<void>((r) => {
+      entered = r;
+    });
+    const inFlight = v.send(idb, "tomorrow evening");
+    await inside; // parcel B's turn is now waiting on the model
+    const stop = await v.send(ida, "STOP");
+    expect(stop.body.messages?.length).toBe(1);
+    hold = null;
+    release();
+    const r = await inFlight;
+    expect(r.body.messages).toEqual([]);
   });
 });

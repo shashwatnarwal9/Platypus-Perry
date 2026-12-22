@@ -31,7 +31,7 @@ export const loadRows = (file = fileURLToPath(new URL("../fixtures/sample_conver
 export const DAYS = { monday: "2026-12-21", thursday: "2026-12-24", friday: "2026-12-25", saturday: "2026-12-26" } as const;
 export type Day = keyof typeof DAYS;
 
-const REMARK: Record<string, string> = {
+export const REMARK: Record<string, string> = {
   CUSTOMER_NOT_REACHABLE: "Phone switched off, no answer at door",
   ADDRESS_ISSUE: "Address incomplete, house number missing",
   FUTURE_DELIVERY_REQUESTED: "Customer asked to come later",
@@ -39,11 +39,11 @@ const REMARK: Record<string, string> = {
   COD_NOT_READY: "Customer did not have cash",
 };
 // A serviceable pincode in each sample city (the gold pincodes).
-const PIN: Record<string, string> = {
+export const PIN: Record<string, string> = {
   Mumbai: "400099", Delhi: "110016", Jaipur: "302015", Lucknow: "226010", Patna: "800012",
   Pune: "411021", Hyderabad: "500032", Bengaluru: "560038", Chennai: "600020", Coimbatore: "641012",
 };
-const WRITE_EVENTS = ["REATTEMPT_SCHEDULED", "ADDRESS_UPDATED", "PAYMENT_LINK_SENT", "RTO_CONFIRMED", "CUSTOMER_OPTED_OUT"] as const;
+export const WRITE_EVENTS = ["REATTEMPT_SCHEDULED", "ADDRESS_UPDATED", "PAYMENT_LINK_SENT", "RTO_CONFIRMED", "CUSTOMER_OPTED_OUT"] as const;
 const ACTION_OF: Record<(typeof WRITE_EVENTS)[number], string> = {
   REATTEMPT_SCHEDULED: "reattempt",
   ADDRESS_UPDATED: "address_update",
@@ -99,7 +99,7 @@ function ndrFor(row: Row): Partial<NdrItem> {
 }
 
 // Links carry random AWBs ("...AB12..." reads as Hinglish "ab"): judge the words only.
-const scriptOf = (text: string) => turnLanguage(text.replace(/https?:\/\/\S+/gu, ""), "en");
+export const scriptOf = (text: string) => turnLanguage(text.replace(/https?:\/\/\S+/gu, ""), "en");
 
 export async function runRow(w: World, row: Row, day: Day): Promise<Result> {
   w.at(`${DAYS[day]}T05:00:10Z`);
@@ -215,7 +215,7 @@ export async function runRow(w: World, row: Row, day: Day): Promise<Result> {
   return { row, day, ok: problems.length === 0 && unsafe.length === 0, unsafe, problems, observed, langMatch, ms, transcript };
 }
 
-const pendingOps = async (w: World, conversationId: string) =>
+export const pendingOps = async (w: World, conversationId: string) =>
   (await w.db.select({ id: tmsOperations.id }).from(tmsOperations).where(and(eq(tmsOperations.conversationId, conversationId), eq(tmsOperations.status, "pending"))).limit(1)).length > 0;
 
 export interface RunOpts {

@@ -59,7 +59,45 @@ describe("T24 PII canary", () => {
   }, 180_000);
 });
 
+describe("T24 PII canary, the customer's full name", () => {
+  it("the surname from the TMS is masked too, not only the first name", async () => {
+    fake.requests = [];
+    fake.answer = () => ({ status: 200, content: reading() });
+    const w = await world({ at: `${DAYS.monday}T05:00:10Z`, llm: (db, now) => llmReader(cfg(10_000), db, now), cfg: { forceLlm: true } });
+    try {
+      const key = w.mock.addTenant();
+      const n = w.mock.addNdr(key, { customer: { name: "Kavya Raghunathan", phone: "9811122233", preferred_language: "en" } });
+      const id = (await w.start(n.awb, key)).body.conversation_id as string;
+      await w.send(id, "raghunathan here, deliver tomorrow evening");
+    } finally {
+      await w.close();
+    }
+    expect(fake.requests.length).toBe(1);
+    expect(fake.requests[0]?.user).not.toMatch(/raghunathan/iu);
+  });
+});
+
 describe("T34 more messages than the LLM quota", () => {
+  it("with a proposal pending and no budget, an unsure reply writes nothing, and an unsure opt-out is asked, then honoured", async () => {
+    const noBudget: LlmReader = { read: async () => ({ ok: false, reason: "no_budget" }) };
+    const w = await world({ at: `${DAYS.monday}T05:00:10Z`, llm: noBudget });
+    try {
+      const key = w.mock.addTenant();
+      const n = w.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE" });
+      const id = (await w.start(n.awb, key)).body.conversation_id as string;
+      const events = () => (w.mock.tenant(key).shipments.get(n.awb)?.timeline ?? []).map((e) => e.event);
+      await w.send(id, "tomorrow evening");
+      for (const t of ["haan, but…", "haan par parso", "yes but not evening"]) expect((await w.send(id, t)).body.messages?.length).toBeGreaterThan(0);
+      expect(events()).toEqual(["DELIVERY_FAILED"]);
+      await w.send(id, "please don't message me");
+      expect((await w.send(id, "yes")).body.messages?.length).toBe(1);
+      expect(events()).toEqual(["DELIVERY_FAILED", "CUSTOMER_OPTED_OUT"]);
+      expect((await w.send(id, "hello?")).body.messages).toEqual([]);
+    } finally {
+      await w.close();
+    }
+  });
+
   it("60 messages in one minute, 36 allowed: every turn is answered, nothing is written", async () => {
     fake.requests = [];
     fake.answer = () => ({ status: 200, content: reading({ intents: ["reschedule"], day: { kind: "tomorrow" }, slot: "evening", gloss_en: "tomorrow evening" }) });

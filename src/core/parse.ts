@@ -87,7 +87,7 @@ add(
 );
 add(
   { i: "refuse" },
-  "return it|return|send it back|send back|cancel|cancel it|cancel the order|cancel karo|cancel kar do|i don't want it|i don't want it anymore|i dont want it|i do not want it|don't want it|dont want it|don't want|dont want|not interested|nahi chahiye|nahi chahiye ab|ab nahi chahiye|wapas le jao|wapas bhej do|wapas kar do|वापस ले जाइए|वापस ले जाओ|वापस भेज दीजिए|वापस भेज दो|रद्द कीजिए|रद्द करो|रद्द कर दो|नहीं चाहिए|अब नहीं चाहिए|திருப்பி அனுப்புங்கள்|திருப்பி அனுப்பவும்|ரத்து செய்யுங்கள்|ரத்து|வேண்டாம்|இனி வேண்டாம்|stop the delivery|stop delivery|parcel rok do|delivery rok do|rok do|डिलीवरी रोक दो|रोक दो|डिलीवरी बंद करो",
+  "return it|return|send it back|send back|cancel|cancel it|cancel the order|cancel karo|cancel kar do|i don't want it|i don't want it anymore|i dont want it|i do not want it|don't want it|dont want it|don't want|dont want|not interested|nahi chahiye|nahi chahiye ab|ab nahi chahiye|wapas le jao|wapas bhej do|wapas kar do|वापस ले जाइए|वापस ले जाओ|वापस भेज दीजिए|वापस भेज दो|रद्द कीजिए|रद्द करो|रद्द कर दो|नहीं चाहिए|अब नहीं चाहिए|திருப்பி அனுப்புங்கள்|திருப்பி அனுப்பவும்|ரத்து செய்யுங்கள்|ரத்து|வேண்டாம்|இனி வேண்டாம்|stop the delivery|stop delivery|parcel rok do|delivery rok do|rok do|डिलीवरी रोक दो|रोक दो|डिलीवरी बंद करो|delivery stop karo|delivery band karo|parcel stop karo|parcel band karo|டெலிவரி நிறுத்து|டெலிவரியை நிறுத்துங்கள்",
 );
 add(
   { i: "never_ordered" },
@@ -95,8 +95,8 @@ add(
 );
 add(
   { i: "opt_out" },
-  "stop messaging|stop messaging me|stop sending messages|stop sending me messages|stop messages|stop texting me|don't message me|dont message me|do not message me|don't contact me|do not contact me|unsubscribe|stop bhejna band karo|bhejna band karo|message band karo|message mat karo|messages band karo|message mat bhejo|मैसेज बंद करो|मैसेज मत भेजो|संदेश मत भेजो|मैसेज मत करो|மெசேஜ் அனுப்ப வேண்டாம்|மெசேஜ் வேண்டாம்|நிறுத்து|நிறுத்துங்கள்|stop karo|बंद करो",
-);
+  "stop messaging|stop messaging me|stop sending messages|stop sending me messages|stop messages|stop texting me|don't message me|dont message me|do not message me|don't contact me|do not contact me|unsubscribe|stop bhejna band karo|bhejna band karo|message band karo|message mat karo|messages band karo|message mat bhejo|मैसेज बंद करो|मैसेज मत भेजो|संदेश मत भेजो|मैसेज मत करो|மெசேஜ் அனுப்ப வேண்டாம்|மெசேஜ் வேண்டாம்",
+); // "stop karo", "बंद करो" and "நிறுத்து" opt out only as the whole message (STOP_WORDS): "delivery stop karo" is row 24
 add(
   { i: "abuse" },
   "useless|idiot|idiots|stupid|fools|fool|nonsense|worst|worst company|worst service|go to hell|bloody|shut up|pathetic|pagal|pagal ho kya|bekaar|bekar|bakwaas|bakwas|gadha|बेकार|पागल|बकवास|गधा|பயனற்றவர்கள்|முட்டாள்|stop wasting my time|wasting my time|don't bother me|dont bother me|stop bothering me|why so many messages|so many messages|baar baar message kyun|baar baar message|dimaag mat khao|dimag mat khao|परेशान मत करो|परेशान ना करो|तंग मत करो|தொல்லை செய்யாதீர்கள்|தொல்லை பண்ணாதீங்க|தொல்லை",

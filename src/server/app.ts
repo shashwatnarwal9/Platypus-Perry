@@ -61,12 +61,14 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
   // Turns keep running after their client leaves; SIGTERM waits for them.
   const inflight = new Set<Promise<unknown>>();
   const track = <T>(p: Promise<T>, hook: string) => {
+    const t0 = Date.now();
     const q = p.catch((e) => {
       log("hook_error", { hook, error: (e as Error).name });
       return err(500, "INTERNAL", "Something went wrong.");
     });
     inflight.add(q);
     void q.finally(() => inflight.delete(q));
+    void q.then((r) => log("hook", { hook, status: r instanceof Response ? r.status : 200, ms: Date.now() - t0 }));
     return jsonKeepAlive(q, a.keepAliveMs);
   };
 

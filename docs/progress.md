@@ -1,6 +1,6 @@
 # Progress
 
-Updated 22 December 2026, at the start of Phase 2.
+Updated 22 December 2026, at Gate 2 (code checks green; the deploy checks wait on Fly). Phase 3 has started.
 
 ## Gates
 
@@ -8,8 +8,8 @@ Updated 22 December 2026, at the start of Phase 2.
 |---|---|
 | 0 Ground truth | Open. Waiting on the user for Fly (flyctl, account, card) and the NVIDIA key. Everything else is done |
 | 1 Mock, client, ledger, feed | **Passed** 22 Dec: T01 to T05 and T07 to T13, contract suite on the mock and live, reviewer's 10 findings handled (below) |
-| 2 Agent and hooks, deployed | In progress |
-| 3 Hard set | Not started |
+| 2 Agent and hooks, deployed | Code checks **pass** 22 Dec (below), reviewer's 7 findings fixed. Open: T31 and `smoke` against the public URL (Fly), the bake-off (NVIDIA key) |
+| 3 Hard set | In progress: harness done; half B being written by a fresh subagent; half A next |
 | 4 Feed, outreach, reminder, web chat | Not started (T14 already passes) |
 | 5 Console | Not started |
 | 6 Brand config, docs, demo | Not started |
@@ -20,13 +20,15 @@ Updated 22 December 2026, at the start of Phase 2.
 Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (the first push also creates the public repo):
 
 - `c000559` .. `cb4d4fe`: Phase 0 and Phase 1 (see `git log`).
-- The Gate 1 fixes commit that follows this update.
+- `c0f0e7b` fix: Gate 1 review findings.
+- `863b13d`, `313b00a`: Phase 2 (parser, engine, hooks, harness).
+- The Gate 2 commit that follows this update.
 
 ## Owed by the user
 
 Blocking:
 1. Fly: install flyctl (`pwsh -Command "iwr https://fly.io/install.ps1 -useb | iex"`), `fly auth login`, a card on the account. Blocks Gate 0, deploys, T31 and `smoke` against the public URL.
-2. NVIDIA key in `.env` as `LLM_API_KEY`. Blocks the model bake-off and the LLM path of the agent. Until then the agent runs on the rules parser, which T25 requires to pass the samples anyway.
+2. NVIDIA key in `.env` as `LLM_API_KEY`. There is still no `.env` in `E:\Platypus-Perry` (checked by name only, never read; only `.env.example` is there, unchanged). So the test call has not run: no 401 or 403, just no key. It blocks the ping, the model bake-off, the `--force-llm` samples run and the LLM half of the agent. Until then the agent runs on the rules parser, which T25 requires to pass the samples anyway. The key also appeared in the chat, so it sits in this session's local transcript: worth regenerating after the submission.
 
 Not blocking:
 3. `gh auth login` (needed only for the first push).
@@ -86,10 +88,44 @@ Mutation checks: payload-hash keys fail T09; no verify step fails both T10s; a p
 | 9 | A poll that failed part-way left the missed page to the hourly sweep | Fixed: `poll()` returns `incompleteAt`, and the next poll reads down to it (`mustReach`). The poll job stores it (Phase 4) |
 | 10 | The code read `APP_SECRET`; §17 names `APP_ENCRYPTION_KEY` | Renamed everywhere, `.env.example` too |
 
+## Phase 2 (code checks green)
+
+| Check | Result, 22 Dec |
+|---|---|
+| `npm run eval -- samples` | **1200/1200** (300 each on Monday, Thursday, Friday, Saturday), 0 unsafe, rules only (no key yet). Reply language 1112/1116: the 4 are CONV225 on each day, a customer labelled Hinglish who typed only STOP, so the goodbye stays in the opener's English, as §9.3 says for STOP |
+| `npm run eval -- chaos` | **224/224** writing conversations, 0 duplicates, 0 unsafe; seed 7 injected 103 failed reads and 80 lost write responses. Seeds 11 and 23 also clean |
+| T06, T15 to T28, T32, T34 | pass: `npm run verify` exit 0, 20 files, 299 tests (lint 1 old info in `probe-tms.mjs`) |
+| `smoke` | 12/12 against a local server and the **live sandbox TMS** (4 languages, one pincode from another city, 2 opt-outs); not yet against the public URL |
+| T31, `smoke` on the public URL | wait on Fly |
+| Bake-off, NVIDIA ping, `samples --force-llm` | wait on the key |
+
+Mutation checks (each made a test fail, then was reverted): no fallback after a 429; no Zod check on the model's JSON; no address mode in the masker (T24 only fails without the capitalised-word layer too); T19's street check at 2 characters; the due job's resume loop off; the drain left out of SIGTERM; the Sunday rule off in the harness (47 Saturday misses); the reminder flag never set (3 reminders).
+
+### Gate 2 review (7 findings)
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | A yes to "Should we stop messaging you?" went through the ordinary write path: "Done. Which day and time?", no opt-out recorded, reminders kept coming. Unsafe | Fixed: that yes opts out through the same path as STOP, and the engine sends any confirmed opt-out there. Tests in T20 and T34 |
+| 2 | Repeating a day we can't do (Sunday, an over slot, beyond +3) booked the counter-proposal without a yes; so did "No, Thursday evening". Unsafe | Fixed: the same details again count as yes only to a plain proposal, and never with a no. Three tests |
+| 3 | "delivery stop karo" opted out on rules alone | Fixed: bare stop words opt out only as the whole message; "delivery stop karo" is a cancellation. T21 has 3 more phrases; the 5 stop words alone still opt out. Decision logged |
+| 4 | Only the first name from the TMS was masked | Fixed: the full name is masked. T24 case with the surname alone |
+| 5 | A reply the promise guard blocked left its proposal pending; "Choti Chaupar" tripped the guard | Fixed: a safe line and the desk instead, proposal dropped; the short guard words match whole words. Two tests |
+| 6 | T34 couldn't fail on "nothing is written on a guess" | Fixed: a case with a proposal pending, no budget and three unsure replies, then an unsure opt-out |
+| 7 | `canMessage()` was checked only at the start of a turn | Fixed: checked again before every message. T28 case: STOP on one parcel while the other's turn waits on the model |
+| + | Found while fixing: a budget of 0 still granted the first call of each minute | Fixed, with a rate test |
+
+Every fix started as a failing test (10 failed for the reasons the reviewer gave, then passed).
+
+## Phase 3 (in progress)
+
+- `npm run eval -- hard` (`test/eval/hard.ts`): gold is the ordered TMS writes, the desk flag and what the last message does; a per-row clock and NDR; silence as `{"wait_min": n}`. The judge has its own test (`test/integration/hard-judge.test.ts`, two mutations caught).
+- Half B, 88 conversations: a fresh subagent writing from a brief that holds only spec §9.3 to §9.7, the world facts and the format (`test/fixtures/hard_set_b.jsonl`). It sees no code.
+- Half A, 72 conversations: mine (`test/fixtures/hard_set_a.jsonl`), gold written before any run.
+
 ## Re-probe
 
 Thursday 24 December IST: the re-attempt window then includes a Sunday, so the Sunday error code can be recorded (the mock guesses `BAD_DATE`).
 
 ## Next step
 
-Phase 2: the rules parser, templates, policy and engine; the eval hooks; the `due` job; the eval harness (`samples`, `chaos`); T06, T15 to T28, T32, T34. Deploy, T31 and `smoke` against the public URL once Fly is ready; the bake-off once the NVIDIA key is in `.env`. In the meantime `smoke` runs against a local server and the live TMS sandbox.
+Phase 3: write half A, run `hard` on both halves, explain every miss, fix what is the agent's fault, then T24 on the hard set. Deploy, T31 and public `smoke` as soon as Fly is ready; the bake-off and `--force-llm` as soon as the key is in `.env`.

@@ -20,6 +20,10 @@ describe("Postgres rate limiter (section 8)", () => {
     expect(await takeBudget(t.db, "k1", 30, new Date("2026-12-21T05:01:00Z"))).toBe(true);
   });
 
+  it("a limit of 0 grants nothing, not even the first of a minute (LLM_RPM=0 turns the model off)", async () => {
+    expect(await takeBudget(t.db, "k3", 0, new Date("2026-12-21T05:20:10Z"))).toBe(false);
+  });
+
   it("after a 429 nothing more is granted this minute", async () => {
     const at = new Date("2026-12-21T05:10:10Z");
     expect(await takeBudget(t.db, "k2", 30, at)).toBe(true);

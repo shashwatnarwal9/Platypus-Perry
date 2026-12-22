@@ -27,6 +27,7 @@ export type Ask =
 // What the TMS told us, captured when the conversation started and refreshed after writes.
 export interface Facts {
   first: string;
+  name?: string; // the full name, for masking only (section 11.1); conversations from before it was kept lack it
   brand: string;
   item: string;
   amount: number;
@@ -283,6 +284,16 @@ function build(c: Ctx, d: Draft, t: Turn, wantsAddress: boolean, wantsDelivery: 
   }
 }
 
+// A proposal of what the customer asked for as it stands, not a counter-proposal (row 4) and not a question.
+const plain = (b: Built) => ["q.correct", "q.return"].includes(b.pieces.at(-1) as string);
+
+// Rows 20 and 22: opt out now, writing first only an instruction we could have proposed as it stands.
+function stopNow(c: Ctx, r: Parsed, t: Turn): Plan {
+  const { d } = absorb({}, r, t.now);
+  const b = d.rto || d.addr || d.prepaid || (d.date && d.slot) ? build(c, d, t, false, false) : null;
+  return { pieces: [], ctx: c, phase: "opted_out", optOut: b?.propose && plain(b) ? b.propose.ops : [], dropProposal: true };
+}
+
 export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn): Plan {
   const c: Ctx = structuredClone(c0);
   const r = t.r;
@@ -296,12 +307,10 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
   // Row 20 and 22: an opt-out, with any clear instruction in the same message written first.
   if (I.has("opt_out")) {
     if (t.uncertain) return { pieces: ["q.stop_messages"], ctx: c, phase: "confirming", propose: { ops: [{ op: "opt-out", body: {} }], draft: {} } };
-    const { d } = absorb({}, r, t.now);
-    const b = d.rto || d.addr || d.prepaid || (d.date && d.slot) ? build(c, d, t, false, false) : null;
-    // Only an instruction we could have proposed as it stands; a counter-proposal (Sunday) would need another message.
-    const clear = b?.propose && ["q.correct", "q.return"].includes(b.pieces.at(-1) as string);
-    return { pieces: [], ctx: c, phase: "opted_out", optOut: clear ? b.propose?.ops : [], dropProposal: true };
+    return stopNow(c, r, t);
   }
+  // Row 20 when we had to ask: a yes to "should we stop messaging you?" is the opt-out itself.
+  if (proposal?.ops.some((o) => o.op === "opt-out") && I.has("confirm") && !I.has("reject_proposal") && !t.uncertain) return stopNow(c, r, t);
 
   // Rows 27 to 29: the desk takes these. Nothing is written.
   for (const [intent, piece, why] of DESK) if (I.has(intent)) return reply([piece], c.ask === "none" ? "none" : c.ask, { human: why });
@@ -339,7 +348,9 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
     const newRequest = any || I.has("reschedule") || I.has("fix_address") || I.has("pay_online");
     if (newRequest) {
       const b = build(c, d, t, I.has("fix_address"), I.has("reschedule"));
-      if (b?.propose && same(b.propose.ops, proposal.ops) && (I.has("confirm") || hasDetails(r))) {
+      // The same details again count as a yes (section 9.5), but only to a plain proposal, and never with a no:
+      // insisting on Sunday against "Monday instead?" is not a yes to Monday.
+      if (b?.propose && plain(b) && same(b.propose.ops, proposal.ops) && !I.has("reject_proposal") && (I.has("confirm") || hasDetails(r))) {
         if (t.uncertain) return { pieces: ["rb.check", ...proposal.pieces], ctx: c, phase: "confirming" };
         return { pieces: [], ctx: c, phase: "writing", confirm: true };
       }

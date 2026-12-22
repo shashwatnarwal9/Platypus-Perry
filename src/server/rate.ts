@@ -14,6 +14,7 @@ export const BACKGROUND = 12;
 const minuteOf = (now: Date) => sql`date_trunc('minute', ${now.toISOString()}::timestamptz)`;
 
 export async function takeBudget(db: Db, keyHash: string, limit: number, now: Date): Promise<boolean> {
+  if (limit <= 0) return false; // the insert below grants the minute's first call without looking at the limit
   const granted = await db
     .insert(tmsRate)
     .values({ keyHash, minute: minuteOf(now), used: 1 })

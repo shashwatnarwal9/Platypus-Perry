@@ -1,7 +1,8 @@
 // Section 9.8: every word the bot sends comes from here. A reply is a list of pieces joined with spaces, at most
 // 350 characters and one question. We speak as "we" (hum, हम, நாங்கள்), so Hindi verbs need no gender; nouns
 // whose gender would show (the item) are never the subject. Appendix A sets the register. No emoji.
-// ponytail: warm tone only. The formal tone is first on the spec's cut list; add a second table when a brand asks.
+// ponytail: warm tone only. The formal tone is fourth on the spec's cut list (section 18); add a second table when a
+// brand asks for it.
 import type { Lang } from "./lang.js";
 import { formatDay, type Slot } from "./slots.js";
 
@@ -424,8 +425,9 @@ export function render(lang: Lang, pieces: Piece[]): { text: string; ids: Templa
 
 // Section 11.4: refunds, discounts, cashback, free delivery, "% off" and their Hindi, Hinglish and Tamil forms.
 // Every outbound text passes here, desk messages included. Only the approved refusal (`concession`) may say "offer".
+// The short Hinglish words are whole words only: "Choti Chaupar" is a landmark in Jaipur, not "chhoot".
 const PROMISE =
-  /refund|discount|cash\s*back|free\s+(?:delivery|shipping|of\s+cost)|for\s+free|%\s*off|percent\s+off|\boffers?\b|coupon|voucher|compensat|waive|money\s+back|chh?oo?t|muft|paise?\s+wapas|रिफंड|छूट|डिस्काउंट|कैशबैक|मुफ्त|पैसे\s+वापस|ऑफर|कूपन|தள்ளுபடி|ரீஃபண்ட்|ரீபண்ட்|கேஷ்பேக்|இலவச|சலுகை|கூப்பன்/iu;
+  /refund|discount|cash\s*back|free\s+(?:delivery|shipping|of\s+cost)|for\s+free|%\s*off|percent\s+off|\boffers?\b|coupon|voucher|compensat|waive|money\s+back|\bchh?oo?t\b|\bmuft\b|paise?\s+wapas|रिफंड|छूट|डिस्काउंट|कैशबैक|मुफ्त|पैसे\s+वापस|ऑफर|कूपन|தள்ளுபடி|ரீஃபண்ட்|ரீபண்ட்|கேஷ்பேக்|இலவச|சலுகை|கூப்பன்/iu;
 const ALLOWED = Object.values(T.concession).map((s) => s.normalize("NFC").replace(/\u093C/gu, ""));
 
 export function promiseGuard(text: string): { ok: true } | { ok: false; reason: string } {

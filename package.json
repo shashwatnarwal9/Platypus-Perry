@@ -18,7 +18,9 @@
     "fetch-pack": "node scripts/fetch-pack.mjs",
     "probe": "node scripts/probe-tms.mjs",
     "test:contract": "node scripts/test-contract.mjs",
-    "eval": "tsx test/eval/run.ts"
+    "eval": "tsx test/eval/run.ts",
+    "smoke": "node scripts/smoke.mjs",
+    "templates-review": "tsx scripts/templates-review.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",

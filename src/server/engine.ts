@@ -88,17 +88,22 @@ async function addMessage(d: EngineDeps, conversationId: string, author: "custom
 const event = (d: EngineDeps, conv: Pick<Conv, "tenantId" | "awb" | "id">, kind: string, detail: Record<string, unknown>) =>
   d.db.insert(timelineEvents).values({ tenantId: conv.tenantId, awb: conv.awb, conversationId: conv.id, kind, detail, at: d.now() });
 
-// Render, guard (section 11.4), store. Returns false if the guard blocked it.
-async function say(d: EngineDeps, conv: Conv, lang: Lang, pieces: Piece[]): Promise<boolean> {
+// Render, guard (section 11.4), store. Every bot message goes out through here.
+async function say(d: EngineDeps, conv: Conv, lang: Lang, pieces: Piece[], o: { goodbye?: boolean } = {}): Promise<boolean> {
   if (pieces.length === 0) return true;
-  const { text, ids } = render(lang, pieces);
-  const g = promiseGuard(text);
-  if (!g.ok) {
+  // Section 11.3: an opt-out can land while a turn runs (STOP on another parcel of the same phone). Only the goodbye
+  // itself may follow one.
+  if (!o.goodbye && !(await canMessage(d.db, conv))) return false;
+  let { text, ids } = render(lang, pieces);
+  if (!promiseGuard(text).ok) {
+    // Usually customer text echoed in a read-back. Something safe goes out instead, and the desk looks at it.
     log("promise_guard_blocked", { conversation_id: conv.id, templates: ids.join(",") });
-    return false;
+    ({ text, ids } = render(lang, [o.goodbye ? "bye" : "human"]));
+    if (!o.goodbye) await d.db.update(conversations).set({ needsHuman: true, needsHumanReason: "reply_blocked" }).where(eq(conversations.id, conv.id));
   }
   await addMessage(d, conv.id, "bot", text, { templateIds: ids });
   await event(d, conv, "message_out", { templates: ids, lang });
+  log("message_out", { conversation_id: conv.id, templates: ids.join(","), lang });
   return true;
 }
 
@@ -150,6 +155,7 @@ const nextAction = (d: EngineDeps, phase: Phase, ctx: Ctx, reminded: boolean) =>
 function factsFrom(n: { customer: { name: string }; brand: string; items: { name: string }[]; cod_amount: number; reason_code: string; courier_remark: string }, s: Shipment): Facts {
   return {
     first: n.customer.name.trim().split(/\s+/u)[0] ?? "",
+    name: n.customer.name.trim(),
     brand: n.brand,
     item: n.items[0]?.name ?? "order",
     amount: n.cod_amount,
@@ -278,6 +284,7 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
 }
 
 async function understood(d: EngineDeps, conv: Conv, messageId: number, u: Record<string, unknown>) {
+  log("message_in", { conversation_id: conv.id, reader: u.reader, intents: u.intents, uncertain: u.uncertain ?? false });
   await d.db.update(messages).set({ understood: u }).where(eq(messages.id, messageId));
   await event(d, conv, "message_in", { reader: u.reader, intents: u.intents });
 }
@@ -292,7 +299,7 @@ async function read(d: EngineDeps, conv: Conv, ctx: Stored, text: string, propos
   if (!d.cfg.forceLlm && (bareYesNo || barePin || (rules.complete && !rules.negation))) return { r: rules, uncertain: false, reader: "rules" };
   if (!d.llm) return { r: rules, uncertain: true, reader: "rules_no_llm" };
 
-  const m = mask(text, { name: ctx.facts.first, line1: ctx.facts.address.line1, landmark: ctx.facts.address.landmark, pincode: ctx.facts.address.pincode, brand: ctx.facts.brand, item: ctx.facts.item }, { expectAddress });
+  const m = mask(text, { name: ctx.facts.name ?? ctx.facts.first, line1: ctx.facts.address.line1, landmark: ctx.facts.address.landmark, pincode: ctx.facts.address.pincode, brand: ctx.facts.brand, item: ctx.facts.item }, { expectAddress });
   if (!m.clean) return { r: rules, uncertain: true, reader: "rules_mask_unsure" };
   const asked = proposal ? `We proposed: ${proposal.ops.map((o) => (o.op === "reattempt" ? `delivery on ${o.body.date} ${o.body.slot}` : o.op)).join(", ")}. Is that correct?` : ASKED[ctx.ask];
   const input = { masked: m.masked, asked, conversationId: conv.id };
@@ -329,6 +336,8 @@ async function apply(d: EngineDeps, conv: Conv, ledger: LedgerDeps, p0: Plan, pr
   const [fresh] = await d.db.select().from(conversations).where(eq(conversations.id, conv.id));
   if (!fresh || fresh.controlVersion !== conv.controlVersion || fresh.control !== "bot") return;
   if (p.optOut) return optOut(d, fresh, p.ctx as Stored, p.optOut, deadline);
+  // An opt-out is written only through optOut(): recorded on our side first, then one goodbye (section 11.3).
+  if (p.confirm && proposal?.ops.some((o) => o.op === "opt-out")) return optOut(d, fresh, p.ctx as Stored, proposal.ops.filter((o) => o.op !== "opt-out"), deadline);
 
   let pending: Proposal | null = p.dropProposal ? null : (fresh.pendingProposal as Proposal | null);
   let pieces = p.pieces;
@@ -353,6 +362,8 @@ async function apply(d: EngineDeps, conv: Conv, ledger: LedgerDeps, p0: Plan, pr
     }
   }
   if (p.propose) pending = { id: randomUUID(), ops: p.propose.ops, draft: p.propose.draft, pieces: p.pieces };
+  // A reply the promise guard would block can't carry a proposal: nothing may be accepted that wasn't read back.
+  if (pieces.length > 0 && !promiseGuard(render(ctx.lang, pieces).text).ok) [pieces, pending, human] = [["human"], null, human ?? "reply_blocked"];
   await d.db
     .update(conversations)
     .set({
@@ -391,7 +402,7 @@ async function optOut(d: EngineDeps, conv: Conv, ctx: Stored, instruction: Op[],
     const aw = afterWrite(ctx, instruction, "done", await paymentLink(d, conv), null, d.now());
     pieces = [...aw.pieces.filter((x) => x !== "q.when_deliver"), "bye.after"];
   }
-  await say(d, conv, ctx.lang, pieces); // the one goodbye: canMessage is already false, so it goes out here only
+  await say(d, conv, ctx.lang, pieces, { goodbye: true }); // the one goodbye: canMessage is already false
 }
 
 // Section 11.3: always obey the TMS's opted_out too. Nothing more is sent.
