@@ -3,18 +3,21 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Server } from "node:http";
 import { serve } from "@hono/node-server";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { html } from "hono/html";
 import { z } from "zod";
-import { hash, seal, unseal } from "./crypto.js";
+import type { Lang } from "../core/lang.js";
+import type { Ask } from "../core/policy.js";
+import { CHAT_PAGE, chipsFor } from "../web/chat.js";
+import { chatConversation, hash, seal, unseal } from "./crypto.js";
 import type { Db } from "./db.js";
 import { type EngineCfg, type EngineDeps, handleInbound, startConversation, type Tenant } from "./engine.js";
 import { jsonKeepAlive } from "./keepalive.js";
 import type { LlmReader } from "./llm.js";
 import { log } from "./log.js";
-import { conversations, jobLeases, shipments, tenants, timelineEvents } from "./schema.js";
+import { conversations, jobLeases, messages, shipments, tenants, timelineEvents } from "./schema.js";
 import { tmsClient } from "./tms.js";
 
 // The engine's dependencies from a database and a TMS URL. `now` and `sleep` are for tests.
@@ -107,6 +110,42 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
       return c.json({ ok: true });
     },
   );
+
+  // Section 12's web chat. The signed link is the customer's only key; a bad one gets the same 404 as a missing
+  // conversation. Showing a bot or desk message marks it delivered, as a hook response does.
+  const ChatBody = z.object({ text: z.string().trim().min(1).max(2000) });
+  const chatView = async (id: string) => {
+    const [conv] = await db.select().from(conversations).where(eq(conversations.id, id));
+    if (!conv) return null;
+    await db
+      .update(messages)
+      .set({ deliveredAt: a.engine.now() })
+      .where(and(eq(messages.conversationId, id), inArray(messages.author, ["bot", "desk"]), isNull(messages.deliveredAt)));
+    const thread = await db.select({ author: messages.author, text: messages.text, at: messages.at }).from(messages).where(eq(messages.conversationId, id)).orderBy(asc(messages.seq));
+    const ctx = conv.ctx as { lang?: string; ask?: Ask; facts?: { brand?: string } };
+    const said = conv.language ?? ctx.lang ?? "en";
+    const language: Lang = said === "hi" || said === "hinglish" || said === "ta" ? said : "en";
+    const chips = conv.phase === "opted_out" ? [] : chipsFor(language, ctx.ask ?? "none", conv.pendingProposal != null);
+    return { brand: ctx.facts?.brand ?? "", language, messages: thread, chips };
+  };
+  const badLink = () => err(404, "NOT_FOUND", "This link isn't valid.");
+  app.get("/chat/:token", (c) => c.html(CHAT_PAGE));
+  app.get("/api/chat/:token", async (c) => {
+    const id = chatConversation(c.req.param("token"));
+    const v = id ? await chatView(id) : null;
+    c.header("cache-control", "no-store");
+    return v ? c.json(v) : badLink();
+  });
+  app.post("/api/chat/:token/messages", async (c) => {
+    const id = chatConversation(c.req.param("token"));
+    if (!id) return badLink();
+    const body = ChatBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return err(400, "BAD_REQUEST", 'Send {"text": string}, 1 to 2000 characters.');
+    return track(
+      handleInbound(a.engine, id, body.data.text).then(async (r) => (r.ok ? ((await chatView(id)) ?? badLink()) : badLink())),
+      "chat",
+    );
+  });
 
   // For Fly: no database or TMS call.
   app.get("/healthz", (c) => (a.ready() ? c.text("ok") : c.text("starting", 503)));
