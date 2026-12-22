@@ -80,10 +80,10 @@ export async function sweep(d: LedgerDeps, opts: CallOpts = {}): Promise<{ pages
 export type OutreachMode = "off" | "fresh" | "all";
 
 // outreach: openers for NDRs nobody has contacted, newest failure first. `fresh` means failed in the last 24 hours.
-// One shipment GET each, at background priority: the feed already holds the NDR, and the shipment shows what the
-// feed doesn't, an opt-out or an NDR closed since (a re-attempt booked, a return), which get no opener. The claim on
-// the row comes first, so two processes never both send one (T33). Never on an eval tenant: it would eat the
-// evaluators' quota.
+// One shipment GET each, at outreach priority (above the sweep, so its page reads never starve an opener): the feed
+// already holds the NDR, and the shipment shows what the feed doesn't, an opt-out or an NDR closed since (a
+// re-attempt booked, a return), which get no opener. The claim on the row comes first, so two processes never both
+// send one (T33). Never on an eval tenant: it would eat the evaluators' quota.
 export async function outreach(d: EngineDeps, tenant: Tenant, o: { mode: OutreachMode; max: number }): Promise<{ started: number }> {
   if (tenant.kind !== "live" || o.mode === "off") return { started: 0 };
   const attempted = sql`(${ndrs.data}->>'attempted_at')::timestamptz`;
@@ -99,7 +99,7 @@ export async function outreach(d: EngineDeps, tenant: Tenant, o: { mode: Outreac
     const row = and(eq(ndrs.tenantId, tenant.id), eq(ndrs.ndrId, n.ndrId));
     const [claimed] = await d.db.update(ndrs).set({ contactedAt: d.now() }).where(and(row, isNull(ndrs.contactedAt))).returning({ id: ndrs.ndrId });
     if (!claimed) continue; // another process has it
-    const s = await tms.shipment(n.awb, { priority: "background", deadline: d.now().getTime() + 20_000 });
+    const s = await tms.shipment(n.awb, { priority: "outreach", deadline: d.now().getTime() + 20_000 });
     if (!s.ok) {
       if (s.kind === "refused" && s.status === 404) continue; // no such shipment: leave it claimed
       await d.db.update(ndrs).set({ contactedAt: null }).where(row); // the next run tries again

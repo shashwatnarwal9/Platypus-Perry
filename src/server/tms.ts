@@ -4,7 +4,7 @@
 import { and, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "./db.js";
-import { BACKGROUND, exhaustBudget, INTERACTIVE, takeBudget } from "./rate.js";
+import { BACKGROUND, exhaustBudget, INTERACTIVE, OUTREACH, takeBudget } from "./rate.js";
 import { pincodeCache } from "./schema.js";
 
 const NextAttempt = z.object({ date: z.string(), slot: z.string() }).nullable();
@@ -68,7 +68,7 @@ export interface Attempt {
   replayed: boolean;
 }
 export interface CallOpts {
-  priority?: "interactive" | "background";
+  priority?: "interactive" | "outreach" | "background";
   deadline?: number; // epoch ms; default: 55 s from now (TURN_BUDGET_MS)
   onAttempt?: (a: Attempt) => void;
 }
@@ -91,7 +91,7 @@ export function tmsClient(deps: TmsDeps) {
   const d = { now: () => new Date(), sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), attemptTimeoutMs: 5_000, ...deps };
 
   async function request<T>(method: "GET" | "POST", path: string, schema: z.ZodType<T>, opts: CallOpts, body?: object, idempotencyKey?: string): Promise<TmsResult<T>> {
-    const limit = opts.priority === "background" ? BACKGROUND : INTERACTIVE;
+    const limit = opts.priority === "background" ? BACKGROUND : opts.priority === "outreach" ? OUTREACH : INTERACTIVE;
     const deadline = opts.deadline ?? d.now().getTime() + 55_000;
     let attempts = 0;
     for (;;) {

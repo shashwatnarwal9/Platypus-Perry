@@ -6,6 +6,7 @@ import { createApp, payloadShape, serveApp, tenantFor, wire } from "../../src/se
 import { handleInbound, runDue } from "../../src/server/engine.js";
 import { outreach, poll } from "../../src/server/feed.js";
 import { conversations, messages, timelineEvents } from "../../src/server/schema.js";
+import { BACKGROUND, takeBudget } from "../../src/server/rate.js";
 import { REAL_POSTGRES } from "../helpers/db.js";
 import { CFG, type World, world } from "../helpers/world.js";
 
@@ -27,6 +28,13 @@ const botLines = async (conversationId: string) => (await w.db.select().from(mes
 const shipmentGets = (key: string) => w.mock.requests.filter((r) => r.key === key && r.path.startsWith("/v1/shipments/")).length;
 
 describe("outreach (section 8)", () => {
+  it("is not starved by the sweep: with the minute's background budget gone, the opener still goes", async () => {
+    w.at("2026-12-21T06:00:10Z"); // the next minute is 50 s away, past the GET's 20 s deadline
+    const { tenant } = await live();
+    while (await takeBudget(w.db, tenant.keyHash, BACKGROUND, w.now())); // the sweep has had its 12 this minute
+    expect(await outreach(w.engine, tenant, { mode: "all", max: 1 })).toEqual({ started: 1 });
+  });
+
   it("one opener per new NDR, newest failure first, and never a second", async () => {
     const { key, tenant } = await live();
     const feed = w.mock.tenant(key).ndrs; // attempted 3, 2 and 1 minutes ago
