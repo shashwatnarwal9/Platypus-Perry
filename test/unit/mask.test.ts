@@ -19,6 +19,10 @@ describe("PII masking before the LLM (section 11.1)", () => {
     expect(m.masked).not.toMatch(/\d{4}|Kavya|gmail|okaxis/u);
     expect(mask("mera naam Rohit Verma hai, kal shaam", known).masked).toBe("mera naam ⟦NAME1⟧ ⟦NAME2⟧ hai, kal shaam");
     expect(mask("my name is Zorawar, deliver tomorrow", known).masked).toBe("my name is ⟦NAME1⟧, deliver tomorrow");
+    // Gate 3 review, finding 8: a name that is also a lexicon word ("velli" is Friday in Tamil) is still a name here.
+    expect(mask("my name is Velli, deliver tomorrow", known).masked).toBe("my name is ⟦NAME1⟧, deliver tomorrow");
+    expect(mask("मेरा नाम Sani है, कल शाम", known).masked).toBe("मेरा नाम ⟦NAME1⟧ है, कल शाम");
+    expect(mask("I'll collect it myself tomorrow", known).masked).toBe("I'll collect it myself tomorrow"); // not a name lead
     expect(mask("Ask Priya to collect it tomorrow", known).masked).toBe("Ask ⟦NAME1⟧ to collect it tomorrow");
   });
 

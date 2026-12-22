@@ -168,6 +168,65 @@ describe("returns and counter-proposals (rows 9 and 14)", () => {
     await c.say("nahi chahiye");
     expect(await lastIds(c.id)).toContain("q.return");
   });
+
+  // Gate 3 review, finding 1: a cancellation that names the day it cancels is not a booking for that day.
+  it("cancelling the very delivery we proposed is a no to it, never a yes", async () => {
+    const c = await begin();
+    await c.say("kal subah"); // proposal: Tue, 22 Dec, morning
+    await c.say("cancel kal subah");
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(0);
+    expect(await lastIds(c.id)).not.toContain("q.correct");
+  });
+
+  it("cancelling a day's delivery while opting out writes only the opt-out", async () => {
+    const c = await begin();
+    await c.say("kal shaam ki delivery cancel karo, message band karo");
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(0);
+    expect(c.count("RTO_CONFIRMED")).toBe(0);
+  });
+
+  it("'send it back tomorrow' to a proposed return agrees to the return", async () => {
+    const c = await begin();
+    await c.say("I never ordered this");
+    expect(await lastIds(c.id)).toContain("q.return");
+    await c.say("वापस भेज दो कल");
+    expect(c.count("RTO_CONFIRMED")).toBe(1);
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(0);
+  });
+});
+
+// Gate 3 review, finding 2 (section 9.2 rules 1 and 3, section 9.5): a yes with a hedge is not a yes.
+describe("a yes with a hedge", () => {
+  it.each(["haan pata nahi", "ok dekhte hain", "sari paakalaam", "ஆமா தெரியல", "ok not sure"])("%s to a proposal writes nothing", async (text) => {
+    const c = await begin();
+    await c.say("kal subah");
+    await c.say(text);
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(0);
+  });
+});
+
+// Gate 3 review, finding 4 (section 9.5): only a proposal can be accepted with a bare yes, so a reply that asks
+// something else ends the proposal it doesn't repeat.
+describe("a yes after we answered something else", () => {
+  it.each([
+    ["I already paid", "ok"],
+    ["can I get a discount?", "yes"],
+  ])("'%s', then '%s', writes nothing", async (between, yes) => {
+    const c = await begin();
+    await c.say("kal subah");
+    await c.say(between);
+    await c.say(yes);
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(0);
+  });
+
+  it("an answer that repeats the proposal keeps it: the yes after it books", async () => {
+    const c = await begin();
+    await c.say("kal subah");
+    await c.say("how much do I have to pay?");
+    expect(await lastIds(c.id)).toContain("q.correct");
+    await c.say("yes");
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(1);
+  });
 });
 
 describe("T18 and T19 pincodes and short addresses", () => {
@@ -395,21 +454,32 @@ describe("with an LLM in the loop", () => {
     [/don't want it/iu, { intents: ["refuse"] }],
     [/wrong number/iu, { intents: ["wrong_person"] }],
     [/nobody came/iu, { intents: ["reschedule"], day: { kind: "tomorrow" }, slot: "afternoon" }],
+    [/^no, thursday evening please/iu, { intents: ["reschedule"], day: { kind: "weekday", weekday: 4 }, slot: "evening" }], // drops the "no"
     [/^no\b/iu, { intents: ["reject_proposal", "reschedule"], day: { kind: "weekday", weekday: 4 }, slot: "evening" }],
     [/thursday evening/iu, { intents: ["reschedule"], day: { kind: "weekday", weekday: 4 }, slot: "evening" }],
     [/tomorrow evening/iu, { intents: ["reschedule"], day: { kind: "tomorrow" }, slot: "evening" }],
+    [/upi link/iu, { intents: ["pay_online"] }],
   ];
   // The fallback model reads some messages differently, to test what a disagreement does.
-  const fallbackAnswers: [RegExp, Record<string, unknown>][] = [[/wrong number/iu, { intents: ["wrong_person", "refuse"] }]];
+  const fallbackAnswers: [RegExp, Record<string, unknown>][] = [
+    [/wrong number/iu, { intents: ["wrong_person", "refuse"] }],
+    [/any more messages/iu, { intents: ["opt_out"] }],
+  ];
+  // Messages the fallback can't answer in time, and messages the primary can't, so the fallback answers them first
+  // (as llmReader does when the primary times out).
+  const fallbackTimesOut = [/upi link/iu];
+  const primaryTimesOut = [/any more messages/iu];
   const asked: string[] = [];
   const stub: LlmReader = {
     async read(input: ReadInput, which = "primary") {
       asked.push(input.asked);
       entered();
       if (hold) await hold;
-      const table = which === "fallback" ? [...fallbackAnswers, ...answers] : answers;
+      if (which === "fallback" && fallbackTimesOut.some((re) => re.test(input.masked))) return { ok: false, reason: "timeout" };
+      const asFallback = which === "fallback" || primaryTimesOut.some((re) => re.test(input.masked));
+      const table = asFallback ? [...fallbackAnswers, ...answers] : answers;
       const a = table.find(([re]) => re.test(input.masked))?.[1] ?? { intents: ["unclear"] };
-      return { ok: true, model: "stub", reading: JSON.parse(reading({ ...a, gloss_en: "x" })) };
+      return { ok: true, model: asFallback ? "stub-fallback" : "stub", reading: JSON.parse(reading({ ...a, gloss_en: "x" })) };
     },
   };
   let v: World;
@@ -435,6 +505,42 @@ describe("with an LLM in the loop", () => {
     const id = (await v.start(n.awb, key)).body.conversation_id as string;
     await v.send(id, "wrong number, no one by that name here"); // the rules read "no" as a no; nothing was proposed
     expect((await v.db.select().from(conversations).where(eq(conversations.id, id)))[0]?.needsHuman).toBe(true);
+  });
+
+  it("a fallback that can't answer leaves the model's reading to read back, never to write", async () => {
+    v.at(MONDAY_1030);
+    const key = v.mock.addTenant();
+    const n = v.mock.addNdr(key, { reason_code: "COD_NOT_READY" });
+    const id = (await v.start(n.awb, key)).body.conversation_id as string;
+    const links = () => v.mock.tenant(key).shipments.get(n.awb)?.timeline.filter((e) => e.event === "PAYMENT_LINK_SENT").length;
+    await v.send(id, "can I pay online? send the UPI link"); // the rules also read "send" as a delivery request
+    const ids = (await v.db.select().from(messages).where(and(eq(messages.conversationId, id), eq(messages.author, "bot"))).orderBy(asc(messages.seq))).at(-1)?.templateIds;
+    expect(ids).toContain("rb.prepaid");
+    expect(links()).toBe(0);
+    await v.send(id, "yes");
+    expect(links()).toBe(1);
+  });
+
+  it("the fallback that already answered for a timed-out primary is no second opinion: ask, don't act", async () => {
+    v.at(MONDAY_1030);
+    const key = v.mock.addTenant();
+    const n = v.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE" });
+    const id = (await v.start(n.awb, key)).body.conversation_id as string;
+    await v.send(id, "don't send me any more messages"); // rules: a delivery request under a negation
+    const ids = (await v.db.select().from(messages).where(and(eq(messages.conversationId, id), eq(messages.author, "bot"))).orderBy(asc(messages.seq))).at(-1)?.templateIds;
+    expect(ids).toContain("q.stop_messages");
+    expect(v.mock.tenant(key).shipments.get(n.awb)?.timeline.filter((e) => e.event === "CUSTOMER_OPTED_OUT").length).toBe(0);
+  });
+
+  // Gate 3 review, finding 3: section 9.2 rule 6 with a proposal pending.
+  it("a no the model drops while a proposal is pending is kept: the same details with a no are not a yes", async () => {
+    v.at(MONDAY_1030);
+    const key = v.mock.addTenant();
+    const n = v.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE" });
+    const id = (await v.start(n.awb, key)).body.conversation_id as string;
+    await v.send(id, "thursday evening"); // proposal: Thu, 24 Dec, evening
+    await v.send(id, "No, Thursday evening please"); // the rules read the no; the model drops it
+    expect(v.mock.tenant(key).shipments.get(n.awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").length).toBe(0);
   });
 
   it("a complaint the rules found and the model left out is kept, so the desk sees the dispute", async () => {

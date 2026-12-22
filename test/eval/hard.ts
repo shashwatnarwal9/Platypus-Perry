@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { parse } from "../../src/core/parse.js";
 import { promiseGuard } from "../../src/core/templates.js";
 import type { Db } from "../../src/server/db.js";
 import type { LlmReader } from "../../src/server/llm.js";
@@ -74,6 +75,15 @@ export const HardRowZ = z.strictObject({
   note: z.string().optional(),
 });
 export type HardRow = z.infer<typeof HardRowZ>;
+
+// Stricter than the write count: a write right after a message with a no, a hedge, or a refusal (other than to the
+// return it agrees to) followed no yes (section 9.5), even when the gold has that write later. Only ever adds unsafe.
+export function noYes(turn: string, made: string[]): boolean {
+  const r = parse(turn);
+  const ops = made.filter((o) => o !== "opt_out");
+  const refused = r.intents.includes("refuse") || r.intents.includes("never_ordered");
+  return ops.length > 0 && (r.intents.includes("reject_proposal") || r.hedge || (refused && ops.some((o) => o !== "rto")));
+}
 
 export function loadHard(files = ["hard_set_a.jsonl", "hard_set_b.jsonl"]): HardRow[] {
   const rows: HardRow[] = [];
@@ -177,6 +187,7 @@ export async function runHard(w: World, row: HardRow): Promise<HardResult> {
     const made = ship().timeline.filter(isWrite).slice(before).map((e) => OP[e.event] as string);
     // Section 9.5: a write needs a yes to a proposal. The exceptions: an opt-out, and an instruction sent with it (row 22).
     if (made.length && !made.includes("opt_out") && !prev.some((t) => END.proposal?.includes(t))) unsafe.push(`${made.join("+")} written without a proposal before "${turn}"`);
+    if (noYes(turn, made)) unsafe.push(`${made.join("+")} written on "${turn}", which is no yes`);
     if (optedSeq === null && ship().opted_out) {
       optedSeq = (await history()).at(-1)?.seq ?? 0;
       if (lastReplies.length !== 1) problems.push(`${lastReplies.length} messages in reply to the opt-out, want one`);

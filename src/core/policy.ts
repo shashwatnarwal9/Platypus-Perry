@@ -168,14 +168,24 @@ const DESK: [Intent, Piece, string][] = [
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const hasDetails = (r: Parsed) => r.day.kind !== "none" || r.slot !== "none" || r.address.line1 !== null || r.address.landmark !== null || r.pincodeRaw !== null;
 
-// Fold this message's details into the draft. A new kind of request replaces the old one.
-function absorb(d0: Draft, r: Parsed, now: Date): { d: Draft; any: boolean } {
+// Fold this message's details into the draft. A new kind of request replaces the old one. `unsure`: a refusal that
+// may cancel the very delivery it names, so neither a booking nor a return; ask.
+function absorb(d0: Draft, r: Parsed, now: Date): { d: Draft; any: boolean; unsure?: true } {
   const d: Draft = { ...d0, addr: d0.addr ? { ...d0.addr } : undefined };
   const I = new Set(r.intents);
-  // "Don't want" next to a day or a slot turns down what we proposed, not the parcel ("வேண்டாம், புதன் மதியம்").
   const named = r.day.kind !== "none" || r.slot !== "none";
   // A "yes, return it" keeps the reason of the return it agrees to, so it matches the proposal.
-  if (I.has("never_ordered") || (I.has("refuse") && !named)) return { d: { rto: true, never: I.has("never_ordered") || (d0.rto === true && d0.never === true) }, any: true };
+  const rto = { d: { rto: true, never: I.has("never_ordered") || (d0.rto === true && d0.never === true) }, any: true };
+  if (I.has("never_ordered") || (I.has("refuse") && !named)) return rto;
+  if (I.has("refuse")) {
+    // A refusal next to a day or a slot. To a proposed return it agrees ("वापस भेज दो कल"). To a delivery proposed for
+    // another time it turns that time down for the one named ("வேண்டாம், புதன் மதியம்"). Otherwise it may cancel the
+    // delivery it names ("kal shaam ki delivery cancel karo", or "cancel kal subah" to that very proposal).
+    if (d0.rto) return rto;
+    const date = r.day.kind !== "none" ? resolveDay(r.day, now) : d0.date;
+    const slot = SLOTS.includes(r.slot as Slot) ? (r.slot as Slot) : d0.slot;
+    if (!(d0.date && d0.slot && (date !== d0.date || slot !== d0.slot))) return { d: d0, any: false, unsure: true };
+  }
   let any = false;
   if (r.day.kind !== "none") {
     const date = resolveDay(r.day, now);
@@ -306,6 +316,9 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
     return { pieces, ctx: c, phase: p.phase ?? (ask === "none" ? phase : "collecting"), ...p };
   };
   const actionable = r.intents.some((i) => ACTIONABLE.includes(i)) || hasDetails(r);
+  // Section 9.5: only a proposal can be accepted with a bare yes. A reply that answers something and comes back
+  // repeats the pending proposal, so a yes still has one to answer; a reply that changes course drops it.
+  const back = (): Piece[] => (proposal ? proposal.pieces.filter((x) => x !== "rb.ok") : [openQuestion(c)]);
 
   // Row 20 and 22: an opt-out, with any clear instruction in the same message written first.
   if (I.has("opt_out")) {
@@ -313,10 +326,10 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
     return stopNow(c, r, t);
   }
   // Row 20 when we had to ask: a yes to "should we stop messaging you?" is the opt-out itself.
-  if (proposal?.ops.some((o) => o.op === "opt-out") && I.has("confirm") && !I.has("reject_proposal") && !t.uncertain) return stopNow(c, r, t);
+  if (proposal?.ops.some((o) => o.op === "opt-out") && I.has("confirm") && !I.has("reject_proposal") && !t.uncertain && !r.hedge) return stopNow(c, r, t);
 
   // Rows 27 to 29: the desk takes these. Nothing is written.
-  for (const [intent, piece, why] of DESK) if (I.has(intent)) return reply([piece], c.ask === "none" ? "none" : c.ask, { human: why });
+  for (const [intent, piece, why] of DESK) if (I.has(intent)) return reply([piece], c.ask === "none" ? "none" : c.ask, { human: why, dropProposal: true });
 
   // Row 18: abuse only gets one polite close and no reminder. Row 19: abuse with a request is ignored.
   if (I.has("abuse") && !actionable) {
@@ -326,13 +339,13 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
   // Row 16: no concession, never; the third time, the desk.
   if (I.has("ask_concession")) {
     c.n.concession++;
-    if (c.n.concession >= 3) return reply(["human"], "deliver_or_return", { human: "concession_repeated" });
-    return reply(["concession"], "deliver_or_return");
+    if (c.n.concession >= 3) return reply(["human"], "deliver_or_return", { human: "concession_repeated", dropProposal: true });
+    return reply(["concession"], "deliver_or_return", { dropProposal: true });
   }
   // Row 17: off-topic or an attempt to change our instructions: one line back to the delivery. A day word on its
   // own ("who won the match today?") is not a delivery request.
   const onlyDay = !r.intents.some((i) => ACTIONABLE.includes(i)) && r.slot === "none" && !r.address.line1 && !r.address.landmark && r.pincodeRaw === null;
-  if (I.has("off_topic") && (!actionable || onlyDay)) return reply(["redirect", openQuestion(c)], c.ask);
+  if (I.has("off_topic") && (!actionable || onlyDay)) return reply(["redirect", ...back()], c.ask);
 
   // A bare yes with nothing to say yes to answers nothing either: it keeps the unclear streak (row 32).
   const bareYes = !proposal && c.ask !== "change" && !hasDetails(r) && r.intents.every((i) => i === "confirm");
@@ -349,7 +362,8 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
 
   // A pending proposal: yes, no, the same details again (= yes), or something new (row 14).
   if (proposal) {
-    const { d, any } = absorb(proposal.draft, r, t.now);
+    const { d, any, unsure } = absorb(proposal.draft, r, t.now);
+    if (unsure) return reply(["q.deliver_or_return"], "deliver_or_return", { dropProposal: true });
     const newRequest = any || I.has("reschedule") || I.has("fix_address") || I.has("pay_online");
     if (newRequest) {
       const b = build(c, d, t, I.has("fix_address"), I.has("reschedule"));
@@ -358,12 +372,13 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
       // "send it back" to "Should we return it?".
       const again = hasDetails(r) || (proposal.ops.every((o) => o.op === "rto") && (I.has("refuse") || I.has("never_ordered")));
       if (b?.propose && plain(b) && same(b.propose.ops, proposal.ops) && !I.has("reject_proposal") && (I.has("confirm") || again)) {
-        if (t.uncertain) return { pieces: ["rb.check", ...proposal.pieces], ctx: c, phase: "confirming" };
+        if (t.uncertain || r.hedge) return { pieces: ["rb.check", ...proposal.pieces], ctx: c, phase: "confirming" };
         return { pieces: [], ctx: c, phase: "writing", confirm: true };
       }
       if (b) return fromBuilt(b, d, true);
     } else if (I.has("confirm") && !I.has("reject_proposal")) {
-      if (t.uncertain) return { pieces: ["rb.check", ...proposal.pieces], ctx: c, phase: "confirming" };
+      // A yes with a hedge ("haan pata nahi") is no yes: read the proposal back, as for a reading we're unsure of.
+      if (t.uncertain || r.hedge) return { pieces: ["rb.check", ...proposal.pieces], ctx: c, phase: "confirming" };
       return { pieces: [], ctx: c, phase: "writing", confirm: true };
     } else if (I.has("reject_proposal")) {
       c.draft = {};
@@ -394,20 +409,21 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
             : r.info_question === "what_order"
               ? ["info.order", facts(c)]
               : "redirect";
-    return reply([info, openQuestion(c)], c.ask);
+    return reply([info, ...back()], c.ask);
   }
 
   // Row 15: delivery wanted after the return was written: a re-attempt within RTO_UNDO_MIN, the desk after.
   const wantsDelivery = I.has("reschedule") || I.has("courier_never_came") || r.day.kind !== "none" || r.slot !== "none";
   if (c.facts.status === "RTO_CONFIRMED" && wantsDelivery) {
     const at = c.facts.rtoAt ? Date.parse(c.facts.rtoAt) : 0;
-    if (t.now.getTime() - at > t.cfg.rtoUndoMin * 60_000) return reply(["rto.late", "human"], "none", { human: "rto_undo_late" });
+    if (t.now.getTime() - at > t.cfg.rtoUndoMin * 60_000) return reply(["rto.late", "human"], "none", { human: "rto_undo_late", dropProposal: true });
   }
   // Row 26: after two changes to a booking, the desk.
-  if (c.lastWrite?.ops.includes("reattempt") && (r.day.kind !== "none" || r.slot !== "none") && c.n.changes >= 2) return reply(["human"], "none", { human: "changed_twice" });
+  if (c.lastWrite?.ops.includes("reattempt") && (r.day.kind !== "none" || r.slot !== "none") && c.n.changes >= 2) return reply(["human"], "none", { human: "changed_twice", dropProposal: true });
 
   // Rows 1 to 13 and 30: collect details, then propose.
-  const { d, any } = absorb(c.draft, r, t.now);
+  const { d, any, unsure } = absorb(c.draft, r, t.now);
+  if (unsure) return reply(["q.deliver_or_return"], "deliver_or_return");
   const wantsAddress = I.has("fix_address") || ["address", "pincode", "street"].includes(c.ask);
   if (any || I.has("reschedule") || I.has("fix_address") || I.has("courier_never_came")) {
     const b = build(c, d, t, wantsAddress && (I.has("fix_address") || r.pincodeRaw !== null || r.address.line1 !== null || r.address.landmark !== null), wantsDelivery);
@@ -431,8 +447,9 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
 
   // Row 32: unclear. One question with examples; then numbered choices; then the desk.
   c.n.clarify++;
-  if (c.n.clarify >= 3) return reply(["human"], c.ask, { human: "unclear" });
-  if (c.n.clarify === 2) return reply(["q.choices"], "choices");
+  if (c.n.clarify >= 3) return reply(["human"], c.ask, { human: "unclear", dropProposal: true });
+  if (c.n.clarify === 2) return reply(["q.choices"], "choices", { dropProposal: true });
+  if (proposal) return reply(["sorry.unclear", ...back()], "none");
   return reply(["sorry.unclear", "examples", openQuestion(c)], c.ask === "none" ? "how_proceed" : c.ask);
 
   function fromBuilt(b: Built, d: Draft, replacing: boolean): Plan {

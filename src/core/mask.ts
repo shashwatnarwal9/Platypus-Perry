@@ -62,6 +62,9 @@ for (const w of VOCAB) NAMES.delete(w);
 const lower = (s: string) => s.toLowerCase().replace(/\u093C/gu, "");
 const TOKEN = /[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}'’/-]*/gu;
 const NAME_LEAD = /(?:my name is|myself|this is|mera naam|मेरा नाम|என் பெயர்)\s*$/iu;
+// Right after these, a word is a name even when it is also a lexicon word ("velli" is Friday in Tamil). After "this
+// is" and "myself" a lexicon word stays: "collect it myself tomorrow".
+const NAME_SAID = /(?:my name is|mera naam|मेरा नाम|என் பெயர்)\s*$/iu;
 
 export function mask(text: string, known: Known, opts: { expectAddress?: boolean } = {}): Masked {
   const spans: Record<string, string> = {};
@@ -101,7 +104,7 @@ export function mask(text: string, known: Known, opts: { expectAddress?: boolean
     const before = whole.slice(0, at);
     if (NAME_LEAD.test(before)) nameNext = 2;
     const w = lower(tok);
-    const isName = nameNext > 0 && !VOCAB.has(w);
+    const isName = nameNext > 0 && (NAME_SAID.test(before) || !VOCAB.has(w));
     nameNext = isName ? nameNext - 1 : 0;
     if (/\d/u.test(tok)) {
       const digits = tok.replace(/\D/gu, "");

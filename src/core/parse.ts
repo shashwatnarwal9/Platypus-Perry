@@ -29,12 +29,13 @@ export interface Parsed extends Reading {
   pincodeRaw: string | null; // the digits as the customer sent them, for "40002 has only 5 digits"
   complete: boolean; // every word explained
   negation: boolean; // "not", "nahi", "lekin", "இல்லை"...: the LLM reads it when it can
+  hedge: boolean; // "pata nahi", "let's see", "not sure": next to a yes, it is still no yes (section 9.5)
 }
 
 export const MAX_CHARS = 2_000; // row 34
 
 // ---- lexicon ---------------------------------------------------------------------------------------------------
-type Meaning = { i?: Intent; d?: DayRef["kind"]; wd?: number; s?: Slot | "any"; q?: InfoQuestion };
+type Meaning = { i?: Intent; d?: DayRef["kind"]; wd?: number; s?: Slot | "any"; q?: InfoQuestion; h?: true };
 const LEX: { phrase: string; m: Meaning }[] = [];
 const add = (m: Meaning, phrases: string) => {
   for (const p of phrases.split("|")) if (p.trim()) LEX.push({ phrase: p.trim(), m });
@@ -166,12 +167,14 @@ add(
   "दोबारा मैसेज या कॉल मत करना|मैसेज या कॉल मत करना|दोबारा मैसेज मत करना|मैसेज मत करना|कॉल मत करना|dobara message ya call mat karna|message ya call mat karna|dobara message mat karna|message mat karna|call mat karna",
 );
 add({ i: "confirm" }, "aamaa|aamam|aamaam");
-// Non-answers: alone, they leave nothing, so the message reads as unclear (row 32) without asking the model.
+// Non-answers: alone, they leave nothing, so the message reads as unclear (row 32) without asking the model. Next to
+// a yes they flag a hedge, so "haan pata nahi" is never taken as a yes.
 add(
-  {},
-  "hmm|hmmm|hm|umm|हम्म|हम्मम|dekhte hain|dekhte hai|देखते हैं|देखते है|paakalaam|pakkalam|paakkalaam|பாக்கலாம்|பார்க்கலாம்|theriyala|theriyalai|தெரியல|தெரியலை|pata nahi|पता नहीं|don't know|dont know|not sure|" +
-    "parcel|पार्सल|பார்சல்|box|डिब्बा|hua|हुआ|tha|था|thi|थी|isliye|इसलिए|nahi liya|नहीं लिया|ka|का|ko|ah|la",
+  { h: true },
+  "hmm|hmmm|hm|umm|हम्म|हम्मम|dekhte hain|dekhte hai|देखते हैं|देखते है|dekhenge|देखेंगे|paakalaam|pakkalam|paakkalaam|பாக்கலாம்|பார்க்கலாம்|theriyala|theriyalai|தெரியல|தெரியலை|" +
+    "pata nahi|पता नहीं|don't know|dont know|not sure|maybe|shayad|शायद|let's see|lets see|we'll see|ஒருவேளை",
 );
+add({}, "parcel|पार्सल|பார்சல்|box|डिब्बा|hua|हुआ|tha|था|thi|थी|isliye|इसलिए|nahi liya|नहीं लिया|ka|का|ko|ah|la");
 // Words that carry no meaning of their own here: explained, so they don't block `complete`.
 add(
   {},
@@ -219,7 +222,7 @@ const ADDRESS_WORD =
   /(?:^|[\s,])(?:flat|house|h\.?\s?no|plot|sector|sec|lane|road|rd|street|st|nagar|colony|apartments?|apts?|cross|block|floor|tower|building|bldg|society|phase|layout|extension|extn|enclave|vihar|puram|gali|mohalla|chowk|marg|wing|villa|residency|complex|quarters?|मकान|गली|फ्लैट|सेक्टर|मोहल्ला|வீடு|தெரு|நகர்|சாலை)(?=$|[\s,.])/iu;
 const ADDRESS_CUE = /address|पता|முகவரி|landmark|ghar ka number|house no/iu;
 // A digit counts only if it isn't a date, a time or a percentage: "25 Dec", "after 6pm", "20% off" are not house numbers.
-const numbered = (s: string) => /\d/u.test(takeDatesAndTimes(normalizeDigits(s), { day: [], slot: [], intents: [], q: null }));
+const numbered = (s: string) => /\d/u.test(takeDatesAndTimes(normalizeDigits(s), { day: [], slot: [], intents: [], q: null, hedge: false }));
 const PIN_LIKE = /(?<!\d)(?:\d{5,7}|\d{3} \d{3})(?!\d)/u;
 // Section 11.1's address mode, for masking: we asked for an address, or the message has a pincode-like number, an
 // address cue or an address word. Strict on purpose: "my flat in shanti apartments" still masks the building.
@@ -300,7 +303,7 @@ const MONTHS: [RegExp, number][] = [
 const monthOf = (w: string) => MONTHS.find(([re]) => re.test(w))?.[1] ?? null;
 const MONTH_WORD = String.raw`[a-z\p{L}\p{M}]+`;
 const ORD = "(?:st|nd|rd|th)?";
-type Found = { day: DayRef[]; slot: (Slot | "any")[]; intents: Intent[]; q: InfoQuestion | null };
+type Found = { day: DayRef[]; slot: (Slot | "any")[]; intents: Intent[]; q: InfoQuestion | null; hedge: boolean };
 
 function takeDatesAndTimes(text: string, f: Found): string {
   let t = text.toLowerCase(); // "Dec", "6PM"
@@ -368,7 +371,7 @@ export const isExactStop = (text: string) => STOP_WORDS.has(prep(text));
 
 export function parse(input: string, opts: { expectAddress?: boolean } = {}): Parsed {
   const text = normalizeDigits(input.slice(0, MAX_CHARS)).normalize("NFC");
-  const f: Found = { day: [], slot: [], intents: [], q: null };
+  const f: Found = { day: [], slot: [], intents: [], q: null, hedge: false };
   if (isExactStop(text)) f.intents.push("opt_out"); // "stop" alone is not in the lexicon: "stop the delivery" isn't one
 
   const pin = takePincode(text);
@@ -382,6 +385,7 @@ export function parse(input: string, opts: { expectAddress?: boolean } = {}): Pa
       if (m.d) f.day.push(m.d === "weekday" ? { kind: "weekday", weekday: m.wd ?? null } : { kind: m.d });
       if (m.s) f.slot.push(m.s);
       if (m.q) f.q ??= m.q;
+      if (m.h) f.hedge = true;
       return " ";
     });
   }
@@ -408,6 +412,7 @@ export function parse(input: string, opts: { expectAddress?: boolean } = {}): Pa
     pincodeRaw: pin.raw,
     complete: unexplained.length === 0 && days.length <= 1 && slots.length <= 1,
     negation: NEGATION.test(negText) || TAMIL_NEGATIVE.test(negText),
+    hedge: f.hedge,
   };
   NEGATION.lastIndex = 0;
   if (!result.complete) result.confidence = 0.5;

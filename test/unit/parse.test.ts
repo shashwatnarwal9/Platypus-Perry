@@ -185,7 +185,14 @@ describe("hard set coverage (rows 1, 3, 10, 12, 28, 31, 32)", () => {
     expect(parse("எவ்வளவு பணம் கட்டணும்?")).toMatchObject({ intents: ["ask_order_info"], info_question: "amount", complete: true });
   });
   it.each(["hmm", "हम्म", "paakalaam", "देखते हैं", "पता नहीं", "theriyala"])("a non-answer is unclear without the model (row 32): %s", (text) => {
-    expect(parse(text)).toMatchObject({ intents: ["unclear"], complete: true, negation: false });
+    expect(parse(text)).toMatchObject({ intents: ["unclear"], complete: true, negation: false, hedge: true });
+  });
+  // Gate 3 review, finding 2: the hedge stays visible next to a yes, so the policy never takes it as one.
+  it.each(["haan pata nahi", "ok dekhte hain", "sari paakalaam", "ஆமா தெரியல", "ok not sure", "yes maybe"])("a yes with a hedge is flagged: %s", (text) => {
+    expect(parse(text)).toMatchObject({ hedge: true });
+  });
+  it("a plain yes has no hedge", () => {
+    expect(parse("haan")).toMatchObject({ intents: ["confirm"], hedge: false });
   });
 });
 

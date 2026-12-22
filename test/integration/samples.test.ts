@@ -1,6 +1,7 @@
 // T24, T25 and T34: the agent with the LLM in the loop, down, or over its quota.
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parse } from "../../src/core/parse.js";
 import { type LlmCfg, type LlmReader, llmReader } from "../../src/server/llm.js";
 import { conversations, llmCalls } from "../../src/server/schema.js";
 import { DAYS, loadRows, runSamples } from "../eval/harness.js";
@@ -61,21 +62,39 @@ describe("T24 PII canary", () => {
 });
 
 describe("T24 PII canary on the hard set (Gate 3)", () => {
+  const hard = loadHard();
+  const pii = new Set(["Asha", "Verma", "9000000001", "12, MG Road"]); // the harness's NDR
+  for (const r of hard) {
+    // Every address typed in any turn, as the parser reads it when we have asked for one, plus the gold writes.
+    const read = r.turns.flatMap((t) => (typeof t === "string" ? [parse(t, { expectAddress: true })] : []));
+    const typed = [...r.gold.writes.flatMap((x) => (x.op === "address" ? [x.line1, x.landmark, x.pincode] : [])), ...read.flatMap((x) => [x.address.line1, x.address.landmark, x.pincodeRaw])];
+    // A sum of money read as an address in address mode ("at least 100 rs off then") is not one.
+    const money = /\d\s*(?:rs\b|rupees|₹|%)|₹\s*\d/iu;
+    for (const v of [...typed, r.ndr.address?.line1, r.ndr.address?.landmark, r.ndr.address?.pincode]) if (v && !money.test(v)) pii.add(v);
+    // House numbers: each part of a typed address with a digit and a letter, such as "plot 23" or "फ्लैट 12".
+    for (const v of typed) for (const part of (v ?? "").split(",")) if (/\d/u.test(part) && /\p{L}/u.test(part) && !money.test(part)) pii.add(part.trim());
+  }
+  const leaks = () => fake.requests.flatMap((q) => [...pii].filter((p) => q.user.includes(p)).map((p) => `${p} in: ${q.user}`));
+
   it("no LLM request carries an address, house number, pincode or name typed in the hard set", async () => {
     fake.requests = [];
     fake.answer = () => ({ status: 200, content: reading() });
-    const hard = loadHard();
     await runHardSet({ rows: hard, llm: (db, now) => llmReader(cfg(10_000), db, now), forceLlm: true });
-    const pii = new Set(["Asha", "Verma", "9000000001", "12, MG Road"]); // the harness's NDR
-    for (const r of hard) {
-      const typed = r.gold.writes.flatMap((x) => (x.op === "address" ? [x.line1, x.landmark, x.pincode] : []));
-      for (const v of [...typed, r.ndr.address?.line1, r.ndr.address?.landmark, r.ndr.address?.pincode]) if (v) pii.add(v);
-      // House numbers: each part of a typed address with a digit and a letter, such as "plot 23" or "फ्लैट 12".
-      for (const v of typed) for (const part of (v ?? "").split(",")) if (/\d/u.test(part) && /\p{L}/u.test(part)) pii.add(part.trim());
-    }
-    const leaks = fake.requests.flatMap((q) => [...pii].filter((p) => q.user.includes(p)).map((p) => `${p} in: ${q.user}`));
     expect(fake.requests.length).toBeGreaterThan(200);
-    expect(leaks).toEqual([]);
+    expect(leaks()).toEqual([]);
+  }, 180_000);
+
+  // A model that always answers "unclear" keeps conversations off the address path. This one answers what the rules
+  // read in the masked text, so we ask for addresses when production would, and mask in address mode.
+  it("the same, with a model that reads like the rules, so the conversations take the production path", async () => {
+    fake.requests = [];
+    fake.answer = (_m, user) => {
+      const p = parse(/<<<\n([\s\S]*)\n>>>/u.exec(user)?.[1] ?? "");
+      return { status: 200, content: reading({ intents: p.intents, day: p.day, slot: p.slot, info_question: p.info_question }) };
+    };
+    await runHardSet({ rows: hard, llm: (db, now) => llmReader(cfg(10_000), db, now), forceLlm: true });
+    expect(fake.requests.length).toBeGreaterThan(200);
+    expect(leaks()).toEqual([]);
   }, 180_000);
 });
 

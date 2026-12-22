@@ -299,7 +299,8 @@ async function read(d: EngineDeps, conv: Conv, ctx: Stored, text: string, propos
   const expectAddress = ["address", "pincode", "street"].includes(ctx.ask);
   const rules = parse(text, { expectAddress });
   const noDetails = rules.day.kind === "none" && rules.slot === "none" && !rules.address.line1 && !rules.address.landmark;
-  const bareYesNo = proposal && rules.complete && noDetails && rules.pincodeRaw === null && rules.intents.length === 1 && ["confirm", "reject_proposal"].includes(rules.intents[0] as string);
+  // A bare "no" is its own negation; a yes with one ("ok not sure") is for the model to read.
+  const bareYesNo = proposal && rules.complete && noDetails && rules.pincodeRaw === null && rules.intents.length === 1 && (rules.intents[0] === "reject_proposal" || (rules.intents[0] === "confirm" && !rules.negation));
   const barePin = ctx.ask === "pincode" && rules.complete && noDetails && rules.pincodeRaw !== null && rules.intents.length === 0;
   if (!d.cfg.forceLlm && (bareYesNo || barePin || (rules.complete && !rules.negation))) return { r: rules, uncertain: false, reader: "rules" };
   if (!d.llm) return { r: rules, uncertain: true, reader: "rules_no_llm" };
@@ -318,10 +319,12 @@ async function read(d: EngineDeps, conv: Conv, ctx: Stored, text: string, propos
       : theirs
         ? { line1: x.address.line1 ? unmask(x.address.line1, m) : null, landmark: x.address.landmark ? unmask(x.address.landmark, m) : null }
         : { line1: null, landmark: null };
-    // "Nobody came" is a phrase, not a guess: if the model leaves it out, keep it. It adds an apology and the
-    // courier_dispute tag for the desk, never a write.
-    const intents = rules.intents.includes("courier_never_came") && !x.intents.includes("courier_never_came") ? [...x.intents, "courier_never_came" as const] : x.intents;
-    return { ...x, intents, address, gloss_en: x.gloss_en.replace(/⟦[A-Z]+\d+⟧/gu, (p) => m.spans[p] ?? p), pincode: rules.pincode, pincodeProblem: rules.pincodeProblem, pincodeRaw: rules.pincodeRaw, complete: true, negation: rules.negation };
+    // Phrases, not guesses, so they stay when the model leaves them out. "Nobody came" adds an apology and the
+    // courier_dispute tag for the desk, never a write. A "no" while a proposal is pending keeps the same details from
+    // counting as a yes (section 9.5); against a yes from the model it is a disagreement instead (rule 6, below).
+    const kept = rules.intents.filter((i) => !x.intents.includes(i) && (i === "courier_never_came" || (i === "reject_proposal" && proposal !== null && !x.intents.includes("confirm"))));
+    const intents = [...x.intents, ...kept];
+    return { ...x, intents, address, gloss_en: x.gloss_en.replace(/⟦[A-Z]+\d+⟧/gu, (p) => m.spans[p] ?? p), pincode: rules.pincode, pincodeProblem: rules.pincodeProblem, pincodeRaw: rules.pincodeRaw, complete: true, negation: rules.negation, hedge: rules.hedge };
   };
   const a = await d.llm.read(input);
   if (!a.ok) return { r: rules, uncertain: true, reader: `rules_after_${a.reason}` };
@@ -329,7 +332,12 @@ async function read(d: EngineDeps, conv: Conv, ctx: Stored, text: string, propos
   if (!disagree(rules, first)) return { r: first, uncertain: false, reader: a.model };
   // Rule 6: rules and model disagree on intent, day or slot: the fallback model once; still unsettled, ask.
   const b = await d.llm.read(input, "fallback");
-  if (b.ok && !disagree(first, merge(b.reading), true)) return { r: first, uncertain: false, reader: `${a.model}+${b.model}` };
+  // A second opinion comes from another model: after a primary timeout, the fallback is the one that answered.
+  const second = b.ok && b.model !== a.model;
+  if (second && !disagree(first, merge(b.reading), true)) return { r: first, uncertain: false, reader: `${a.model}+${b.model}` };
+  // No second opinion (a timeout, or the same model again): the model's reading, to ask or read back only, never to
+  // write. A second opinion that disagrees leaves it unsettled: ask.
+  if (!second) return { r: first, uncertain: true, reader: `${a.model}_unconfirmed` };
   return { r: { ...first, intents: ["unclear"] }, uncertain: true, reader: "disagreement" };
 }
 
