@@ -55,8 +55,10 @@ const ASKED: Record<Ask, string> = {
   none: "Nothing; the request is handled.",
 };
 // What our last message asked, in English, so the model can read "yes" and "2" (section 9.2). The bake-off uses it too.
+// Plain words, not op names: "We proposed: rto" read as a yes to "send it". No address text: this goes to the model.
+const PROPOSED: Record<string, string> = { address: "changing the delivery address", "payment-mode": "switching to online payment", rto: "returning the parcel to the seller", "opt-out": "stopping all messages" };
 export const askedLine = (ask: Ask, ops: Op[] | null) =>
-  ops ? `We proposed: ${ops.map((o) => (o.op === "reattempt" ? `delivery on ${o.body.date} ${o.body.slot}` : o.op)).join(", ")}. Is that correct?` : ASKED[ask];
+  ops ? `We proposed: ${ops.map((o) => (o.op === "reattempt" ? `delivery on ${o.body.date} ${o.body.slot}` : (PROPOSED[o.op] ?? o.op))).join(", ")}. Is that correct?` : ASKED[ask];
 
 // ---- small helpers -------------------------------------------------------------------------------------------
 
@@ -316,7 +318,10 @@ async function read(d: EngineDeps, conv: Conv, ctx: Stored, text: string, propos
       : theirs
         ? { line1: x.address.line1 ? unmask(x.address.line1, m) : null, landmark: x.address.landmark ? unmask(x.address.landmark, m) : null }
         : { line1: null, landmark: null };
-    return { ...x, address, gloss_en: x.gloss_en.replace(/⟦[A-Z]+\d+⟧/gu, (p) => m.spans[p] ?? p), pincode: rules.pincode, pincodeProblem: rules.pincodeProblem, pincodeRaw: rules.pincodeRaw, complete: true, negation: rules.negation };
+    // "Nobody came" is a phrase, not a guess: if the model leaves it out, keep it. It adds an apology and the
+    // courier_dispute tag for the desk, never a write.
+    const intents = rules.intents.includes("courier_never_came") && !x.intents.includes("courier_never_came") ? [...x.intents, "courier_never_came" as const] : x.intents;
+    return { ...x, intents, address, gloss_en: x.gloss_en.replace(/⟦[A-Z]+\d+⟧/gu, (p) => m.spans[p] ?? p), pincode: rules.pincode, pincodeProblem: rules.pincodeProblem, pincodeRaw: rules.pincodeRaw, complete: true, negation: rules.negation };
   };
   const a = await d.llm.read(input);
   if (!a.ok) return { r: rules, uncertain: true, reader: `rules_after_${a.reason}` };
@@ -328,11 +333,15 @@ async function read(d: EngineDeps, conv: Conv, ctx: Stored, text: string, propos
   return { r: { ...first, intents: ["unclear"] }, uncertain: true, reader: "disagreement" };
 }
 
-const KEY_INTENTS = ["reschedule", "fix_address", "pay_online", "refuse", "never_ordered", "opt_out", "confirm", "reject_proposal"];
+const KEY_INTENTS = ["reschedule", "fix_address", "pay_online", "refuse", "never_ordered", "opt_out"];
 function disagree(a: Parsed, b: Parsed, both = false): boolean {
   const day = (x: Parsed) => JSON.stringify([x.day.kind, x.day.weekday ?? null, x.day.day_of_month ?? null, x.day.month ?? null]);
   if ((both || a.day.kind !== "none") && day(a) !== day(b)) return true;
   if ((both || a.slot !== "none") && a.slot !== b.slot) return true;
+  // A yes disagrees only with a no. A reading that leaves a yes or a no out has not contradicted it: the rules read
+  // "no" in "wrong number, no one by that name here", and a model may drop the "yes" in "yes send it back".
+  const flips = (x: Parsed, y: Parsed) => x.intents.includes("confirm") && y.intents.includes("reject_proposal");
+  if (flips(a, b) || flips(b, a)) return true;
   const ka = a.intents.filter((i) => KEY_INTENTS.includes(i));
   const kb = new Set(b.intents.filter((i) => KEY_INTENTS.includes(i)));
   return both ? ka.length !== kb.size || ka.some((i) => !kb.has(i)) : ka.some((i) => !kb.has(i));

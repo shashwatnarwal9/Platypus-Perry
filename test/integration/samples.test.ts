@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type LlmCfg, type LlmReader, llmReader } from "../../src/server/llm.js";
 import { conversations, llmCalls } from "../../src/server/schema.js";
 import { DAYS, loadRows, runSamples } from "../eval/harness.js";
+import { loadHard, runHardSet } from "../eval/hard.js";
 import { type FakeLlm, reading, startFakeLlm } from "../helpers/fake-llm.js";
 import { world } from "../helpers/world.js";
 
@@ -55,6 +56,25 @@ describe("T24 PII canary", () => {
     pii.add("Asha").add("Verma").add("9000000001").add("12, MG Road"); // the harness's NDR
     const leaks = fake.requests.flatMap((q) => [...pii].filter((p) => q.user.includes(p)).map((p) => `${p} in: ${q.user}`));
     expect(fake.requests.length).toBeGreaterThan(400);
+    expect(leaks).toEqual([]);
+  }, 180_000);
+});
+
+describe("T24 PII canary on the hard set (Gate 3)", () => {
+  it("no LLM request carries an address, house number, pincode or name typed in the hard set", async () => {
+    fake.requests = [];
+    fake.answer = () => ({ status: 200, content: reading() });
+    const hard = loadHard();
+    await runHardSet({ rows: hard, llm: (db, now) => llmReader(cfg(10_000), db, now), forceLlm: true });
+    const pii = new Set(["Asha", "Verma", "9000000001", "12, MG Road"]); // the harness's NDR
+    for (const r of hard) {
+      const typed = r.gold.writes.flatMap((x) => (x.op === "address" ? [x.line1, x.landmark, x.pincode] : []));
+      for (const v of [...typed, r.ndr.address?.line1, r.ndr.address?.landmark, r.ndr.address?.pincode]) if (v) pii.add(v);
+      // House numbers: each part of a typed address with a digit and a letter, such as "plot 23" or "फ्लैट 12".
+      for (const v of typed) for (const part of (v ?? "").split(",")) if (/\d/u.test(part) && /\p{L}/u.test(part)) pii.add(part.trim());
+    }
+    const leaks = fake.requests.flatMap((q) => [...pii].filter((p) => q.user.includes(p)).map((p) => `${p} in: ${q.user}`));
+    expect(fake.requests.length).toBeGreaterThan(200);
     expect(leaks).toEqual([]);
   }, 180_000);
 });

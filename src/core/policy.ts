@@ -3,7 +3,7 @@
 // Only a proposal (complete details + one yes/no question) can be accepted with a bare yes (section 9.5).
 import type { Lang } from "./lang.js";
 import { type Intent, type Parsed, parse } from "./parse.js";
-import { alternative, earliest, istDate, resolveDay, SLOTS, type Slot, slotProblem } from "./slots.js";
+import { alternative, earliest, lastDay, resolveDay, SLOTS, type Slot, slotProblem } from "./slots.js";
 import type { Address, Piece } from "./templates.js";
 
 export type OpType = "address" | "payment-mode" | "reattempt" | "rto" | "opt-out";
@@ -253,7 +253,7 @@ function build(c: Ctx, d: Draft, t: Turn, wantsAddress: boolean, wantsDelivery: 
       const p = slotProblem(d.date, "evening", t.now); // the last slot: if even that can't happen, the day can't
       const alt = p ? alternative(d.date, "evening", t.now) : null;
       if (p && alt) {
-        const why: Piece = p === "SUNDAY" ? "why.sunday" : p === "SLOT_OVER" ? ["why.slot_over", { slot: "evening" }] : ["why.too_far", { last: istDate(t.now, 3) }];
+        const why: Piece = p === "SUNDAY" ? "why.sunday" : p === "SLOT_OVER" ? ["why.slot_over", { slot: "evening" }] : ["why.too_far", { last: lastDay(t.now) }];
         d.date = alt;
         return { pieces: [why, ["q.slot", { date: alt }]], ask: "slot" };
       }
@@ -268,7 +268,7 @@ function build(c: Ctx, d: Draft, t: Turn, wantsAddress: boolean, wantsDelivery: 
       if (problem) {
         const alt = alternative(d.date, d.slot, t.now);
         if (!alt) return { pieces: ["q.day_slot"], ask: "day_slot" };
-        const why: Piece = problem === "SUNDAY" ? "why.sunday" : problem === "SLOT_OVER" ? ["why.slot_over", { slot: d.slot }] : ["why.too_far", { last: istDate(t.now, 3) }];
+        const why: Piece = problem === "SUNDAY" ? "why.sunday" : problem === "SLOT_OVER" ? ["why.slot_over", { slot: d.slot }] : ["why.too_far", { last: lastDay(t.now) }];
         d.date = alt;
         ops.push({ op: "reattempt", body: { date: alt, slot: d.slot } });
         return { pieces: [...rb, why, ["q.instead", { date: alt, slot: d.slot }]], propose: { ops, draft: d } }; // row 4
@@ -334,7 +334,9 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
   const onlyDay = !r.intents.some((i) => ACTIONABLE.includes(i)) && r.slot === "none" && !r.address.line1 && !r.address.landmark && r.pincodeRaw === null;
   if (I.has("off_topic") && (!actionable || onlyDay)) return reply(["redirect", openQuestion(c)], c.ask);
 
-  c.n.clarify = I.has("unclear") ? c.n.clarify : 0;
+  // A bare yes with nothing to say yes to answers nothing either: it keeps the unclear streak (row 32).
+  const bareYes = !proposal && c.ask !== "change" && !hasDetails(r) && r.intents.every((i) => i === "confirm");
+  c.n.clarify = I.has("unclear") || bareYes ? c.n.clarify : 0;
 
   // Row 32's numbered choices.
   const choice = c.ask === "choices" ? /^\s*([1-4])\s*[.)]?\s*$/u.exec(t.text)?.[1] : undefined;
@@ -352,8 +354,10 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
     if (newRequest) {
       const b = build(c, d, t, I.has("fix_address"), I.has("reschedule"));
       // The same details again count as a yes (section 9.5), but only to a plain proposal, and never with a no:
-      // insisting on Sunday against "Monday instead?" is not a yes to Monday.
-      if (b?.propose && plain(b) && same(b.propose.ops, proposal.ops) && !I.has("reject_proposal") && (I.has("confirm") || hasDetails(r))) {
+      // insisting on Sunday against "Monday instead?" is not a yes to Monday. A return's detail is the refusal:
+      // "send it back" to "Should we return it?".
+      const again = hasDetails(r) || (proposal.ops.every((o) => o.op === "rto") && (I.has("refuse") || I.has("never_ordered")));
+      if (b?.propose && plain(b) && same(b.propose.ops, proposal.ops) && !I.has("reject_proposal") && (I.has("confirm") || again)) {
         if (t.uncertain) return { pieces: ["rb.check", ...proposal.pieces], ctx: c, phase: "confirming" };
         return { pieces: [], ctx: c, phase: "writing", confirm: true };
       }
@@ -417,11 +421,9 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
     }
   }
 
-  // Section 9.5: a bare yes to an open question gets a clarifying question, never a write.
-  if (I.has("confirm") && !I.has("reject_proposal")) {
-    if (c.ask === "change") return reply(["q.day_slot"], "day_slot");
-    return reply([openQuestion(c)], c.ask === "none" ? "how_proceed" : c.ask);
-  }
+  // Section 9.5 and row 32: a bare yes to an open question answers nothing, so it counts as unclear below; never a
+  // write. "Would you like to change it?" is the one yes-or-no question we ask without a proposal.
+  if (I.has("confirm") && !I.has("reject_proposal") && c.ask === "change") return reply(["q.day_slot"], "day_slot");
   if (I.has("reject_proposal")) {
     if (c.ask === "change") return reply(["ack"], "none", { phase: "resolved" });
     return reply([openQuestion(c)], c.ask === "none" ? "how_proceed" : c.ask);

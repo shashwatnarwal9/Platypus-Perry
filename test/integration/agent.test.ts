@@ -345,6 +345,46 @@ describe("T23 the promise guard inside a turn", () => {
   });
 });
 
+describe("row 32: answers that answer nothing", () => {
+  it("a bare yes to an open question is unclear: examples, then numbered choices, then the desk", async () => {
+    const c = await begin();
+    await c.say("yes");
+    expect(await lastIds(c.id)).toEqual(expect.arrayContaining(["sorry.unclear", "examples"]));
+    await c.say("ok");
+    expect(await lastIds(c.id)).toContain("q.choices");
+    await c.say("haan");
+    expect(await lastIds(c.id)).toContain("human");
+    expect((await conv(c.id))?.needsHuman).toBe(true);
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(0);
+  });
+
+  it("hmm keeps a Tamil conversation in Tamil", async () => {
+    const c = await begin({ customer: { name: "Kavitha R", phone: "9123400077", preferred_language: "ta" } });
+    const out = await c.say("hmm");
+    expect(await lastIds(c.id)).toContain("sorry.unclear");
+    expect(out.map((m) => m.text).join(" ")).toMatch(/[\u0B80-\u0BFF]/u);
+  });
+});
+
+describe("row 12: saying it again", () => {
+  it("'send it back' to 'should we return it?' is a yes, like the same details again (section 9.5)", async () => {
+    const c = await begin();
+    await c.say("I never ordered this");
+    expect(await lastIds(c.id)).toContain("q.return");
+    await c.say("send it back");
+    expect(c.count("RTO_CONFIRMED")).toBe(1);
+  });
+});
+
+describe("row 4: the last day we deliver", () => {
+  it("too far on a Thursday names Saturday, never the Sunday three days out", async () => {
+    const c = await begin({}, "2026-12-24T05:00:10Z");
+    const out = (await c.say("next week evening")).map((m) => m.text).join(" ");
+    expect(out).toMatch(/26 Dec/u);
+    expect(out).not.toMatch(/27 Dec/u);
+  });
+});
+
 describe("with an LLM in the loop", () => {
   // A reader that answers from the masked text, and can be held to keep a turn in flight.
   let hold: Promise<void> | null = null;
@@ -352,15 +392,23 @@ describe("with an LLM in the loop", () => {
   const answers: [RegExp, Record<string, unknown>][] = [
     [/never came to my building/iu, { intents: ["courier_never_came", "reschedule"], day: { kind: "tomorrow" }, slot: "evening", address: { line1: "my building", landmark: null } }],
     [/^yes$/iu, { intents: ["confirm"] }],
+    [/don't want it/iu, { intents: ["refuse"] }],
+    [/wrong number/iu, { intents: ["wrong_person"] }],
+    [/nobody came/iu, { intents: ["reschedule"], day: { kind: "tomorrow" }, slot: "afternoon" }],
     [/^no\b/iu, { intents: ["reject_proposal", "reschedule"], day: { kind: "weekday", weekday: 4 }, slot: "evening" }],
     [/thursday evening/iu, { intents: ["reschedule"], day: { kind: "weekday", weekday: 4 }, slot: "evening" }],
     [/tomorrow evening/iu, { intents: ["reschedule"], day: { kind: "tomorrow" }, slot: "evening" }],
   ];
+  // The fallback model reads some messages differently, to test what a disagreement does.
+  const fallbackAnswers: [RegExp, Record<string, unknown>][] = [[/wrong number/iu, { intents: ["wrong_person", "refuse"] }]];
+  const asked: string[] = [];
   const stub: LlmReader = {
-    async read(input: ReadInput) {
+    async read(input: ReadInput, which = "primary") {
+      asked.push(input.asked);
       entered();
       if (hold) await hold;
-      const a = answers.find(([re]) => re.test(input.masked))?.[1] ?? { intents: ["unclear"] };
+      const table = which === "fallback" ? [...fallbackAnswers, ...answers] : answers;
+      const a = table.find(([re]) => re.test(input.masked))?.[1] ?? { intents: ["unclear"] };
       return { ok: true, model: "stub", reading: JSON.parse(reading({ ...a, gloss_en: "x" })) };
     },
   };
@@ -369,6 +417,35 @@ describe("with an LLM in the loop", () => {
     v = await world({ at: MONDAY_1030, llm: stub, cfg: { forceLlm: true } });
   });
   afterAll(() => v.close());
+
+  it("the model is told what we proposed in plain words, not op names", async () => {
+    v.at(MONDAY_1030);
+    const key = v.mock.addTenant();
+    const n = v.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE" });
+    const id = (await v.start(n.awb, key)).body.conversation_id as string;
+    await v.send(id, "I don't want it");
+    await v.send(id, "yes");
+    expect(asked.at(-1)).toBe("We proposed: returning the parcel to the seller. Is that correct?");
+  });
+
+  it("a no the model leaves out is no disagreement; only a yes against a no is", async () => {
+    v.at(MONDAY_1030);
+    const key = v.mock.addTenant();
+    const n = v.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE" });
+    const id = (await v.start(n.awb, key)).body.conversation_id as string;
+    await v.send(id, "wrong number, no one by that name here"); // the rules read "no" as a no; nothing was proposed
+    expect((await v.db.select().from(conversations).where(eq(conversations.id, id)))[0]?.needsHuman).toBe(true);
+  });
+
+  it("a complaint the rules found and the model left out is kept, so the desk sees the dispute", async () => {
+    v.at(MONDAY_1030);
+    const key = v.mock.addTenant();
+    const n = v.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE" });
+    const id = (await v.start(n.awb, key)).body.conversation_id as string;
+    await v.send(id, "nobody came, deliver tomorrow afternoon");
+    const last = (await v.db.select().from(messages).where(and(eq(messages.conversationId, id), eq(messages.author, "bot"))).orderBy(asc(messages.seq))).at(-1);
+    expect(last?.templateIds).toContain("sorry.courier");
+  });
 
   it("a no with the same details is not a yes", async () => {
     v.at(MONDAY_1030);

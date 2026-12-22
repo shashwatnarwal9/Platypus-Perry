@@ -53,6 +53,8 @@ export function resolveDay(day: DayRef, now: Date): string | null {
 }
 
 const windowDays = (now: Date) => [0, 1, 2, 3].map((n) => istDate(now, n));
+// The last day we deliver: three days out, or two when that is a Sunday.
+export const lastDay = (now: Date) => windowDays(now).filter((d) => weekdayOf(d) !== 0).at(-1) as string;
 
 // Section 9.7 row 4: one valid alternative with the same slot: the next valid day if it is inside the window,
 // else the last valid day before it.

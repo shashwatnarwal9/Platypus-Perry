@@ -24,10 +24,11 @@ const HINGLISH = new Set(
 const TANGLISH = new Set(
   ("naalai nalaiku naaliku nalaikku inniki indru vendam venam venum vendum seri illa illai illae anuppunga vaanga vanga " +
     "kaalai kalai maalai malai madhiyam mathiyam enna romba ungal unga enakku naan panam pannunga panunga sollunga aama " +
-    "aamaa irukku marunaal thirumbi").split(" "),
+    "aamaa irukku marunaal thirumbi theriyala theriyalai paakalaam pakkalam paakkalaam eppo venumnaalum seekiram kudunga " +
+    "vechirupen vechiruppen naalaiku thingal sevvai budhan vyazhan vyazhakizhamai velli saayangaalam kaalaila thambi").split(" "),
 );
 // Short neutral messages keep the current language: STOP, HELP, ok, yes, digits, emoji.
-const NEUTRAL = new Set("stop help ok okay k yes yeah yep y no correct right sure thanks thank you haan han ha ji done".split(" "));
+const NEUTRAL = new Set("hmm hmmm hm umm stop help ok okay k yes yeah yep y no correct right sure thanks thank you haan han ha ji done".split(" "));
 
 export function turnLanguage(text: string, current: Lang): Lang {
   if (TAMIL.test(text)) return "ta";

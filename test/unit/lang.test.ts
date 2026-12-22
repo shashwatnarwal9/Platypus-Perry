@@ -26,3 +26,11 @@ describe("language (section 9.3)", () => {
     expect(normalizeDigits("४०००२१ / ௪௦௦௦௨௧")).toBe("400021 / 400021");
   });
 });
+
+describe("language of fillers (row 32)", () => {
+  it("hmm keeps the conversation's language; Tamil fillers in Latin letters are Tamil", () => {
+    expect(turnLanguage("hmm", "ta")).toBe("ta");
+    expect(turnLanguage("theriyala", "en")).toBe("ta");
+    expect(turnLanguage("paakalaam", "hinglish")).toBe("ta");
+  });
+});

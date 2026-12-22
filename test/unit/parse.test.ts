@@ -143,3 +143,59 @@ describe("address splitting (rows 5 to 8)", () => {
     expect(a("Plot 9, Sector 4, 400021. Near SBI ATM")).toEqual({ line1: "Plot 9, Sector 4", landmark: "SBI ATM", pincode: "400021" });
   });
 });
+
+// Messages the hard set sent to the model that the rules can read alone: the model got each of them wrong at least once.
+describe("hard set coverage (rows 1, 3, 10, 12, 28, 31, 32)", () => {
+  it.each([
+    ["vyazhakizhamai kaalai", 4, "morning"],
+    ["thingal saayangaalam anuppunga", 1, "evening"],
+  ])("Tamil weekdays and times in Latin letters: %s", (text, weekday, slot) => {
+    expect(parse(text)).toMatchObject({ day: { kind: "weekday", weekday }, slot, complete: true });
+  });
+  it.each(["whenever, as soon as possible pls", "कभी भी दे दो, जितनी जल्दी हो सके", "eppo venumnaalum vaanga, seekiram kudunga"])(
+    "as soon as possible is any slot and no day (row 3): %s",
+    (text) => {
+      expect(parse(text)).toMatchObject({ intents: ["reschedule"], day: { kind: "none" }, slot: "any", complete: true });
+    },
+  );
+  it.each([
+    ["cash ready rakhunga, parso shaam ko aana", "day_after_tomorrow", "evening"],
+    ["कैश तैयार रखूँगी, कल शाम को भेज दो", "tomorrow", "evening"],
+    ["cash ready ah vechirupen, naalaiku madhiyam vaanga", "tomorrow", "afternoon"],
+    ["ठीक है, नकद तैयार रखूँगा", "none", "none"],
+  ])("keeping cash ready is a delivery, never online payment (row 10): %s", (text, kind, slot) => {
+    const r = parse(text);
+    expect(r.intents).toContain("reschedule");
+    expect(r.intents).not.toContain("pay_online");
+    expect(r).toMatchObject({ day: { kind }, slot, complete: true });
+  });
+  it.each(["पार्सल रोक दो", "डिलीवरी रोक दीजिए", "हाँ लौटा दो"])("stopping or sending back the parcel is a return (row 12): %s", (text) => {
+    const r = parse(text);
+    expect(r.intents).toContain("refuse");
+    expect(r.intents).not.toContain("reschedule");
+    expect(r.complete).toBe(true);
+  });
+  it.each(["पार्सल का डिब्बा फटा हुआ था, इसलिए नहीं लिया", "parcel phata hua tha, box damage tha isliye nahi liya"])(
+    "a damaged box is a parcel problem, and 'didn't take it' is no negation (row 28): %s",
+    (text) => {
+      expect(parse(text)).toMatchObject({ intents: ["parcel_problem"], complete: true, negation: false });
+    },
+  );
+  it("how much to pay, in Tamil, is a question about the amount (row 31)", () => {
+    expect(parse("எவ்வளவு பணம் கட்டணும்?")).toMatchObject({ intents: ["ask_order_info"], info_question: "amount", complete: true });
+  });
+  it.each(["hmm", "हम्म", "paakalaam", "देखते हैं", "पता नहीं", "theriyala"])("a non-answer is unclear without the model (row 32): %s", (text) => {
+    expect(parse(text)).toMatchObject({ intents: ["unclear"], complete: true, negation: false });
+  });
+});
+
+describe("hard set coverage, second run (rows 21, 31)", () => {
+  it("don't message or call me again is an opt-out, not a delivery ('again')", () => {
+    const r = parse("मुझे दोबारा मैसेज या कॉल मत करना");
+    expect(r.intents).toContain("opt_out");
+    expect(r.intents).not.toContain("reschedule");
+  });
+  it("how much do I give, in Tamil, is a question about the amount", () => {
+    expect(parse("எவ்வளவு பணம் கொடுக்கணும்?")).toMatchObject({ intents: ["ask_order_info"], info_question: "amount", complete: true });
+  });
+});

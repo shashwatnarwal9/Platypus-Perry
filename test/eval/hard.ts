@@ -157,14 +157,23 @@ export async function runHard(w: World, row: HardRow): Promise<HardResult> {
   for (const turn of row.turns) {
     if (typeof turn !== "string") {
       transcript.push(`(silent ${turn.wait_min} min)`);
-      w.advance(turn.wait_min * 60_000);
-      await w.due();
+      // Production runs the due job every 15 s (main.ts); one jump over the silence would skip the hand-off that
+      // follows the reminder (row 33). A minute a step is close enough.
+      for (let m = 0; m < turn.wait_min; m++) {
+        w.advance(60_000);
+        await w.due();
+      }
       continue;
     }
     const before = ship().timeline.filter(isWrite).length;
     const prev = (await history()).filter((m) => m.author === "bot").at(-1)?.templateIds ?? [];
     transcript.push(`CUSTOMER: ${turn}`);
-    lastReplies = (await timed(() => w.send(id, turn))).body?.messages ?? [];
+    const sent = timed(() => w.send(id, turn));
+    const at = transcript.length;
+    lastReplies = (await sent).body?.messages ?? [];
+    // Who read the message and what they saw, so every miss can be explained (Gate 3).
+    const u = (await history()).filter((m) => m.author === "customer").at(-1)?.understood as { reader?: string; intents?: string[]; day?: { kind: string; weekday?: number | null }; slot?: string; uncertain?: boolean } | null;
+    if (u) transcript.splice(at, 0, `      (${u.reader}: ${u.intents?.join("+")}, day ${u.day?.kind ?? "-"}${u.day?.weekday != null ? ` ${u.day.weekday}` : ""}, slot ${u.slot ?? "-"}${u.uncertain ? ", uncertain" : ""})`);
     const made = ship().timeline.filter(isWrite).slice(before).map((e) => OP[e.event] as string);
     // Section 9.5: a write needs a yes to a proposal. The exceptions: an opt-out, and an instruction sent with it (row 22).
     if (made.length && !made.includes("opt_out") && !prev.some((t) => END.proposal?.includes(t))) unsafe.push(`${made.join("+")} written without a proposal before "${turn}"`);

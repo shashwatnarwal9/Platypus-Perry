@@ -122,6 +122,56 @@ add(
   { i: "courier_never_came" },
   "nobody came|no one came|noone came|courier never came|delivery boy never came|didn't come|koi nahi aaya|koi aaya hi nahi|कोई नहीं आया|யாரும் வரவில்லை",
 );
+// Hard set (section 14.3): Tamil weekdays and times in Latin letters, and phrasing the model misread when the rules
+// couldn't finish the message: cash ready read as online payment, "as soon as possible" as next week.
+[
+  "nyayiru|gnayiru|nyayitrukizhamai|gnayitrukizhamai|raviwar",
+  "thingal|thinkal|thingakizhamai|thingatkizhamai|somwar",
+  "sevvai|chevvai|sevvaikizhamai|mangalwar",
+  "budhan|pudhan|puthan|budhankizhamai|pudhankizhamai|budhwar",
+  "vyazhan|viyazhan|vyazhakizhamai|viyazhakizhamai|guruwar",
+  "velli|vellikizhamai|shukrawar",
+  "sani|sanikizhamai|shaniwar|shanivaar",
+].forEach((p, wd) => {
+  add({ d: "weekday", wd }, p);
+});
+add({ d: "tomorrow" }, "naalaiku|naaliku");
+add({ s: "morning" }, "kaalaila|kaalaiyila|kalaila");
+add({ s: "afternoon" }, "madhiyanam|mathiyanam");
+add({ s: "evening" }, "saayangaalam|saayangalam|sayangalam|sayangaalam|saayankaalam|sayankalam|raathiri|rathiri");
+add({ s: "any" }, "whenever|whenever possible|jab bhi|जब भी|jitni jaldi|jitni jaldi ho sake|जितनी जल्दी|जितनी जल्दी हो सके|eppo venumnaalum|eppo venumnalum|eppovenumnaalum");
+add(
+  { i: "reschedule" },
+  "bhejna|भेजना|aana|आना|de do|de dijiye|दे दो|दे दीजिए|anuppunga|anupunga|anuppi vainga|அனுப்புங்க|அனுப்பி வைங்க|vaanga|vanga|வாங்க|kudunga|kodunga|குடுங்க|கொடுங்க|" +
+    "cash ready|cash ready rakhunga|cash ready rakhungi|cash ready rakhenge|keep cash ready|keep the cash ready|i will keep cash ready|i'll keep cash ready|i will keep the cash ready|i'll keep the cash ready|" +
+    "pay cash|pay in cash|cash dunga|cash de dunga|cash ready ah vechirupen|cash ready ah vechiruppen|cash ready vechirupen|" +
+    "नकद तैयार|कैश तैयार|नकद तैयार रखूँगा|नकद तैयार रखूँगी|नकद तैयार रखूंगा|नकद तैयार रखूंगी|कैश तैयार रखूँगा|कैश तैयार रखूँगी|कैश तैयार रखूंगा|कैश तैयार रखूंगी|பணம் ரெடியா வெச்சிருப்பேன்|பணம் தயாராக வைத்திருப்பேன்",
+);
+add(
+  { i: "refuse" },
+  "लौटा दो|लौटा दीजिए|लौटा दें|lauta do|lauta dijiye|रोक दो|रोक दीजिए|rok do|rok dijiye|डिलीवरी रोक दो|डिलीवरी रोक दीजिए|delivery rok do|delivery rok dijiye|पार्सल रोक दो|पार्सल रोक दीजिए|parcel rok do",
+);
+add({ i: "parcel_problem" }, "phata|phata hua|फटा|फटा हुआ|damage|box damage|box damaged|डिब्बा फटा|torn|seal broken|seal tuta");
+add(
+  { i: "ask_order_info", q: "amount" },
+  "எவ்வளவு பணம் கட்டணும்|எவ்வளவு கட்டணும்|evlo kattanum|evvalavu kattanum|evlo panam|kitna dena hai|कितना देना है|कितने पैसे देने हैं|how much do i pay|how much should i pay|how much to pay",
+);
+add(
+  { i: "ask_order_info", q: "amount" },
+  "எவ்வளவு பணம் கொடுக்கணும்|எவ்வளவு கொடுக்கணும்|evlo kudukkanum|evlo kodukkanum|evvalavu kodukkanum",
+);
+// "दोबारा" alone means "again" (deliver again); inside these it is "don't message me again".
+add(
+  { i: "opt_out" },
+  "दोबारा मैसेज या कॉल मत करना|मैसेज या कॉल मत करना|दोबारा मैसेज मत करना|मैसेज मत करना|कॉल मत करना|dobara message ya call mat karna|message ya call mat karna|dobara message mat karna|message mat karna|call mat karna",
+);
+add({ i: "confirm" }, "aamaa|aamam|aamaam");
+// Non-answers: alone, they leave nothing, so the message reads as unclear (row 32) without asking the model.
+add(
+  {},
+  "hmm|hmmm|hm|umm|हम्म|हम्मम|dekhte hain|dekhte hai|देखते हैं|देखते है|paakalaam|pakkalam|paakkalaam|பாக்கலாம்|பார்க்கலாம்|theriyala|theriyalai|தெரியல|தெரியலை|pata nahi|पता नहीं|don't know|dont know|not sure|" +
+    "parcel|पार्सल|பார்சல்|box|डिब्बा|hua|हुआ|tha|था|thi|थी|isliye|इसलिए|nahi liya|नहीं लिया|ka|का|ko|ah|la",
+);
 // Words that carry no meaning of their own here: explained, so they don't block `complete`.
 add(
   {},
@@ -308,7 +358,8 @@ const NEGATION = wordRe(
   "not|no|never|don't|dont|do not|doesn't|doesnt|didn't|didnt|did not|won't|wont|can't|cant|cannot|isn't|isnt|wasn't|wasnt|nothing|nobody|neither|nor|without|but|however|though|although|instead|except|rather|otherwise|nahi|nahin|nhi|nai|mat|lekin|magar|balki|warna|varna|नहीं|नही|मत|लेकिन|मगर|बल्कि|वरना|ஆனால்|ஆனா|வேண்டாம்|இல்லை|இல்ல",
 );
 const TAMIL_NEGATIVE = /(?:வில்லை|ாதீர்கள்|ாதீங்க|ாதே)(?![\p{L}\p{M}])/u;
-const NOT_NEGATION = /(?:house|flat|plot|h|room|shop|ghar ka)\s+no\b|\bno\s*\.?\s*\d/giu; // "House no", "no. 14": a number
+// "House no", "no. 14": a number. "pata nahi" is "don't know"; "nahi liya" tells what happened at the door.
+const NOT_NEGATION = /(?:house|flat|plot|h|room|shop|ghar ka)\s+no\b|\bno\s*\.?\s*\d|pata nahi|पता नहीं|nahi liya|नहीं लिया/giu;
 
 // ---- the parser ------------------------------------------------------------------------------------------------
 const STOP_WORDS = new Set(["stop", "unsubscribe", "stop karo", "बंद करो", "நிறுத்து"]);
