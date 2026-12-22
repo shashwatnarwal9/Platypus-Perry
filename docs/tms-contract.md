@@ -100,6 +100,9 @@ Body: `{"error": {"code", "message"}}`.
 - 30 requests per key per clock minute. The 31st got 429 with `Retry-After: 59`; the next minute worked. The two 500s in that minute counted towards the 30.
 - No remaining-quota headers. Response headers seen: `connection, content-type, date, idempotent-replay, retry-after, transfer-encoding, via, x-amz-cf-id, x-amz-cf-pop, x-cache`.
 - Latency from India (CloudFront DEL54): p50 35 ms, p95 90 ms.
+- The window follows the TMS's clock, which ran about 1.7 s behind this laptop (22 Dec, from the `Date` header). Pacing by local clock minutes still drew 429s at minute boundaries; a 60 s sliding window did not.
+
+The contract suite (`test/contract/tms.contract.test.ts`, 18 checks) holds these facts. It runs against the mock in `npm run verify` and against the live sandbox with `npm run test:contract -- --live`: 18 of 18 passed live on 22 Dec.
 
 ## Sandbox NDRs (`POST /v1/sandbox/ndr`)
 
