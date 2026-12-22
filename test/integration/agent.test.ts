@@ -642,3 +642,55 @@ describe("with an LLM in the loop", () => {
     expect(r.body.messages).toEqual([]);
   });
 });
+
+// Gate 4 review: what the due job may send once nobody has answered.
+describe("Gate 4 review: reminders", () => {
+  const silence = async () => {
+    w.advance(61 * 60_000);
+    await w.due();
+  };
+
+  it("once the desk has it, no reminder, and the desk's reason stays (row 29: nothing to a stranger)", async () => {
+    const c = await begin();
+    await c.say("wrong number, nobody called Kavya here");
+    expect((await conv(c.id))?.needsHumanReason).toBe("wrong_person");
+    const before = (await bot(c.id)).length;
+    await silence();
+    await silence();
+    expect((await bot(c.id)).length).toBe(before);
+    expect((await conv(c.id))?.needsHumanReason).toBe("wrong_person");
+  });
+
+  it("an unanswered 'should we stop messaging you?' is never repeated: the desk takes it, quietly", async () => {
+    const c = await begin();
+    await c.say("please don't message me"); // no model in this world: an opt-out we're unsure of is asked
+    expect(await lastIds(c.id)).toContain("q.stop_messages");
+    const before = (await bot(c.id)).length;
+    await silence();
+    expect((await bot(c.id)).length).toBe(before);
+    expect((await conv(c.id))?.needsHuman).toBe(true);
+  });
+
+  it("the reminder checks the proposal again: an evening that closed meanwhile is not offered (section 9.4)", async () => {
+    const c = await begin({}, "2026-12-21T10:50:10Z"); // Monday 16:20 IST
+    await c.say("today evening");
+    expect((await bot(c.id)).at(-1)?.text).toMatch(/21 Dec/u);
+    await silence(); // 17:21 IST: past the evening's last call
+    const last = (await bot(c.id)).at(-1);
+    expect(last?.templateIds).toContain("remind");
+    expect(last?.text).not.toMatch(/21 Dec/u);
+    await c.say("yes");
+    expect(c.ship().next_attempt?.date).toBe("2026-12-22");
+  });
+
+  it("a superseded conversation takes no more turns: its old link can't book beside the new one", async () => {
+    const c = await begin();
+    await c.say("tomorrow evening"); // a proposal is pending in the first conversation
+    const next = await w.start(c.awb, c.key); // the customer had spoken, so a new start supersedes it
+    expect(next.body.conversation_id).not.toBe(c.id);
+    const before = (await bot(c.id)).length;
+    await c.say("yes");
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(0);
+    expect((await bot(c.id)).length).toBe(before);
+  });
+});

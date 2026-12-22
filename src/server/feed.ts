@@ -1,11 +1,11 @@
 // Section 8, feed sync. New NDRs are appended to the last page and closing ones shift later items towards page 1,
 // so read from the last page back and upsert by ndr_id. Reading forwards skips NDRs (T13 shows it).
 // Background priority, with minutes of deadline: a 2,000-NDR sweep is 41 requests, more than a minute's quota.
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, notExists, sql } from "drizzle-orm";
 import { hash } from "./crypto.js";
 import { type EngineDeps, startConversation, type Tenant } from "./engine.js";
 import type { LedgerDeps } from "./ledger.js";
-import { ndrs } from "./schema.js";
+import { conversations, ndrs } from "./schema.js";
 import type { CallOpts, NdrItem } from "./tms.js";
 
 const PER_PAGE = 50;
@@ -99,15 +99,29 @@ export async function outreach(d: EngineDeps, tenant: Tenant, o: { mode: Outreac
     const row = and(eq(ndrs.tenantId, tenant.id), eq(ndrs.ndrId, n.ndrId));
     const [claimed] = await d.db.update(ndrs).set({ contactedAt: d.now() }).where(and(row, isNull(ndrs.contactedAt))).returning({ id: ndrs.ndrId });
     if (!claimed) continue; // another process has it
-    const s = await tms.shipment(n.awb, { priority: "outreach", deadline: d.now().getTime() + 20_000 });
-    if (!s.ok) {
-      if (s.kind === "refused" && s.status === 404) continue; // no such shipment: leave it claimed
-      await d.db.update(ndrs).set({ contactedAt: null }).where(row); // the next run tries again
-      break; // the TMS is down, out of budget or refusing the key: no point asking for the rest now
+    // The next run tries again, unless a conversation got started. Anything that throws after the claim (a dropped
+    // connection, section 6) gives it back too, so the customer still gets an opener (Gate 4 review).
+    // ponytail: a crash between the claim and the start still loses that opener; if that happens, also take back
+    // claims older than a few minutes that have no conversation.
+    const release = () =>
+      d.db
+        .update(ndrs)
+        .set({ contactedAt: null })
+        .where(and(row, notExists(d.db.select({ id: conversations.id }).from(conversations).where(and(eq(conversations.tenantId, tenant.id), eq(conversations.ndrId, n.ndrId))))));
+    try {
+      const s = await tms.shipment(n.awb, { priority: "outreach", deadline: d.now().getTime() + 20_000 });
+      if (!s.ok) {
+        if (s.kind === "refused" && s.status === 404) continue; // no such shipment: leave it claimed
+        await release();
+        break; // the TMS is down, out of budget or refusing the key: no point asking for the rest now
+      }
+      if (s.body.status !== "NDR") continue;
+      const out = await startConversation(d, tenant, n.awb, "live", { item: n.data as NdrItem, shipment: s.body });
+      if (out.ok && out.messages.length > 0) started++;
+    } catch (e) {
+      await release().catch(() => {}); // the database may be the thing that failed
+      throw e;
     }
-    if (s.body.status !== "NDR") continue;
-    const out = await startConversation(d, tenant, n.awb, "live", { item: n.data as NdrItem, shipment: s.body });
-    if (out.ok && out.messages.length > 0) started++;
   }
   return { started };
 }

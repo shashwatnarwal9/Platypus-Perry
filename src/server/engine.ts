@@ -271,6 +271,8 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
     await understood(d, conv, messageId, { reader: "exact_stop", intents: ["opt_out"], gloss_en: "STOP" });
     return optOut(d, conv, ctx, [], deadline);
   }
+  // A newer conversation has this AWB (Gate 4 review): the old link may still say STOP, but it can't book beside it.
+  if (conv.outcome === "superseded") return;
 
   ctx.lang = turnLanguage(text, ctx.lang); // section 9.3: Tamil in Latin letters is answered in Tamil script
   const proposal = conv.pendingProposal as Proposal | null;
@@ -404,7 +406,7 @@ async function apply(d: EngineDeps, conv: Conv, ledger: LedgerDeps, p0: Plan, pr
       phase,
       language: ctx.lang,
       pendingProposal: pending,
-      nextActionAt: nextAction(d, phase, ctx, fresh.reminderSentAt !== null),
+      nextActionAt: human || fresh.needsHuman ? null : nextAction(d, phase, ctx, fresh.reminderSentAt !== null), // the desk follows up, not the bot
       ...(human ? { needsHuman: true, needsHumanReason: human } : {}),
       ...(p.tag && !fresh.tags.includes(p.tag) ? { tags: [...fresh.tags, p.tag] } : {}),
       updatedAt: d.now(),
@@ -473,7 +475,7 @@ export async function runDue(d: EngineDeps): Promise<{ resumed: number; reminded
       const aw = afterWrite(conv.ctx as Ctx, ops, ex.outcome, await paymentLink(d, conv), code, d.now());
       await d.db
         .update(conversations)
-        .set({ ctx: aw.ctx, phase: aw.phase, nextActionAt: nextAction(d, aw.phase, aw.ctx, conv.reminderSentAt !== null), ...(aw.human ? { needsHuman: true, needsHumanReason: aw.human } : {}), updatedAt: d.now() })
+        .set({ ctx: aw.ctx, phase: aw.phase, nextActionAt: aw.human || conv.needsHuman ? null : nextAction(d, aw.phase, aw.ctx, conv.reminderSentAt !== null), ...(aw.human ? { needsHuman: true, needsHumanReason: aw.human } : {}), updatedAt: d.now() })
         .where(eq(conversations.id, cid));
       await event(d, conv, "late_confirmation", { outcome: ex.outcome });
       await say(d, conv, aw.ctx.lang, aw.pieces);
@@ -483,19 +485,30 @@ export async function runDue(d: EngineDeps): Promise<{ resumed: number; reminded
   const due = await d.db
     .select({ id: conversations.id })
     .from(conversations)
-    .where(and(lte(conversations.nextActionAt, d.now()), inArray(conversations.phase, ASKING), ne(conversations.control, "human")));
+    .where(and(lte(conversations.nextActionAt, d.now()), inArray(conversations.phase, ASKING), ne(conversations.control, "human"), eq(conversations.needsHuman, false)));
   for (const { id } of due) {
     await withLease(d, id, 0, async () => {
       const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, id));
-      if (!conv?.nextActionAt || conv.nextActionAt > d.now() || !ASKING.includes(conv.phase as Phase)) return;
+      // Once the desk has a conversation the bot doesn't chase it, and the desk's reason stays (row 29: a stranger).
+      if (!conv?.nextActionAt || conv.nextActionAt > d.now() || !ASKING.includes(conv.phase as Phase) || conv.needsHuman) return;
       const ctx = conv.ctx as Stored;
       if (!(await canMessage(d.db, conv))) return void (await d.db.update(conversations).set({ nextActionAt: null }).where(eq(conversations.id, id)));
-      if (!conv.reminderSentAt) {
-        // Row 33: one reminder that repeats the open question or the proposal. Never assume a yes.
-        const proposal = conv.pendingProposal as Proposal | null;
-        const repeat: Piece[] = proposal ? proposal.pieces.filter((x) => x !== "rb.ok") : [openQuestion(ctx)];
-        await d.db.update(conversations).set({ reminderSentAt: d.now(), nextActionAt: nextAction(d, conv.phase as Phase, ctx, true) }).where(eq(conversations.id, id));
+      const proposal = conv.pendingProposal as Proposal | null;
+      // "Should we stop messaging you?" is never asked twice: no reminder, the desk takes it at the reminder's time.
+      if (!conv.reminderSentAt && !proposal?.ops.some((o) => o.op === "opt-out")) {
+        // Row 33: one reminder that repeats the open question or the proposal. Never assume a yes. Section 9.4: a
+        // re-attempt's day or slot can run out while we wait (an evening after 17:00), so offer what holds now.
+        const checked = proposal?.ops.some((o) => o.op === "reattempt") ? recheck(ctx, proposal, d.now()) : null;
+        const moved = checked !== null && JSON.stringify(checked.propose?.ops ?? null) !== JSON.stringify(proposal?.ops);
+        const pending: Proposal | null = moved && checked.propose ? { id: randomUUID(), ops: checked.propose.ops, draft: checked.propose.draft, pieces: checked.pieces } : null;
+        const repeat: Piece[] = moved ? checked.pieces : proposal ? proposal.pieces.filter((x) => x !== "rb.ok") : [openQuestion(ctx)];
+        const phase = (moved ? checked.phase : conv.phase) as Phase;
+        await d.db
+          .update(conversations)
+          .set({ reminderSentAt: d.now(), nextActionAt: nextAction(d, phase, ctx, true), ...(moved ? { ctx: { ...ctx, ...checked.ctx }, phase, pendingProposal: pending } : {}) })
+          .where(eq(conversations.id, id));
         await event(d, conv, "reminder", {});
+        if (pending) await event(d, conv, "proposal", { proposal_id: pending.id, ops: pending.ops.map((o) => o.op) });
         await say(d, conv, ctx.lang, [["remind", { brand: ctx.facts.brand }], ...repeat]);
         out.reminded++;
       } else {

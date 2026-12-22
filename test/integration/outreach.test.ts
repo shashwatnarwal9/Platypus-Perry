@@ -35,6 +35,13 @@ describe("outreach (section 8)", () => {
     expect(await outreach(w.engine, tenant, { mode: "all", max: 1 })).toEqual({ started: 1 });
   });
 
+  it("a failure after the claim gives the NDR back, so a later run still opens it (Gate 4 review)", async () => {
+    const { tenant } = await live();
+    const dropped = { ...w.engine, tms: (t: typeof tenant) => ({ ...w.engine.tms(t), shipment: async () => Promise.reject(new Error("connection dropped")) }) };
+    await expect(outreach(dropped, tenant, { mode: "all", max: 1 })).rejects.toThrow("connection dropped");
+    expect(await outreach(w.engine, tenant, { mode: "all", max: 10 })).toEqual({ started: 3 });
+  });
+
   it("one opener per new NDR, newest failure first, and never a second", async () => {
     const { key, tenant } = await live();
     const feed = w.mock.tenant(key).ndrs; // attempted 3, 2 and 1 minutes ago
@@ -109,7 +116,7 @@ describe(`T33 two app processes on one database${REAL_POSTGRES ? "" : " (PGlite:
     w.advance(61 * 60_000);
     await Promise.all([runDue(w.engine), runDue(other)]);
     const reminders = await w.db.select().from(timelineEvents).where(and(eq(timelineEvents.tenantId, tenant.id), eq(timelineEvents.kind, "reminder")));
-    expect(reminders).toHaveLength(3);
+    expect(reminders.map((r) => r.conversationId).sort()).toEqual(convs.map((c) => c.id).sort()); // one each, not 2 + 1 + 0
 
     const id = convs[0]?.id as string;
     await handleInbound(w.engine, id, "tomorrow evening");
