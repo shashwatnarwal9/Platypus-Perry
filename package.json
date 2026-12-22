@@ -1,0 +1,33 @@
+{
+  "name": "dellivery-ndr-rescue",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server/main.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server/main.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint .",
+    "test": "vitest run",
+    "verify:fast": "npm run typecheck && vitest run test/unit",
+    "verify": "npm run lint && npm run typecheck && vitest run && npm run build",
+    "fetch-pack": "node scripts/fetch-pack.mjs",
+    "probe": "node scripts/probe-tms.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "hono": "^5.0.4",
+    "postgres": "^4.3.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "^24.19.5",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
