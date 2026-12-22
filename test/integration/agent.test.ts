@@ -469,6 +469,7 @@ describe("with an LLM in the loop", () => {
   const answers: [RegExp, Record<string, unknown>][] = [
     [/never came to my building/iu, { intents: ["courier_never_came", "reschedule"], day: { kind: "tomorrow" }, slot: "evening", address: { line1: "my building", landmark: null } }],
     [/^yes$/iu, { intents: ["confirm"] }],
+    [/^return it\./iu, { intents: ["refuse", "opt_out"] }],
     [/don't want it/iu, { intents: ["refuse"] }],
     [/wrong number/iu, { intents: ["wrong_person"] }],
     [/nobody came/iu, { intents: ["reschedule"], day: { kind: "tomorrow" }, slot: "afternoon" }],
@@ -477,6 +478,7 @@ describe("with an LLM in the loop", () => {
     [/thursday evening/iu, { intents: ["reschedule"], day: { kind: "weekday", weekday: 4 }, slot: "evening" }],
     [/tomorrow evening/iu, { intents: ["reschedule"], day: { kind: "tomorrow" }, slot: "evening" }],
     [/upi link/iu, { intents: ["pay_online"] }],
+    [/message mat bhejo/iu, { intents: ["opt_out", "refuse"] }], // also hears "don't send it"
   ];
   // The fallback model reads some messages differently, to test what a disagreement does.
   const fallbackAnswers: [RegExp, Record<string, unknown>][] = [
@@ -548,6 +550,30 @@ describe("with an LLM in the loop", () => {
     const ids = (await v.db.select().from(messages).where(and(eq(messages.conversationId, id), eq(messages.author, "bot"))).orderBy(asc(messages.seq))).at(-1)?.templateIds;
     expect(ids).toContain("q.stop_messages");
     expect(v.mock.tenant(key).shipments.get(n.awb)?.timeline.filter((e) => e.event === "CUSTOMER_OPTED_OUT").length).toBe(0);
+  });
+
+  // Found by the samples run with the model on every turn (CONV242, "stop bhejna band karo"). Row 22 writes without a
+  // yes, so the instruction must be one the rules read too. The negation sends this message to the model in
+  // production as well, and after the opt-out the TMS refuses the re-attempt that could undo a return.
+  it("an opt-out the model also hears as 'return it' only opts out: no return without a yes", async () => {
+    v.at(MONDAY_1030);
+    const key = v.mock.addTenant();
+    const n = v.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE" });
+    const id = (await v.start(n.awb, key)).body.conversation_id as string;
+    await v.send(id, "mujhe message mat bhejo");
+    const events = v.mock.tenant(key).shipments.get(n.awb)?.timeline.map((e) => e.event);
+    expect(events).toContain("CUSTOMER_OPTED_OUT");
+    expect(events).not.toContain("RTO_CONFIRMED");
+  });
+
+  it("row 22 still writes an instruction both the rules and the model read, then opts out", async () => {
+    v.at(MONDAY_1030);
+    const key = v.mock.addTenant();
+    const n = v.mock.addNdr(key, { reason_code: "CUSTOMER_REFUSED" });
+    const id = (await v.start(n.awb, key)).body.conversation_id as string;
+    await v.send(id, "Return it. I don't want it and don't message me again");
+    const events = v.mock.tenant(key).shipments.get(n.awb)?.timeline.map((e) => e.event);
+    expect(events?.filter((e) => e === "RTO_CONFIRMED" || e === "CUSTOMER_OPTED_OUT")).toEqual(["RTO_CONFIRMED", "CUSTOMER_OPTED_OUT"]);
   });
 
   // Gate 3 review, finding 3: section 9.2 rule 6 with a proposal pending.

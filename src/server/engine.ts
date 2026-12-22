@@ -274,7 +274,7 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
 
   ctx.lang = turnLanguage(text, ctx.lang); // section 9.3: Tamil in Latin letters is answered in Tamil script
   const proposal = conv.pendingProposal as Proposal | null;
-  const { r, uncertain, reader } = await read(d, conv, ctx, text, proposal);
+  const { r, rules, uncertain, reader } = await read(d, conv, ctx, text, proposal);
   await understood(d, conv, messageId, { reader, intents: r.intents, gloss_en: r.gloss_en, day: r.day, slot: r.slot, uncertain });
 
   // Step 3: the desk is in control. It gets the English line; an opt-out is still honoured; nothing else is sent.
@@ -291,7 +291,7 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
     const p = await ledger.tms.pincode(r.pincode, { deadline });
     if (p.ok) pin = { pincode: r.pincode, valid: p.body.valid, serviceable: p.body.serviceable };
   }
-  const p = plan(ctx, conv.phase as Phase, proposal, { text, r, uncertain, pin, now: d.now(), cfg: { rtoUndoMin: d.cfg.rtoUndoMin } });
+  const p = plan(ctx, conv.phase as Phase, proposal, { text, r, rules, uncertain, pin, now: d.now(), cfg: { rtoUndoMin: d.cfg.rtoUndoMin } });
   await apply(d, conv, ledger, p, proposal, deadline);
 }
 
@@ -302,18 +302,18 @@ async function understood(d: EngineDeps, conv: Conv, messageId: number, u: Recor
 }
 
 // Section 9.1 steps 4 and 5, and section 9.2's fallback chain.
-async function read(d: EngineDeps, conv: Conv, ctx: Stored, text: string, proposal: Proposal | null): Promise<{ r: Parsed; uncertain: boolean; reader: string }> {
+async function read(d: EngineDeps, conv: Conv, ctx: Stored, text: string, proposal: Proposal | null): Promise<{ r: Parsed; rules: Parsed; uncertain: boolean; reader: string }> {
   const expectAddress = ["address", "pincode", "street"].includes(ctx.ask);
   const rules = parse(text, { expectAddress });
   const noDetails = rules.day.kind === "none" && rules.slot === "none" && !rules.address.line1 && !rules.address.landmark;
   // A bare "no" is its own negation; a yes with one ("ok not sure") is for the model to read.
   const bareYesNo = proposal && rules.complete && noDetails && rules.pincodeRaw === null && rules.intents.length === 1 && (rules.intents[0] === "reject_proposal" || (rules.intents[0] === "confirm" && !rules.negation));
   const barePin = ctx.ask === "pincode" && rules.complete && noDetails && rules.pincodeRaw !== null && rules.intents.length === 0;
-  if (!d.cfg.forceLlm && (bareYesNo || barePin || (rules.complete && !rules.negation))) return { r: rules, uncertain: false, reader: "rules" };
-  if (!d.llm) return { r: rules, uncertain: true, reader: "rules_no_llm" };
+  if (!d.cfg.forceLlm && (bareYesNo || barePin || (rules.complete && !rules.negation))) return { rules, r: rules, uncertain: false, reader: "rules" };
+  if (!d.llm) return { rules, r: rules, uncertain: true, reader: "rules_no_llm" };
 
   const m = mask(text, { name: ctx.facts.name ?? ctx.facts.first, line1: ctx.facts.address.line1, landmark: ctx.facts.address.landmark, pincode: ctx.facts.address.pincode, brand: ctx.facts.brand, item: ctx.facts.item }, { expectAddress });
-  if (!m.clean) return { r: rules, uncertain: true, reader: "rules_mask_unsure" };
+  if (!m.clean) return { rules, r: rules, uncertain: true, reader: "rules_mask_unsure" };
   const asked = askedLine(ctx.ask, proposal?.ops ?? null);
   const input = { masked: m.masked, asked, conversationId: conv.id };
   const merge = (x: Reading): Parsed => {
@@ -334,18 +334,18 @@ async function read(d: EngineDeps, conv: Conv, ctx: Stored, text: string, propos
     return { ...x, intents, address, gloss_en: x.gloss_en.replace(/⟦[A-Z]+\d+⟧/gu, (p) => m.spans[p] ?? p), pincode: rules.pincode, pincodeProblem: rules.pincodeProblem, pincodeRaw: rules.pincodeRaw, complete: true, negation: rules.negation, hedge: rules.hedge };
   };
   const a = await d.llm.read(input);
-  if (!a.ok) return { r: rules, uncertain: true, reader: `rules_after_${a.reason}` };
+  if (!a.ok) return { rules, r: rules, uncertain: true, reader: `rules_after_${a.reason}` };
   const first = merge(a.reading);
-  if (!disagree(rules, first)) return { r: first, uncertain: false, reader: a.model };
+  if (!disagree(rules, first)) return { rules, r: first, uncertain: false, reader: a.model };
   // Rule 6: rules and model disagree on intent, day or slot: the fallback model once; still unsettled, ask.
   const b = await d.llm.read(input, "fallback");
   // A second opinion comes from another model: after a primary timeout, the fallback is the one that answered.
   const second = b.ok && b.model !== a.model;
-  if (second && !disagree(first, merge(b.reading), true)) return { r: first, uncertain: false, reader: `${a.model}+${b.model}` };
+  if (second && !disagree(first, merge(b.reading), true)) return { rules, r: first, uncertain: false, reader: `${a.model}+${b.model}` };
   // No second opinion (a timeout, or the same model again): the model's reading, to ask or read back only, never to
   // write. A second opinion that disagrees leaves it unsettled: ask.
-  if (!second) return { r: first, uncertain: true, reader: `${a.model}_unconfirmed` };
-  return { r: { ...first, intents: ["unclear"] }, uncertain: true, reader: "disagreement" };
+  if (!second) return { rules, r: first, uncertain: true, reader: `${a.model}_unconfirmed` };
+  return { rules, r: { ...first, intents: ["unclear"] }, uncertain: true, reader: "disagreement" };
 }
 
 const KEY_INTENTS = ["reschedule", "fix_address", "pay_online", "refuse", "never_ordered", "opt_out"];

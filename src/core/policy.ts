@@ -71,6 +71,7 @@ export interface Turn {
   text: string;
   r: Parsed;
   uncertain: boolean; // the LLM couldn't read it: a question or a read-back only, never a write
+  rules?: Parsed; // the rules' own reading, when the model read the message too
   pin?: { pincode: string; valid: boolean; serviceable: boolean } | null; // the TMS answer for the pincode in this message
   now: Date;
   cfg: Cfg;
@@ -300,11 +301,18 @@ function build(c: Ctx, d: Draft, t: Turn, wantsAddress: boolean, wantsDelivery: 
 // A proposal of what the customer asked for as it stands, not a counter-proposal (row 4) and not a question.
 const plain = (b: Built) => ["q.correct", "q.return"].includes(b.pieces.at(-1) as string);
 
-// Rows 20 and 22: opt out now, writing first only an instruction we could have proposed as it stands.
+// Rows 20 and 22: opt out now, writing first only an instruction we could have proposed as it stands. Row 22 writes
+// it without a yes, so it must be one the rules read too: a model that hears "return it" in "mujhe message mat bhejo"
+// must not send the parcel back (after the opt-out the TMS refuses the re-attempt that could undo it).
 function stopNow(c: Ctx, r: Parsed, t: Turn): Plan {
-  const { d } = absorb({}, r, t.now);
-  const b = d.rto || d.addr || d.prepaid || (d.date && d.slot) ? build(c, d, t, false, false) : null;
-  return { pieces: [], ctx: c, phase: "opted_out", optOut: b?.propose && plain(b) ? b.propose.ops : [], dropProposal: true };
+  const instruction = (x: Parsed) => {
+    const { d } = absorb({}, x, t.now);
+    const b = d.rto || d.addr || d.prepaid || (d.date && d.slot) ? build(c, d, t, false, false) : null;
+    return b?.propose && plain(b) ? b.propose.ops : [];
+  };
+  const same = (o: Op[]) => JSON.stringify(o.map((x) => (x.op === "rto" ? x.op : x))); // a return's reason is wording
+  const ops = instruction(r);
+  return { pieces: [], ctx: c, phase: "opted_out", optOut: !t.rules || same(instruction(t.rules)) === same(ops) ? ops : [], dropProposal: true };
 }
 
 export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn): Plan {
