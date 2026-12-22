@@ -140,6 +140,24 @@ describe("T16 and T17 days and slots that can't happen", () => {
   });
 });
 
+describe("hard set, live run after the review: no model needed", () => {
+  it("B026: Monday is too far on a Thursday; 'Saturday morning will do' takes the counter-proposal", async () => {
+    const c = await begin({}, "2026-12-24T05:00:10Z"); // Thursday 10:30 IST: the window ends on Saturday
+    await c.say("सोमवार सुबह भेज देना");
+    expect(await lastIds(c.id)).toContain("why.too_far");
+    await c.say("ठीक है, शनिवार सुबह ही सही");
+    expect(c.count("REATTEMPT_SCHEDULED")).toBe(1);
+    expect(c.ship().next_attempt).toMatchObject({ date: "2026-12-26", slot: "morning" });
+  });
+  it("B031: 'yes, send it' to the payment-link proposal sends the link", async () => {
+    const c = await begin({ reason_code: "COD_NOT_READY" });
+    await c.say("upi link bhej do");
+    expect(await lastIds(c.id)).toContain("rb.prepaid");
+    await c.say("हाँ भेजो");
+    expect(c.count("PAYMENT_LINK_SENT")).toBe(1);
+  });
+});
+
 describe("returns and counter-proposals (rows 9 and 14)", () => {
   it("a yes to returning a parcel the customer never ordered writes the return", async () => {
     const c = await begin();

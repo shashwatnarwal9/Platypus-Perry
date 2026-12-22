@@ -206,3 +206,24 @@ describe("hard set coverage, second run (rows 21, 31)", () => {
     expect(parse("எவ்வளவு பணம் கொடுக்கணும்?")).toMatchObject({ intents: ["ask_order_info"], info_question: "amount", complete: true });
   });
 });
+
+// Live hard run after the Gate 3 review: each of these went to the model, which read them right most runs, not all.
+describe("hard set coverage, live run after the review (rows 4, 9, 21)", () => {
+  it.each(["हाँ भेजो", "हाँ भेज देना"])("a yes with 'send it' in Devanagari is read whole: %s", (text) => {
+    expect(parse(text)).toMatchObject({ complete: true, negation: false });
+    expect(parse(text).intents).toContain("confirm");
+  });
+  it("'bhej dena' is a delivery request, with its day and slot", () => {
+    expect(parse("सोमवार सुबह भेज देना")).toMatchObject({ intents: ["reschedule"], day: { kind: "weekday", weekday: 1 }, slot: "morning", complete: true });
+  });
+  it("'ही सही' takes what was offered: Saturday morning it is", () => {
+    expect(parse("ठीक है, शनिवार सुबह ही सही")).toMatchObject({ day: { kind: "weekday", weekday: 6 }, slot: "morning", complete: true, negation: false });
+  });
+  it.each(["mujhe aage se koi message mat bhejna", "मुझे आगे से कोई मैसेज मत भेजना"])("don't send me messages, in the -na form, is an opt-out, not a negated delivery: %s", (text) => {
+    // Still a negation, like "message mat bhejo": an opt-out that isn't a bare STOP gets the model's reading too.
+    expect(parse(text).intents).toEqual(["opt_out"]);
+  });
+  it("திங்கள்கிழமை is Monday too, with no slot", () => {
+    expect(parse("திங்கள்கிழமை வாங்க")).toMatchObject({ intents: ["reschedule"], day: { kind: "weekday", weekday: 1 }, slot: "none", complete: true });
+  });
+});

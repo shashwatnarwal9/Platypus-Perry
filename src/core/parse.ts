@@ -51,7 +51,7 @@ add({ d: "in_3_days" }, "narso|narson|नरसों|in 3 days|in three days|af
 add({ d: "later" }, "next week|agle hafte|अगले हफ्ते|அடுத்த வாரம்|later|baad mein|बाद में|பிறகு");
 const WEEKDAYS = [
   "sunday|ravivar|itvaar|itwar|रविवार|इतवार|ஞாயிறு|ஞாயிற்றுக்கிழமை",
-  "monday|mon|somvar|सोमवार|திங்கள்|திங்கட்கிழமை",
+  "monday|mon|somvar|सोमवार|திங்கள்|திங்கட்கிழமை|திங்கள்கிழமை",
   "tuesday|tue|tues|mangalvar|मंगलवार|செவ்வாய்|செவ்வாய்க்கிழமை",
   "wednesday|wed|budhvar|बुधवार|புதன்|புதன்கிழமை",
   "thursday|thu|thur|thurs|guruvar|गुरुवार|वीरवार|வியாழன்|வியாழக்கிழமை",
@@ -76,7 +76,7 @@ add(
 add({ i: "reject_proposal" }, "no|nope|nahi|nahin|nhi|नहीं|नही|இல்லை|illa|illai|wrong|galat|गलत|தவறு|not correct|sahi nahi|सही नहीं");
 add(
   { i: "reschedule" },
-  "deliver|delivery|deliver it|come|please come|send it|send|works|is fine|fine|i want it|want it|yes i want it|i still want it|try again|deliver again|redeliver|re-deliver|aa jao|aa jaiye|aaiye|aa jana|bhej do|bhej dijiye|bhejiye|bhejo|chahiye|haan chahiye|dobara|dobara bhejo|आ जाइए|आ जाओ|आइए|भेज दीजिए|भेज दो|भेजिए|चाहिए|हाँ चाहिए|हां चाहिए|दोबारा|வாருங்கள்|வாங்க|அனுப்புங்கள்|அனுப்பு|வேண்டும்|ஆம் வேண்டும்|மீண்டும்|keep cash ready|cash ready|i will keep cash ready|will keep cash|cash rakhunga|cash ready rakhunga|paise ready|नकद तैयार रखूंगा|பணம் தயார்",
+  "deliver|delivery|deliver it|come|please come|send it|send|works|is fine|fine|i want it|want it|yes i want it|i still want it|try again|deliver again|redeliver|re-deliver|aa jao|aa jaiye|aaiye|aa jana|bhej do|bhej dijiye|bhejiye|bhejo|chahiye|haan chahiye|dobara|dobara bhejo|bhej dena|आ जाइए|आ जाओ|आइए|भेज दीजिए|भेज दो|भेज देना|भेजो|भेजिए|चाहिए|हाँ चाहिए|हां चाहिए|दोबारा|வாருங்கள்|வாங்க|அனுப்புங்கள்|அனுப்பு|வேண்டும்|ஆம் வேண்டும்|மீண்டும்|keep cash ready|cash ready|i will keep cash ready|will keep cash|cash rakhunga|cash ready rakhunga|paise ready|नकद तैयार रखूंगा|பணம் தயார்",
 );
 add(
   { i: "fix_address" },
@@ -96,7 +96,7 @@ add(
 );
 add(
   { i: "opt_out" },
-  "stop messaging|stop messaging me|stop sending messages|stop sending me messages|stop messages|stop texting me|don't message me|dont message me|do not message me|don't contact me|do not contact me|unsubscribe|stop bhejna band karo|bhejna band karo|message band karo|message mat karo|messages band karo|message mat bhejo|मैसेज बंद करो|मैसेज मत भेजो|संदेश मत भेजो|मैसेज मत करो|மெசேஜ் அனுப்ப வேண்டாம்|மெசேஜ் வேண்டாம்",
+  "stop messaging|stop messaging me|stop sending messages|stop sending me messages|stop messages|stop texting me|don't message me|dont message me|do not message me|don't contact me|do not contact me|unsubscribe|stop bhejna band karo|bhejna band karo|message band karo|message mat karo|messages band karo|message mat bhejo|message mat bhejna|messages mat bhejna|मैसेज बंद करो|मैसेज मत भेजो|मैसेज मत भेजना|संदेश मत भेजना|संदेश मत भेजो|मैसेज मत करो|மெசேஜ் அனுப்ப வேண்டாம்|மெசேஜ் வேண்டாம்",
 ); // "stop karo", "बंद करो" and "நிறுத்து" opt out only as the whole message (STOP_WORDS): "delivery stop karo" is row 24
 add(
   { i: "abuse" },
@@ -174,7 +174,7 @@ add(
   "hmm|hmmm|hm|umm|हम्म|हम्मम|dekhte hain|dekhte hai|देखते हैं|देखते है|dekhenge|देखेंगे|paakalaam|pakkalam|paakkalaam|பாக்கலாம்|பார்க்கலாம்|theriyala|theriyalai|தெரியல|தெரியலை|" +
     "pata nahi|पता नहीं|don't know|dont know|not sure|maybe|shayad|शायद|let's see|lets see|we'll see|ஒருவேளை",
 );
-add({}, "parcel|पार्सल|பார்சல்|box|डिब्बा|hua|हुआ|tha|था|thi|थी|isliye|इसलिए|nahi liya|नहीं लिया|ka|का|ko|ah|la");
+add({}, "parcel|पार्सल|பார்சல்|box|डिब्बा|hua|हुआ|tha|था|thi|थी|isliye|इसलिए|nahi liya|नहीं लिया|ka|का|ko|ah|la|ही");
 // Words that carry no meaning of their own here: explained, so they don't block `complete`.
 add(
   {},
