@@ -16,16 +16,21 @@
     "verify:fast": "npm run typecheck && vitest run test/unit",
     "verify": "npm run lint && npm run typecheck && vitest run && npm run build",
     "fetch-pack": "node scripts/fetch-pack.mjs",
-    "probe": "node scripts/probe-tms.mjs"
+    "probe": "node scripts/probe-tms.mjs",
+    "test:contract": "node scripts/test-contract.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
+    "drizzle-orm": "^0.45.4",
     "hono": "^5.0.4",
-    "postgres": "^4.3.0"
+    "postgres": "^4.3.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^24.19.5",
+    "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
