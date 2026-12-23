@@ -1,6 +1,6 @@
 # Progress
 
-Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass found 8 more gaps; all are fixed (below), and a second confirmation pass is running. The hard set on the final code could only be run while NVIDIA was throttling: 141/160, 0 unsafe (below). UI §13 has started: Live tracking and the customer tracking page are done; Home is next. Fly still waits on the user.
+Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass found 8 more gaps, all fixed (below). The second confirmation pass found 2 safety gaps and 2 low ones, which are being fixed now. The hard set on the final code could only be run while NVIDIA was throttling: 141/160, 0 unsafe (below). UI §13: Live tracking, the customer tracking page and Home are done. Fly still waits on the user.
 
 ## Gates
 
@@ -12,7 +12,7 @@ Updated 23 December 2026: Gate 6 work is done. Every README command passed from 
 | 3 Hard set | **Passed** 22 Dec: 155/160 live with the model (96.9%), 0 unsafe, every miss explained, T24 on the hard set, reviewer's 8 findings handled (below). On the final code, measured only while NVIDIA throttled: 141/160, 0 unsafe; a run with the model answering is still to do |
 | 4 Feed, outreach, reminder, web chat | **Passed** 22 Dec: T14, T33 (also on a real Postgres), a fresh sandbox NDR's opener from the jobs alone in 93 s, one reminder then the desk, the web chat on a phone (Playwright, Pixel 7); reviewer's 7 findings handled (below). Open (Fly): register the webhook, record its first real payload |
 | 5 Console | **Passed** 22 Dec: T29 and T30, the Playwright desk flow (filter, open, take over mid-turn, reply, book, hand back), axe on every page, no sideways scroll at 1280 × 720 or on a phone, screenshots of every screen checked beside Stitch; reviewer's 12 findings handled (below) |
-| 6 Brand config, docs, demo | In review. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. Done 23 Dec (below): brand config, the Brands screen, `npm run simulate`, the README, `docs/walkthrough.md`, the final `docs/discovery.md` (897 words) and the parser fix. The first confirmation pass found 8 gaps, all fixed (below); the second is running |
+| 6 Brand config, docs, demo | In review. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. Done 23 Dec (below): brand config, the Brands screen, `npm run simulate`, the README, `docs/walkthrough.md`, the final `docs/discovery.md` (897 words) and the parser fix. The first confirmation pass found 8 gaps, all fixed (below); the second found 4, being fixed |
 | 7 Freeze | Not started |
 
 ## Ready to push
@@ -49,7 +49,8 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `55d7198` docs: Gate 6, the README, walkthrough, final discovery note and the 23 Dec evals.
 - `0713b6e` feat: Live tracking (UI §7), each open shipment's tracker, the stage counts and the feed.
 - `741efad` feat: the customer tracking page (UI §7, §10), opened from the chat's link chip.
-- The commit that adds this line: the Gate 6 confirmation fixes.
+- `2275a70` fix: Gate 6 confirmation review, eight findings.
+- The commit that adds this line: Home (UI §7, §10).
 
 ## Owed by the user
 
@@ -403,14 +404,25 @@ Decisions: `docs/decisions.md`, "Live tracking (UI §7)".
 | Screens | Playwright at 360 px: the chip opens the page, "change time" goes back to the chat, axe clean, no sideways scroll. `docs/design/app/track-360.png` |
 | `npm run verify` | exit 0: 549 tests in 32 files, 10 Playwright |
 
+### Home, 23 Dec (UI §7, §10)
+
+| Check | Evidence |
+|---|---|
+| The figures | `GET /api/home`, public, numbers only. The test came first (`test/integration/home.test.ts`) and failed on the missing route (404). It checks the exact keys (so nothing personal can be added), leaves eval out, counts a lost-then-replayed booking once, sees a planted second accepted attempt as 1 double booking, and starts today's choices again at the IST day boundary |
+| The page | Header, hero with three example notes, the live counter (odometer beside its 2 × 2 grid, UI §8.3), "Try it in four small steps" with the four numbered steps (UI §8.4) and the sign-in box, today's choices, how a failed delivery travels, the role cards and the footer. Polaroids, weather and the rider row are cut (decisions) |
+| Screens | Playwright, signed out, at 1440 × 900, 1366 × 768 and 360 px: axe clean, no sideways scroll at 1280 × 720 or 360 px, the figures on screen equal `/api/home`, double bookings 0, no AWB or name on the page. "Try the customer chat" opens a test parcel's chat with its demo note; "Try the demo" opens Try it. `docs/design/app/home-1440.png` and `home-360.png` sit beside Stitch's `home.png` |
+| A slow test, found | The first full run timed out on the new test: 22 s against 1.9 s alone. Timed by phase, making its database took 20.3 s at the start of a full run, when every file makes one at once. It now makes it in `beforeAll`, under the hook timeout, as the other files do |
+| `npm run verify` | exit 0: 553 tests in 33 files, 11 Playwright |
+| Stitch sample values | None in `src/` (UI §12) |
+
 ## Re-probe
 
 Thursday 24 December IST: the re-attempt window then includes a Sunday, so the Sunday error code can be recorded (the mock guesses `BAD_DATE`). The probe now also records whether an address write keeps an earlier booking (the contract doesn't say; the bot follows each write's answer either way).
 
 ## Next step
 
-1. The second Gate 6 confirmation pass: fix anything it finds, then mark the gate.
-2. UI §13: Live tracking (`/live`) and the tracking page (`/track/:token`) are done (above). Next Home (`/`). Telegram alongside if time allows.
+1. The second Gate 6 confirmation pass: fix its 4 findings (masking in Hindi and Tamil script and at a sentence start, promise-guard forms, a booking whose date has passed, judge coverage), then mark the gate.
+2. UI §13: Live tracking, the tracking page and Home are done (above). Telegram if time allows; the cut Home pieces after that.
 3. Re-run the hard set with the model once NVIDIA answers. First a 10-row `--only` run, to see that calls come back.
 4. Phase 7: tag v1.0 locally and ask before pushing.
 

@@ -13,8 +13,9 @@ import { ACTIONS, allows, type BrandRules } from "../core/brand.js";
 import type { Lang } from "../core/lang.js";
 import { computeMetrics, type MetricRow } from "../core/metrics.js";
 import type { OpType } from "../core/policy.js";
+import { istDate } from "../core/slots.js";
 import { addressText, promiseGuard } from "../core/templates.js";
-import { type ConversationView, display, LANDED, type LiveFeedItem, type LiveRow, type LiveView, type QueueRow, RTO_REASONS, type Source, stageCounts, trackerSteps } from "../core/view.js";
+import { type ConversationView, display, type HomeView, LANDED, type LiveFeedItem, type LiveRow, type LiveView, type QueueRow, RTO_REASONS, type Source, stageCounts, trackerSteps } from "../core/view.js";
 import { BrandConfig, withDefaults } from "./brands.js";
 import { chatToken } from "./crypto.js";
 import type { OutreachMode } from "./feed.js";
@@ -618,6 +619,58 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     );
     return c.json({ now: engine.now().toISOString(), total: open.length, rows, stages: stageCounts(rows.map((r) => r.steps)), feed } satisfies LiveView);
   });
+
+  // ---- Home (UI §7, §10): public, so numbers only, over every source but eval (what Live tracking shows ops) ------
+  // Double bookings come from the write ledger: a re-attempt the TMS accepted more than once without a replay (a lost
+  // answer was accepted too). The ledger holds one re-attempt per proposal, so this is what could go wrong.
+  // ponytail: one answer per 10 s by the engine's clock, so a busy or hostile page costs one read per 10 s.
+  const HOME: Source[] = ["live", "demo", "simulated"];
+  let home: { at: number; p: Promise<HomeView> } | null = null;
+  app.get("/home", async (c) => {
+    const at = engine.now().getTime();
+    if (!home || at - home.at >= 10_000) {
+      const p = homeView();
+      home = { at, p };
+      p.catch(() => {
+        if (home?.p === p) home = null;
+      });
+    }
+    return c.json(await home.p);
+  });
+  async function homeView(): Promise<HomeView> {
+    const day = `${istDate(engine.now())}T00:00:00+05:30`;
+    const [m, rows, doubles, today] = await Promise.all([
+      metricsFor(HOME, 0),
+      queueRows(HOME),
+      db.execute(sql`
+        select count(distinct d.tenant_id::text || ':' || d.awb)::int as n from (
+          select o.tenant_id, o.awb from tms_operations o
+          join conversations c on c.id = o.conversation_id
+          join timeline_events e on e.kind = 'tms_attempt' and e.detail ->> 'operation_id' = o.id::text
+          where c.source in ${HOME} and o.op_type = 'reattempt' and e.detail ->> 'status' in ('200', 'lost') and e.detail ->> 'replayed' = 'false'
+          group by o.id, o.tenant_id, o.awb having count(*) > 1
+        ) d`),
+      db.execute(sql`
+        select k, count(distinct id)::int as n from (
+          select o.op_type as k, o.conversation_id as id from tms_operations o join conversations c on c.id = o.conversation_id
+          where c.source in ${HOME} and o.status in ${[...LANDED]} and o.updated_at >= ${day}::timestamptz
+          union all
+          select e.kind, e.conversation_id from timeline_events e join conversations c on c.id = e.conversation_id
+          where c.source in ${HOME} and e.at >= ${day}::timestamptz
+            and (e.kind = 'opted_out' or (e.kind = 'needs_human' and e.detail ->> 'reason' = 'asked_for_human'))
+        ) x group by k`),
+    ]);
+    const open = rows.filter((r) => r.id !== null && r.phase !== "closed" && r.phase !== "stopped");
+    const n = (k: string) => Number(rowsOf(today).find((r) => r.k === k)?.n ?? 0);
+    return {
+      rescued: m.rescued.n,
+      contacted: m.contacted.n,
+      waiting: open.filter((r) => r.phase === "waiting" && !r.controlBy).length,
+      desk: open.filter((r) => r.phase === "needs_person" || r.controlBy).length,
+      doubles: Number(rowsOf(doubles)[0]?.n ?? 0),
+      today: { newTime: n("reattempt"), newAddress: n("address"), payOnline: n("payment-mode"), sendBack: n("rto"), person: n("needs_human"), stop: n("opted_out") },
+    };
+  }
 
   // ---- the live feed (section 12): ids of changed conversations; the page refetches them -------------------------
   const subs = new Set<(id: string) => void>();

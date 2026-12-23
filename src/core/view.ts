@@ -226,6 +226,16 @@ export interface LiveView {
   feed: LiveFeedItem[];
 }
 
+// ---- Home (UI §7, §10): the public page's figures, numbers only ----
+export interface HomeView {
+  rescued: number; // as Metrics counts them
+  contacted: number;
+  waiting: number; // open, the bot waiting on the customer
+  desk: number; // needs a person, or the desk holds it
+  doubles: number; // shipments whose re-attempt the TMS took twice for one proposal; should be 0
+  today: { newTime: number; newAddress: number; payOnline: number; sendBack: number; person: number; stop: number }; // customers, IST day
+}
+
 // ---- the Why panel (section 12): what was understood, by which rule, the proposal, the yes, the operation and its
 // key, each attempt, and whether the TMS replayed it ----
 export interface Why {

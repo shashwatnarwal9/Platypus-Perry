@@ -10,6 +10,7 @@ import { serve } from "@hono/node-server";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { DEFINITIONS, type Metrics, metricsPath } from "../../src/core/metrics.js";
 import type { Reading } from "../../src/core/parse.js";
+import type { HomeView } from "../../src/core/view.js";
 import { chatToken } from "../../src/server/crypto.js";
 import { handleInbound, startConversation } from "../../src/server/engine.js";
 import { poll } from "../../src/server/feed.js";
@@ -362,6 +363,50 @@ test("signed out: the sign-in page, a customer's chat and the tracking page", as
   await tp.getByRole("link", { name: tv.ui.change }).click();
   await expect(tp.locator('[data-author="bot"]').first()).toBeVisible();
   await tctx.close();
+  expect(problems).toEqual([]);
+});
+
+test("Home, signed out (UI §7, §10): the pilot's figures and nothing personal; the demo buttons open Try it and a test chat", async ({ browser }) => {
+  const figures = (await (await w.app.request("/api/home")).json()) as HomeView;
+  expect(figures.doubles).toBe(0); // UI §7: it should read 0
+  const problems: string[] = [];
+  for (const [name, width, height] of [
+    ["home-1440", 1440, 900],
+    ["home-1366", 1366, 768],
+    ["home-phone", 360, 760],
+  ] as const) {
+    const ctx = await browser.newContext({ viewport: { width, height } });
+    const page = await ctx.newPage();
+    await page.goto(`${base}/`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Every failed delivery gets a second chance.");
+    await expect(page.locator("dl dd")).toHaveText([figures.contacted, figures.waiting, figures.desk, figures.doubles].map(String));
+    await fonts(page);
+    await page.screenshot({ path: shot(name), fullPage: true });
+    expect.soft(await sideways(page), `${name} scrolls sideways`).toEqual([]);
+    problems.push(...(await axe(page, name)));
+    if (width === 1366) {
+      await page.setViewportSize({ width: 1280, height: 720 });
+      expect.soft(await sideways(page), "home scrolls sideways at 1280 × 720").toEqual([]);
+      const text = await page.locator("body").innerText(); // UI §10: no AWB, no name
+      expect(text).not.toContain(main.awb);
+      expect(text).not.toContain("Desk Flow");
+    }
+    await ctx.close();
+  }
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(`${base}/`);
+  await page.getByRole("button", { name: "Try the customer chat" }).click();
+  await expect(page).toHaveURL(/\/chat\/[^/]+$/);
+  const chat = (await (await w.app.request(`/api/chat/${new URL(page.url()).pathname.split("/").at(-1)}`)).json()) as { demo: boolean; ui: { demo: string } };
+  expect(chat.demo).toBe(true);
+  await expect(page.getByText(chat.ui.demo)).toBeVisible(); // "Demo · test parcel", in the chat's language
+  await expect(page.locator('[data-author="bot"]').first()).toBeVisible();
+  await page.goto(`${base}/`);
+  await page.getByRole("banner").getByRole("button", { name: "Try the demo" }).click();
+  await expect(page).toHaveURL(/\/try$/);
+  await expect(page.getByRole("button", { name: "Create a fresh sandbox NDR" })).toBeVisible();
+  await ctx.close();
   expect(problems).toEqual([]);
 });
 

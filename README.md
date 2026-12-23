@@ -17,7 +17,7 @@ When a courier can't deliver a parcel, the TMS raises a non-delivery report (NDR
 
 ## Demo, in five minutes
 
-1. Open `/signin` and choose **Demo access**.
+1. Open the home page and choose **Try the demo** (or `/signin`, then **Demo access**).
 2. **Try it.** Pick *Not reachable* and *Tamil*, then **Create a fresh sandbox NDR**. In the phone, reply `நாளை மாலை` ("tomorrow evening"). The bot reads the day and slot back in Tamil. Reply `ஆம்` ("yes"), and the timeline shows the re-attempt booked and confirmed by the TMS. The same works in Hindi: `कल शाम को भेज दीजिए`, then `हाँ`.
 3. **The pincode check.** Make a new test with *Address issue* and *English*. Reply `Flat 12, Lake View Apartments, near Shiv temple, 400001`. The TMS says it doesn't deliver to 400001, so the bot keeps the rest and asks for the pincode. Reply `400013`, then `yes`: the address is updated in the TMS.
 4. **Exactly once.** On a new test, turn on **Lose the TMS response** and book a day. The timeline shows the first attempt's response lost, the second sent with the same key and marked **Replayed** by the TMS, and one booking.
@@ -34,6 +34,8 @@ Demo access sees only test and simulated conversations. You can take one over, t
 | ![Metrics](docs/design/app/metrics-1440.png) | ![Customer chat](docs/design/app/chat-360.png) |
 | **Live tracking** | **Shipment report** |
 | ![Live tracking](docs/design/app/live-1440.png) | ![Shipment report](docs/design/app/report-1440.png) |
+| **Home** | **The tracking page** |
+| ![Home](docs/design/app/home-1440.png) | ![Tracking page](docs/design/app/track-360.png) |
 
 ## How it fits together
 
@@ -142,7 +144,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 
 ## Tests and evals
 
-- **552 tests in 32 files**, plus **10 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, the console's components, the desk flow in Chromium, axe on every screen, and no sideways scrolling at 1280 × 720 or on a phone. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
+- **553 tests in 33 files**, plus **11 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, the console's components, the desk flow in Chromium, axe on every screen, and no sideways scrolling at 1280 × 720 or on a phone. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
 - **The mock TMS** (`test/mock-tms/server.ts`) reproduces the measured contract: last-page appends, shifting pages, the 50 cap, clock-minute limits, tenant-wide keys that silently replay an old body, 409 after an opt-out. It can also fail reads with 500s and make writes that commit and then return 500, hang or drop. One contract suite runs on it in CI and against the live sandbox.
 
 | Eval (`docs/eval-report.md`) | Result |
