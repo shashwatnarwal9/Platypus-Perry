@@ -109,12 +109,28 @@ The contract suite (`test/contract/tms.contract.test.ts`, 18 checks) holds these
 
 201 with the full NDR item. Both NDRs made in the probe cloned the first seeded NDR: phone `91670•••21`, Mumbai address with pincode 400013, brand Wakefit, item Kurta, `cod_amount` 399, `attempt_no` 2, and remark "Phone switched off, no answer at door" whatever the reason code. `customer_name`, `reason_code` and `preferred_language` are taken as given: `NOPE` and `hinglish` were accepted. `attempted_at` is the creation time. Ids look like `NDRS71F55840`, AWBs like `DLVS2EA62A07`, matching `^DLVS[0-9A-F]{8}$`.
 
+## Webhook (`POST /v1/webhooks`)
+
+Registered on 23 Dec 2026, about 16:47 UTC, from inside the Fly Machine for the live tenant (key ending `337f`): 200 `{"url": "<the URL as sent>"}`. The URL, secret included, goes only to the TMS; the code read the secret from the Machine's environment and printed the reply with it replaced. That code is now `scripts/fly-webhook.mjs`. The reply holds no signing secret and the docs name none, so a signature couldn't be checked even if one came. The route trusts only the secret path segment and treats the body as a doorbell (section 8): it starts a poll, and the poll reads the NDR from the list.
+
+The first real event came 0.9 s after `POST /v1/sandbox/ndr` on that tenant (16:53:24.7 to 16:53:25.6 UTC). As the route's shape logger recorded it (values only for ids, the reason, the attempt and the time):
+
+```json
+{"event": "ndr.created", "data": {"ndr_id": "NDRSAC55E3D7", "awb": "DLVS17E4BEB1", "brand": "string",
+  "reason_code": "CUSTOMER_NOT_REACHABLE", "courier_remark": "string", "attempt_no": 2,
+  "attempted_at": "2026-12-23T16:53:24.745Z", "payment_mode": "string", "cod_amount": "number",
+  "customer": {"name": "string", "phone": "string", "preferred_language": "string"},
+  "address": {"line1": "string", "city": "string", "pincode": "string"},
+  "items": [{"sku": "string", "name": "string", "qty": "number"}]}}
+```
+
+`data` is the list item, field for field, so it carries the customer's name, phone and address; the route logs only the shape. Registering the same URL again (17:26 UTC) still gave one delivery for the next NDR, 0.8 s after it was made. Whether a new URL replaces the old one, and retries after a failed delivery, were not tested. A missed event costs at most a minute, because the poll finds a new NDR on the last page without it (T14).
+
 ## Not yet known
 
 - The code for a Sunday date: no Sunday was in the window (22 to 25 December). Re-probe on Thursday 24 December IST, when +3 is Sunday.
 - That the window moves at 00:00 IST: the probe ran at 03:5x UTC, when IST and UTC give the same date.
 - How the evaluators' TMS loses a write's response (5xx, hang or dropped connection). The sandbox never lost one.
-- The webhook payload and any signing. To be recorded at Gate 4.
 
 ## Differences from the spec
 

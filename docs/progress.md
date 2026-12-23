@@ -1,19 +1,19 @@
 # Progress
 
-Updated 23 December 2026: **Gate 6 passed.** After the reviewer's 11 findings were fixed, ten confirmation passes followed, each finding fixed or, for one negligible leftover, named in the README (below). The tenth found no regression and nothing outside the limits the README names. Every README command passed from a clean clone of the final code (below). The hard set with the model on the final code: 159/160, 0 unsafe; the miss was a model timeout (below). UI §13: Live tracking, the customer tracking page and Home are done. Next is Phase 7, which waits on Fly (your account and card).
+Updated 23 December 2026: **deployed on Fly, and every gate up to 6 passed.** `https://dellivery-ndr-rescue.fly.dev` runs `c219413` on one Machine in Singapore with Managed Postgres. On the public URL, T31 passes and `smoke` passes 12 of 12 with section 2's exact shapes; the webhook is registered and its first payload is in `docs/tms-contract.md`; the proxy cut none of the silent requests (`docs/decisions.md`). The five demo steps were rehearsed on production in Chromium, and a scan of the production logs found no personal data. Gate 6 passed earlier on 23 Dec after ten confirmation passes (below). Phase 7 is under way: the tag `v1.0` is local, waiting for your yes to push, and the 24-hour run ends at 17:03 UTC on 24 Dec.
 
 ## Gates
 
 | Gate | Status |
 |---|---|
-| 0 Ground truth | Open. Only the Fly items are left (flyctl, account, card). The NVIDIA call passed 22 Dec (below) |
+| 0 Ground truth | **Passed** 23 Dec: the Fly app and Postgres in `sin`, the card test (one Machine, still running after 10 minutes with no requests), the proxy measured with none of the silent requests cut, `/slow` removed, the reviewer's 6 findings handled (below). The NVIDIA call passed 22 Dec |
 | 1 Mock, client, ledger, feed | **Passed** 22 Dec: T01 to T05 and T07 to T13, contract suite on the mock and live, reviewer's 10 findings handled (below) |
-| 2 Agent and hooks, deployed | Code checks **pass** 22 Dec (below), reviewer's 7 findings fixed, bake-off done. Open: T31 and `smoke` against the public URL (Fly) |
+| 2 Agent and hooks, deployed | **Passed** 23 Dec: code checks 22 Dec (below), reviewer's 7 findings fixed, bake-off done; T31 and `smoke` pass on the public URL (below) |
 | 3 Hard set | **Passed** 22 Dec: 155/160 live with the model (96.9%), 0 unsafe, every miss explained, T24 on the hard set, reviewer's 8 findings handled (below). On the final code, with the model answering (23 Dec): 159/160, 0 unsafe; the miss was a model timeout |
-| 4 Feed, outreach, reminder, web chat | **Passed** 22 Dec: T14, T33 (also on a real Postgres), a fresh sandbox NDR's opener from the jobs alone in 93 s, one reminder then the desk, the web chat on a phone (Playwright, Pixel 7); reviewer's 7 findings handled (below). Open (Fly): register the webhook, record its first real payload |
+| 4 Feed, outreach, reminder, web chat | **Passed** 22 Dec: T14, T33 (also on a real Postgres), a fresh sandbox NDR's opener from the jobs alone in 93 s, one reminder then the desk, the web chat on a phone (Playwright, Pixel 7); reviewer's 7 findings handled (below). The webhook is registered (23 Dec), and its first real payload is in `docs/tms-contract.md` |
 | 5 Console | **Passed** 22 Dec: T29 and T30, the Playwright desk flow (filter, open, take over mid-turn, reply, book, hand back), axe on every page, no sideways scroll at 1280 × 720 or on a phone, screenshots of every screen checked beside Stitch; reviewer's 12 findings handled (below) |
 | 6 Brand config, docs, demo | **Passed** 23 Dec: brand config, the Brands screen, `npm run simulate`, the README, `docs/walkthrough.md`, the final `docs/discovery.md` (897 words) and the parser fix. The reviewer's 11 findings are fixed, each with a test that failed first. Ten confirmation passes followed, until it found no regression and nothing outside the README's named limits (below). Every README command passed from a clean clone of the final code (below) |
-| 7 Freeze | Not started |
+| 7 Freeze | Started 23 Dec: the final build is deployed, and the 24-hour run counts from 17:02:45 UTC (Next step, below) |
 
 ## Ready to push
 
@@ -64,12 +64,19 @@ Only `c000559` (the user's Initial commit, 22 Dec) is on GitHub. Everything afte
 - `e4b0bc4` chore: no sandbox phone number in our own files before the first push.
 - `8144970` docs: what the first push needs.
 - `2d7052b` docs: the first push is a fast-forward onto the Initial commit.
-- The commit that adds this line: chore: ignore local notes, dot-folders and OS files; the runbook names llm-ping.
+- `bb0df85` chore: ignore local notes, dot-folders and OS files; the runbook names llm-ping.
+- `35316f0` test: T31 on the public URL (scripts/t31.mjs).
+- `c219413` chore: remove the Gate 0 timing route.
+- `80972aa` test: scan production logs for personal data (scripts/scan-logs.mjs).
+- `2d75c75` test: smoke checks the hooks' exact shapes from outside.
+- `c646e12` chore: register the webhook from inside the Machine; --ha=false in the deploy line.
+- The commit that adds this line: docs: deployed on Fly; Gate 0 passed; T31, smoke, the webhook and the demo on production.
+- The tag `v1.0`, on that commit.
 
 ## Owed by the user
 
-Blocking:
-1. Fly: install flyctl (`pwsh -Command "iwr https://fly.io/install.ps1 -useb | iex"`), `fly auth login`, a card on the account. Blocks Gate 0, deploys, T31 and `smoke` against the public URL.
+Blocking, now done:
+1. ~~Fly~~ Done 23 Dec: flyctl installed and signed in, the card verified, the app deployed (`docs/decisions.md`).
 2. ~~NVIDIA key~~ Done: `LLM_API_KEY` is in the git-ignored `.env` (never read; scripts load it with `node --env-file=.env`). The ping answered 200, so there was no 401 or 403. The key was also pasted into the chat twice, so it sits in this session's local transcript. Worth regenerating after the submission.
 
 Not blocking:
@@ -93,12 +100,12 @@ Questions for Ritu are in `docs/discovery.md`.
 ## Phase 0
 
 - [x] Pack read; discovery draft (`docs/discovery.md`, under 900 words, unit-tested); TMS probe (`docs/tms-contract.md`); NVIDIA `GET /v1/models`; scaffold.
-- [ ] Create the Fly app and Postgres (`dellivery-ndr-rescue`, `dellivery-ndr-rescue-db`, region `sin`), attach. Needs item 1 above.
-- [ ] First deploy; the hello page reaches Postgres.
+- [x] Create the Fly app and Postgres (`dellivery-ndr-rescue`, `dellivery-ndr-rescue-db`, region `sin`), attach. 23 Dec: `fly apps create`, `fly mpg create --plan dev-256` ($4 a month), `fly mpg attach`.
+- [x] First deploy; the hello page reaches Postgres. 23 Dec, `bb0df85`: the migration ran as the release command, and `/api/health` gave `{"commit":"bb0df85","uptime_s":23,"database":"ok","tms_last_contact":null,"llm_configured":true,"hooks":true}`.
 - [x] `node --env-file=.env scripts/llm-ping.mjs` on 22 Dec: `{"status":200,"model":"nvidia/nemotron-3.5-super-vl-120b-a12b","ms":575,"reply":"pong","reasoning_tokens":0}`.
-- [ ] `fly status` shows one Machine, still running 10 minutes after the last request.
-- [ ] Measure a 55 s silent request through Fly's proxy, with and without keep-alive; write it down; remove `/slow`.
-- [ ] Reviewer at the gate.
+- [x] `fly status` shows one Machine, still running 10 minutes after the last request. 23 Dec: no request reached the app from 17:03:30 to 17:13:41 UTC. Then `fly status` showed one Machine (`6834e12be47398`, started, 1 of 1 checks passing), its event log had no stop since the start at 17:02:40, and `/api/health` gave `uptime_s` 666, with the TMS last contacted 4 s before. The logs in that window hold only outreach's openers: no hook, webhook or customer message. The final smoke started after the check, at 17:14:08.
+- [x] Measure a 55 s silent request through Fly's proxy, with and without keep-alive; write it down; remove `/slow`. 23 Dec, from India: silent for 55 s, 200 at 55.3 s; with the keep-alive, the first newline at 10.3 s and the JSON at 55.3 s; silent for 65 s, 200 at 65.3 s. None was cut (`docs/decisions.md`). The route is gone in `c219413` (`/api/slow` gives 404).
+- [x] Reviewer at the gate, 23 Dec, on the Fly items, T31, smoke and the webhook. 6 findings. One didn't hold: the card test and the final smoke did not overlap (above). Fixed: two stale lines here; `smoke` now checks section 2's exact shapes from outside (a copy expecting one more field failed 0 of 12, the script passed 12 of 12); "the secret never left Fly" in `docs/tms-contract.md` was wrong, since registering sends it to the TMS; a stale Phase 4 line; and the runbook had no deploy steps and no way to register the webhook again after a key rotation, so it now has both (`scripts/fly-webhook.mjs`).
 
 ## Phase 1 (Gate 1 passed)
 
@@ -140,8 +147,8 @@ Mutation checks: payload-hash keys fail T09; no verify step fails both T10s; a p
 | `npm run eval -- samples` | **1200/1200** (300 each on Monday, Thursday, Friday, Saturday), 0 unsafe, rules only (no key yet). Reply language 1112/1116: the 4 are CONV225 on each day, a customer labelled Hinglish who typed only STOP, so the goodbye stays in the opener's English, as §9.3 says for STOP |
 | `npm run eval -- chaos` | **224/224** writing conversations, 0 duplicates, 0 unsafe; seed 7 injected 103 failed reads and 80 lost write responses. Seeds 11 and 23 also clean |
 | T06, T15 to T28, T32, T34 | pass: `npm run verify` exit 0, 20 files, 299 tests (lint 1 old info in `probe-tms.mjs`) |
-| `smoke` | 12/12 against a local server and the **live sandbox TMS** (4 languages, one pincode from another city, 2 opt-outs); not yet against the public URL |
-| T31, `smoke` on the public URL | wait on Fly |
+| `smoke` | 12/12 against a local server and the **live sandbox TMS** (4 languages, one pincode from another city, 2 opt-outs). On the public URL, 23 Dec: 12/12, hook latency p50 293 ms, max 47.0 s (a turn that waited out the minute that smoke and the site share on one key) |
+| T31 on the public URL | **pass** 23 Dec, `node scripts/t31.mjs --url https://dellivery-ndr-rescue.fly.dev`: the burn got 30 answers and 5 refusals (`Retry-After` 57 s); the yes came back 200 after 48.6 s, behind 4 keep-alive newlines, as valid JSON ("Done. Your order will be delivered on Thu, 24 Dec, in the evening."); the TMS shows 24 Dec evening and one `REATTEMPT_SCHEDULED` |
 | Bake-off | Done: Nemotron Super primary (51/60 with all four right), Qwen fallback (46/60); `docs/bakeoff.md` and `docs/decisions.md` |
 | `samples --force-llm` | See Phase 3 |
 
@@ -226,7 +233,7 @@ Masking: the very first live run started while address masking was briefly loose
 - T33, two app processes on one database: one opener per NDR, one reminder each, one write per decision. Passes on PGlite and on a real Postgres 17, where it found two Date parameters postgres.js 4 couldn't type (now cast).
 - Jobs in `main.ts` for the live tenant (`TMS_API_KEY`): poll every 60 s (carries a page it couldn't read to its next run), outreach every 30 s, sweep hourly. Webhook doorbell `POST /api/tms/webhook/<WEBHOOK_SECRET>`: runs the poll now, at most once in 20 s, logs only the payload's shape (keys and types; values only for ids and times). Four more mutations caught.
 - Smoke run of `main.ts` against the mock TMS and a real Postgres, nobody touching it: two openers at 91 s from the jobs alone, a third 29 s after a doorbell ring, wrong secret 404, one bot line per NDR.
-- Needs Fly: register the webhook, record its first real payload (masked) in `docs/tms-contract.md`.
+- The webhook, on Fly (23 Dec): registered from inside the Machine, and its first real payload, masked, is in `docs/tms-contract.md`.
 
 ### Gate 4 review (7 findings)
 
@@ -285,7 +292,7 @@ Notes:
 
 Every fix has a test that failed for the reviewer's reason first. Where a check was never seen failing that way (4's late confirmation, written after the fix; 6's time to resolve, behind the first failing line; 7, where the code was right and only the check was missing), a mutation showed it fails. Decisions: `docs/decisions.md`, "Gate 5 review fixes".
 
-## Phase 6 (in progress)
+## Phase 6 (Gate 6 passed)
 
 ### Brand config and the Brands screen (§13, G2), 23 Dec
 
@@ -562,14 +569,26 @@ Decisions: `docs/decisions.md`, "Live tracking (UI §7)".
 | `npm run verify` | exit 0: 553 tests in 33 files, 11 Playwright |
 | Stitch sample values | None in `src/` (UI §12) |
 
+## Phase 7 (freeze)
+
+| Check | Result, 23 Dec |
+|---|---|
+| Final build | `c219413` on Machine `6834e12be47398` (version 3), deployed with `--ha=false` at 17:02 UTC. The blue-green deploy destroyed the old Machine, so there is one |
+| `smoke` on production | 12/12 at 17:14 UTC, hook latency p50 279 ms, max 38.3 s |
+| The model in production | A turn with a negation ("not tomorrow, I'm away. maybe the day after, in the evening?") was read by `nvidia/nemotron-3.5-super-vl-120b-a12b` and answered in 2.5 s with Fri, 25 Dec, evening, and a request to confirm |
+| Production logs scanned (section 19) | `node scripts/scan-logs.mjs` on 306 lines: 16:50 to 16:54 UTC (the webhook, 40 openers) and 17:04 to 17:15 UTC (the final smoke: 22 customer messages, 149 bot messages, 34 hook calls). No pack name, phone or street line, no sandbox name or phone, none of smoke's phrases, no key or `Authorization` header, no phone-shaped number |
+| `smoke` with exact shapes | 12/12 at 17:25 UTC: every start answered exactly `{conversation_id, messages}` and every message exactly `{messages}`, each message `{text}`. Hook latency p50 288 ms, max 42.6 s |
+| The webhook, registered again | `node scripts/fly-webhook.mjs` at 17:26 UTC: 200, the same URL. The next NDR on the live tenant got one delivery, 0.8 s after it was made |
+| Demo rehearsal | The README's five steps on production in Chromium (Playwright), 17:20 UTC. Try the demo; Tamil "நாளை மாலை", the read-back in Tamil script, "ஆம்", re-attempt booked; the pincode check (400001 refused, 400013, address updated); Lose the TMS response (attempt 1 lost, attempt 2 same key, Replayed, one booking); Queue, a conversation, Live tracking, Metrics, Brands. All passed. The first run's step 4 timed out on the rehearsal script's selector: the tracker's hidden phone layout holds the first Replayed chip. The screenshot shows both visible chips, and the rerun passed |
+| 24-hour run | From 17:02:45 UTC; check from 17:03 UTC on 24 Dec (Next step, below) |
+
 ## Re-probe
 
 Thursday 24 December IST: the re-attempt window then includes a Sunday, so the Sunday error code can be recorded (the mock guesses `BAD_DATE`). Whether an address write keeps an earlier booking is measured already: it does (the probe from the clean clone of the final code, 23 Dec; `docs/tms-contract.md`). The bot follows each write's answer either way.
 
 ## Next step
 
-1. Phase 7 (freeze): the smoke test on production, then tag `v1.0` locally and ask before pushing it, then rehearse the demo. The smoke test and the tag wait on Fly (below), because `/slow` has to go before the tag.
-2. The Thursday re-probe, from 18:30 UTC on 23 Dec: the Sunday code.
-3. UI §13: Telegram if you send a bot token (Owed by the user, item 9). The cut Home pieces stay cut.
-
-When Fly is ready: deploy, the Gate 0 checks, T31 and `smoke` on the public URL, the webhook registration, and remove `/slow` (`src/server/main.ts`).
+1. Phase 7 (freeze): the final smoke test on production with a scan of its logs, then tag `v1.0` locally and ask before pushing it, then rehearse the demo. No deploys after the tag unless something is broken.
+2. The 24-hour run (section 19): Machine `6834e12be47398` started at 17:02:45 UTC on 23 Dec. From 17:03 UTC on 24 Dec, check that `/api/health` shows `uptime_s` of at least 86,400, and that the live key's `tms_rate` rows show no gap of more than two minutes (each poll counts a call there, and the rows are never deleted).
+3. The Thursday re-probe, from 18:30 UTC on 23 Dec: the Sunday code.
+4. UI §13: Telegram if you send a bot token (Owed by the user, item 9). The cut Home pieces stay cut.

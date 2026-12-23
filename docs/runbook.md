@@ -59,6 +59,20 @@ What you see: openers arriving later than 30 minutes after the failed attempt.
 
 What to do: keep `OUTREACH_MODE=fresh`, the default, rather than `all`. The limit is structural: one key handles roughly 450 to 900 NDRs an hour (`docs/discovery.md`). A national rollout needs a higher limit or a key per brand from the TMS team.
 
+## Deploy
+
+The first time (23 Dec 2026, flyctl 0.5.40), from the repo folder:
+
+1. `fly apps create dellivery-ndr-rescue --org personal`
+2. `fly mpg create --name dellivery-ndr-rescue-db --org personal --region sin --plan dev-256`. Without `--plan` and without a terminal it picks Basic, $38 a month; `dev-256` is the $4 one.
+3. `fly mpg attach <cluster id> --app dellivery-ndr-rescue --hide-connection-string` sets `DATABASE_URL` without printing its password.
+4. `node --env-file=.env scripts/fly-secrets.mjs` stages the other secrets.
+5. `fly deploy --ha=false --build-arg GIT_COMMIT=$(git rev-parse --short HEAD)`. The release command runs the migrations first.
+6. `node scripts/fly-webhook.mjs` registers the TMS webhook from inside the Machine. Run again with the same URL (23 Dec), the next NDR still got one delivery.
+7. Check: `/api/health` shows the commit and `database: ok`, `fly status` shows one Machine, then `npm run smoke -- --url https://dellivery-ndr-rescue.fly.dev` and `node scripts/t31.mjs --url https://dellivery-ndr-rescue.fly.dev`.
+
+Later deploys are step 5, then step 7's checks. A blue-green deploy starts the new Machine, waits for its health check, then stops the old one, which finishes its turns on SIGTERM, so there is one Machine again. Any deploy or `fly secrets set` restarts the app.
+
 ## Roll back a deploy
 
 1. `fly releases --image` lists each release with its image.
@@ -74,8 +88,8 @@ Migrations only add tables and columns, so older code runs on the newer schema. 
 | `LLM_API_KEY` | `fly secrets set LLM_API_KEY=...` | Restart; nothing else |
 | `OPS_PASSWORD` | `fly secrets set OPS_PASSWORD=...` | New sign-ins need it; sessions already open last up to 12 hours |
 | `SESSION_SECRET` | `fly secrets set SESSION_SECRET=...` | Everyone signs in again |
-| `WEBHOOK_SECRET` | Set it, then register the new webhook URL with the TMS | The old URL answers 404 |
-| `TMS_API_KEY` (live) | Set it | A new key is a new tenant. Open conversations keep writing with the old key, which is stored encrypted, so revoke the old key only after they close |
+| `WEBHOOK_SECRET` | Set it, then `node scripts/fly-webhook.mjs` to register the new URL with the TMS | The old URL answers 404; the poll still finds every NDR within a minute |
+| `TMS_API_KEY` (live) | Set it, then `node scripts/fly-webhook.mjs`: the webhook belongs to the old tenant | A new key is a new tenant. Open conversations keep writing with the old key, which is stored encrypted, so revoke the old key only after they close |
 | `APP_ENCRYPTION_KEY` | **Don't**, without a migration | It derives the key that decrypts stored TMS keys and the keyed hashes of phones and AWBs. A new value makes stored keys unreadable, and opt-outs stop matching the customers who sent STOP. A rotation needs a script that re-seals and re-hashes with both values loaded. It isn't written |
 
 ## Turn outreach off

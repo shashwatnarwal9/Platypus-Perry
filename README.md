@@ -2,7 +2,7 @@
 
 When a courier can't deliver a parcel, the TMS raises a non-delivery report (NDR). This service messages the customer within minutes, in their own language, finds out what went wrong, writes the fix to the TMS once the customer says yes, and hands the hard cases to the desk. It was built for Dellivery's pilot: 2,000 NDRs a day, a 31% return rate, and a 40-person desk that can't call everyone.
 
-**Live:** `https://dellivery-ndr-rescue.fly.dev`. Not deployed yet: the Fly account is still to be set up (`docs/progress.md`). On the console's sign-in page, **Demo access** needs no password.
+**Live:** `https://dellivery-ndr-rescue.fly.dev`, one Machine in Singapore. On the console's sign-in page, **Demo access** needs no password.
 
 ## What it does
 
@@ -95,8 +95,11 @@ Other commands:
 | `npm run probe` | Re-measures the live TMS (`docs/tms-contract.md`). Makes 2 sandbox tenants, about 5 minutes |
 | `npm run fetch-pack` | Downloads the pilot pack into git-ignored `data/pack/` |
 | `npm run templates-review` | Writes `docs/templates-review.md`, every customer message in every language, for native readers |
+| `npm run smoke -- --url <site>` | 12 conversations in four languages through a deployed site's eval hooks, each checked in the live sandbox TMS |
+| `node scripts/t31.mjs --url <site>` | T31: uses up a sandbox key's minute, then confirms, so the turn waits out a 429 behind the keep-alive; checks the JSON and the TMS |
+| `node scripts/scan-logs.mjs <log file> data/pack/ndr_events.jsonl` | Scans production logs captured with `fly logs` for the pack's names, phones and streets, sandbox names, smoke's phrases and keys; prints counts only |
 
-Deploying: `docs/runbook.md` and `fly.toml`. Secrets go in with `node --env-file=.env scripts/fly-secrets.mjs`.
+Deploying: `docs/runbook.md` (Deploy) and `fly.toml`. Secrets go in with `node --env-file=.env scripts/fly-secrets.mjs`.
 
 ## Settings
 
@@ -146,6 +149,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 
 - **572 tests in 33 files**, plus **11 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, the console's components, the desk flow in Chromium, axe on every screen, and no sideways scrolling at 1280 × 720 or on a phone. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
 - **The mock TMS** (`test/mock-tms/server.ts`) reproduces the measured contract: last-page appends, shifting pages, the 50 cap, clock-minute limits, tenant-wide keys that silently replay an old body, 409 after an opt-out. It can also fail reads with 500s and make writes that commit and then return 500, hang or drop. One contract suite runs on it in CI and against the live sandbox.
+- **On the public URL** (23 Dec): `smoke` 12 of 12 in four languages, hook latency p50 293 ms. T31: a turn that waited out a 429 answered valid JSON after 48.6 s, and the TMS shows one booking. A request silent for 65 s still came through Fly's proxy (`docs/decisions.md`).
 
 | Eval (`docs/eval-report.md`) | Result |
 |---|---|
@@ -174,7 +178,6 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 
 ## Known limits
 
-- **Not deployed yet.** The Fly account is pending, so the public URL, the webhook registration and the smoke run against it are still to come.
 - **Web chat only.** Customers get a signed chat link. WhatsApp needs approved templates for the opener and for anything sent more than 24 hours after the customer's last message.
 - **The LLM is on a free evaluation key.** 40 calls a minute for the whole account and evaluation use only, so production needs a paid endpoint. Without the model, the rules still read most messages; the rest get a clarifying question or go to the desk.
 - **The quota caps the rollout.** At 30 TMS calls a minute per key and 2 to 4 calls an NDR, one key handles about 450 to 900 NDRs an hour. National rollout needs a higher limit or a key per brand (`docs/discovery.md`).
