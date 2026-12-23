@@ -811,3 +811,19 @@ describe("a booking whose day has passed is no booking", () => {
     expect(ids).not.toContain("done.reattempt");
   });
 });
+
+// Third confirmation pass: a booking made in the conversation passes too, and "when will it come?" mustn't name it.
+describe("asked when, a day that has passed is no booking", () => {
+  it("names the booking while it's ahead, and not once its day has gone", async () => {
+    const c = await begin();
+    await c.say("tomorrow evening");
+    await c.say("yes");
+    await c.say("when will it come?");
+    expect(await lastIds(c.id)).toContain("why.booked");
+    w.at("2026-12-23T05:00:10Z");
+    await c.say("when will it come?");
+    const ids = await lastIds(c.id);
+    expect(ids).not.toContain("why.booked");
+    expect(ids).toContain("info.not_booked");
+  });
+});

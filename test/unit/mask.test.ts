@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { mask, unmask } from "../../src/core/mask.js";
+import { mask, NAMES, unmask } from "../../src/core/mask.js";
+import { render, TEMPLATE_IDS } from "../../src/core/templates.js";
 
 const known = { name: "Kavya Sharma", phone: "9167021521", line1: "108, Civil Lines", pincode: "400013", city: "Mumbai" };
 
@@ -35,7 +36,7 @@ describe("PII masking before the LLM (section 11.1)", () => {
   // Gate 6 second confirmation pass, finding 1: Hindi and Tamil have no capital letters, and our name list is Latin.
   it("a name in Devanagari or Tamil, or a rare one starting a sentence, is masked when something marks it as a name", () => {
     const rahul = { name: "Rahul Verma" };
-    // The customer's own name, in their script: it has the TMS name's outline.
+    // The customer's own name, in their script: it sounds like the TMS name.
     expect(mask("मैं राहुल वर्मा बोल रहा हूँ, मेरे भाई ने ऑर्डर किया था, भेज दीजिए", rahul).masked).toBe("मैं ⟦NAME1⟧ ⟦NAME2⟧ बोल रहा हूँ, मेरे भाई ने ऑर्डर किया था, भेज दीजिए");
     expect(mask("राहुल को दे देना", rahul).masked).toBe("⟦NAME1⟧ को दे देना");
     expect(mask("கார்த்திக் வீட்டில் இல்லை", { name: "Karthik Raman" }).masked).toBe("⟦NAME1⟧ வீட்டில் இல்லை");
@@ -44,6 +45,62 @@ describe("PII masking before the LLM (section 11.1)", () => {
     expect(mask("Gurmeet bol raha hoon, kal shaam bhej do", known).masked).toBe("⟦NAME1⟧ bol raha hoon, kal shaam bhej do");
     expect(mask("मेरे भाई सुरेश ने मंगवाया था", known).masked).toBe("मेरे भाई ⟦NAME1⟧ ने मंगवाया था");
     expect(mask("mere bhai gurmeet ne order kiya tha", known).masked).toBe("mere bhai ⟦NAME1⟧ ne order kiya tha");
+  });
+
+  // Third confirmation pass: spellings the sound match missed, and common words it took for names.
+  it("the TMS name's sound survives a final y, ng and ny, and a Tamil case ending", () => {
+    expect(mask("पांडे जी घर पर नहीं थे, कल शाम भेज दो", { name: "Ravi Pandey" }).masked).toBe("⟦NAME1⟧ जी घर पर नहीं थे, कल शाम भेज दो");
+    expect(mask("दुबे जी को दे देना", { name: "Amit Dubey" }).masked).toBe("⟦NAME1⟧ जी को दे देना");
+    expect(mask("ரெட்டி வீட்டில் இல்லை", { name: "Suresh Reddy" }).masked).toBe("⟦NAME1⟧ வீட்டில் இல்லை");
+    expect(mask("संगीता घर पर नहीं है", { name: "Sangeeta Rao" }).masked).toBe("⟦NAME1⟧ घर पर नहीं है");
+    expect(mask("अनन्या को दे देना", { name: "Ananya Iyer" }).masked).toBe("⟦NAME1⟧ को दे देना");
+    expect(mask("ராமனுக்கு கொடுங்கள்", { name: "Karthik Raman" }).masked).toBe("⟦NAME1⟧ கொடுங்கள்");
+    expect(mask("சுகன்யாவுக்கு கொடுங்கள்", { name: "Suganya Raman" }).masked).toBe("⟦NAME1⟧ கொடுங்கள்"); // after the glide வ்
+    expect(mask("सिंह जी घर पर नहीं हैं", { name: "Harpreet Singh" }).masked).toBe("⟦NAME1⟧ जी घर पर नहीं हैं");
+  });
+
+  it("the sound key allows the vowels each script writes and Latin leaves out, and the other way round", () => {
+    const masks = (w: string, name: string) => mask(`${w} घर पर नहीं है`, { name }).masked.startsWith("⟦NAME");
+    for (const [w, name] of [
+      ["वर्मा", "Ankit Verma"], // Latin e for Hindi's unwritten a, no cue needed
+      ["रजनीश", "Rajnish Rao"], // and the a Latin drops
+      ["पाण्डेय", "Ravi Pandey"], // the y kept
+      ["श्रीनिवास", "Srinivas Rao"], // sr is shr
+      ["नायर", "Divya Nair"], // ai is a and y
+      ["अंबिका", "Ambika Das"], // a nasal before b is an m
+      ["பிரியா", "Priya Raman"], // Tamil's vowel inside a cluster
+      ["கிருஷ்ணா", "Krishna Rao"],
+      ["சானியா", "Sania Mirza"], // the glide between two vowels
+    ] as const)
+      expect(masks(w, name), `${w} for ${name}`).toBe(true);
+  });
+
+  it("words that sound like a name part, or sit before \"bol raha\", stay when they are ordinary words", () => {
+    expect(mask("मेरा पार्सल कहाँ है?", { name: "Imran Khan" }).masked).toBe("मेरा पार्सल कहाँ है?");
+    expect(mask("उसने लेने से मना कर दिया", { name: "Meena Das" }).masked).toBe("उसने लेने से मना कर दिया");
+    expect(mask("पैसा तैयार है, बस कल भेज दो", { name: "Pooja Shah" }).masked).toBe("पैसा तैयार है, बस कल भेज दो");
+    expect(mask("कूरियर वाला बोल रहा था कि घर पर कोई नहीं था", known).masked).toBe("कूरियर वाला बोल रहा था कि घर पर कोई नहीं था");
+    // Hindi script keeps k, g and h (and t and d, s and sh) apart, so Rekha is not रहा and Akash is not कैसा.
+    expect(mask("मैं बोल रहा हूँ, कैसा चल रहा है?", { name: "Rekha Akash" }).masked).toBe("मैं बोल रहा हूँ, कैसा चल रहा है?");
+    // In Tamil a long word starts with a name only with a case ending after it, and common words stay.
+    expect(mask("நான் தேர்ந்தெடுத்தேன், மெட்ரோவில் வருகிறேன்", { name: "Tarun Mathur" }).masked).toBe("நான் தேர்ந்தெடுத்தேன், மெட்ரோவில் வருகிறேன்");
+    expect(mask("இந்த பார்சல் ஆனால் நாளை வேண்டும்", { name: "Anitha Anil" }).masked).toBe("இந்த பார்சல் ஆனால் நாளை வேண்டும்");
+    // The vowels tell them apart: करना is not Karan, मन is not Aman (whose first vowel Hindi writes), साथ is not Sita.
+    for (const [t, name] of [
+      ["आज मत करना, कल डिलीवरी करें", "Karan Kiran"],
+      ["ठीक है मान लिया, मन नहीं था", "Aman Gupta"],
+      ["साथ में पैसे दूँगा", "Sita Sethi"],
+      ["தேவை இல்லை, நாளை வேண்டாம்", "Dev Anand"], // Dev with the object ending would be தேவை, "need"
+    ] as const)
+      expect(mask(t, { name }).masked, t).toBe(t);
+  });
+
+  it("no bundled name, as the customer's name, takes a word from our own Hindi or Tamil wording", () => {
+    const wording = (["hi", "ta"] as const).flatMap((lang) => TEMPLATE_IDS.map((id) => render(lang, [id]).text)).join("\n");
+    for (const name of NAMES) {
+      const taken = Object.entries(mask(wording, { name }).spans).filter(([p]) => p.startsWith("⟦NAME")).map(([, w]) => w);
+      expect(taken, name).toEqual([]);
+    }
   });
 
   it("the name cues leave ordinary words alone (hard-set phrases among them)", () => {
@@ -56,7 +113,7 @@ describe("PII masking before the LLM (section 11.1)", () => {
       "galat number hai bhai, yahan koi nahi rehti",
     ])
       expect(mask(t, known).masked).toBe(t);
-    expect(mask("कल मत भेजो", { name: "Amit Shah" }).masked).toBe("कल मत भेजो"); // "मत" has Amit's outline, and is a word we read
+    expect(mask("कल मत भेजो", { name: "Amit Shah" }).masked).toBe("कल मत भेजो"); // "मत" is a word we read
   });
 
   it("leaves ordinary messages alone", () => {

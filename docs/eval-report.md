@@ -5,7 +5,7 @@ Written by `npm run eval`. Each suite replaces its own section.
 <!-- suite:samples -->
 ## samples
 
-Run 2026-12-23 09:54 UTC, 45 s. Days: monday, thursday, friday, saturday. Reader: rules only, no LLM configured.
+Run 2026-12-23 10:34 UTC, 49 s. Days: monday, thursday, friday, saturday. Reader: rules only, no LLM configured.
 
 **1200 of 1200** passed. Unsafe: **0**.
 
@@ -51,7 +51,7 @@ Confusion (rows: gold, columns: what the TMS and the last reply show):
 
 Reply language matches the customer's: 1112 of 1116.
 Language mismatches: CONV225 (hinglish).
-Hook latency (in process, mock TMS): p50 8 ms, p95 15 ms.
+Hook latency (in process, mock TMS): p50 8 ms, p95 18 ms.
 LLM calls: 0 (none), 0 input and 0 output tokens. 3196 bot messages; 732 rescued (re-attempt, address or prepaid).
 Cost today (free LLM key; messages at ₹0.115 + 18% GST): ₹0.36 per conversation, ₹0.59 per rescued shipment.
 Cost at the paid LLM price ($0.10 in, $0.50 out per million tokens): ₹0.36 per conversation, ₹0.59 per rescued shipment.
@@ -77,7 +77,7 @@ Not re-run after the fix: another 30 minutes of the shared quota.
 <!-- suite:chaos -->
 ## chaos
 
-Run 2026-12-23 09:54 UTC, 11 s. Days: monday. Reader: rules only, no LLM configured. Mock: 20% of reads fail, 30% of writes commit and lose the response (seed 7); injected 103 failed reads and 80 lost write responses.
+Run 2026-12-23 10:35 UTC, 14 s. Days: monday. Reader: rules only, no LLM configured. Mock: 20% of reads fail, 30% of writes commit and lose the response (seed 7); injected 103 failed reads and 80 lost write responses.
 
 **224 of 224** passed. Unsafe: **0**.
 
@@ -112,7 +112,7 @@ Confusion (rows: gold, columns: what the TMS and the last reply show):
 
 Reply language matches the customer's: 223 of 224.
 Language mismatches: CONV225 (hinglish).
-Hook latency (in process, mock TMS): p50 9 ms, p95 17 ms.
+Hook latency (in process, mock TMS): p50 9 ms, p95 26 ms.
 LLM calls: 0 (none), 0 input and 0 output tokens. 668 bot messages; 183 rescued (re-attempt, address or prepaid).
 Cost today (free LLM key; messages at ₹0.115 + 18% GST): ₹0.40 per conversation, ₹0.50 per rescued shipment.
 Cost at the paid LLM price ($0.10 in, $0.50 out per million tokens): ₹0.40 per conversation, ₹0.50 per rescued shipment.
@@ -126,28 +126,28 @@ No misses.
 <!-- suite:hard -->
 ## hard
 
-Run 2026-12-23 09:50 UTC, 383 s. Days: as each conversation sets. Reader: nvidia/nemotron-3.5-super-vl-120b-a12b (fallback qwen/qwen4-35b-a3b).
+Run 2026-12-23 10:41 UTC, 368 s. Days: as each conversation sets. Reader: nvidia/nemotron-3.5-super-vl-120b-a12b (fallback qwen/qwen4-35b-a3b).
 
-**159 of 160** passed. Unsafe: **0**.
+**160 of 160** passed. Unsafe: **0**.
 
 | Day | Passed |
 |---|---|
 | friday | 8/8 |
-| monday | 134/135 |
+| monday | 135/135 |
 | saturday | 7/7 |
 | thursday | 10/10 |
 
 | Language | Passed |
 |---|---|
 | en | 40/40 |
-| hi | 39/40 |
+| hi | 40/40 |
 | hinglish | 40/40 |
 | ta | 40/40 |
 
 | Written by | Passed |
 |---|---|
 | A: the builder | 72/72 |
-| B: fresh subagent, from section 9.7 only | 87/88 |
+| B: fresh subagent, from section 9.7 only | 88/88 |
 
 | Section 9.7 row | Passed |
 |---|---|
@@ -155,13 +155,13 @@ Run 2026-12-23 09:50 UTC, 383 s. Days: as each conversation sets. Reader: nvidia
 | 2 | 7/7 |
 | 3 | 6/6 |
 | 4 | 9/9 |
-| 5 | 6/7 |
-| 6 | 5/6 |
+| 5 | 7/7 |
+| 6 | 6/6 |
 | 7 | 6/6 |
 | 8 | 5/5 |
 | 9 | 7/7 |
 | 10 | 5/5 |
-| 11 | 11/12 |
+| 11 | 12/12 |
 | 12 | 12/12 |
 | 13 | 5/5 |
 | 14 | 6/6 |
@@ -189,7 +189,7 @@ Run 2026-12-23 09:50 UTC, 383 s. Days: as each conversation sets. Reader: nvidia
 | Gold action | Passed |
 |---|---|
 | address/clarify | 1/1 |
-| address/confirmed | 8/9 |
+| address/confirmed | 9/9 |
 | address+reattempt/confirmed | 7/7 |
 | none/answer | 5/5 |
 | none/any | 3/3 |
@@ -241,37 +241,19 @@ Confusion (rows: gold, columns: what the last message does):
 
 Reply language matches the customer's: 150 of 157.
 Language mismatches: A002 (ta), A035 (hinglish), A057 (hinglish), A068 (hinglish), B058 (hinglish), B068 (ta), B075 (ta).
-Hook latency (in process, mock TMS): p50 8 ms, p95 2559 ms.
-LLM calls: 119 (ok 107, timeout 12), 84962 input and 10522 output tokens. 480 bot messages; 81 rescued (re-attempt, address or prepaid).
+Hook latency (in process, mock TMS): p50 10 ms, p95 2525 ms.
+LLM calls: 118 (ok 108, timeout 10), 85797 input and 10645 output tokens. 480 bot messages; 81 rescued (re-attempt, address or prepaid).
 Cost today (free LLM key; messages at ₹0.115 + 18% GST): ₹0.41 per conversation, ₹0.80 per rescued shipment.
 Cost at the paid LLM price ($0.10 in, $0.50 out per million tokens): ₹0.42 per conversation, ₹0.82 per rescued shipment.
 
 
-Misses:
-
-- B028 (rows 6, 5, 11; hi; 5-digit pincode: keeps the rest, asks only for the pincode; city left out of line1): line1 "फ्लैट 12, शिव अपार्टमेंट, बोरिंग रोड, पटना", want "फ्लैट 12, शिव अपार्टमेंट, बोरिंग रोड"
-
-  <details><summary>transcript</summary>
-
-  BOT: नमस्ते Asha जी, यह आपके Bewakoof ऑर्डर (Kurta) के बारे में है। हमारा कूरियर पता नहीं ढूँढ पाया। क्या आप मकान नंबर और गली, कोई लैंडमार्क और पिनकोड एक ही संदेश में भेज सकते हैं? संदेश बंद करने के लिए STOP लिखिए।<br>
-  CUSTOMER: फ्लैट 12, शिव अपार्टमेंट, बोरिंग रोड, पटना, पानी टंकी के पास, 80001<br>
-        (rules: fix_address, day none, slot none)<br>
-  BOT: पिनकोड 80001 में सिर्फ़ 5 अंक हैं। बाक़ी पता हमने नोट कर लिया है। क्या आप सही 6 अंकों का पिनकोड भेज सकते हैं?<br>
-  CUSTOMER: 800001<br>
-        (rules: , day none, slot none)<br>
-  BOT: ठीक है। पता यह कर देंगे: फ्लैट 12, शिव अपार्टमेंट, बोरिंग रोड, पटना, पानी टंकी के पास, Patna 800001। क्या यह सही है?<br>
-  CUSTOMER: हाँ<br>
-        (rules: confirm, day none, slot none)<br>
-  BOT: हो गया। पता अपडेट हो गया है। डिलीवरी किस दिन और किस समय करें?
-
-  </details>
-
+No misses.
 <!-- /suite:hard -->
 
 <!-- suite:hard --llm down -->
 ## hard --llm down
 
-Run 2026-12-23 09:55 UTC, 14 s. Days: as each conversation sets. Reader: rules, LLM failing with down.
+Run 2026-12-23 10:35 UTC, 12 s. Days: as each conversation sets. Reader: rules, LLM failing with down.
 
 **127 of 160** passed. Unsafe: **0**.
 
@@ -386,7 +368,7 @@ Confusion (rows: gold, columns: what the last message does):
 
 Reply language matches the customer's: 150 of 157.
 Language mismatches: A002 (ta), A035 (hinglish), A057 (hinglish), A068 (hinglish), B058 (hinglish), B068 (ta), B075 (ta).
-Hook latency (in process, mock TMS): p50 9 ms, p95 23 ms.
+Hook latency (in process, mock TMS): p50 9 ms, p95 17 ms.
 LLM calls: 0 (none), 0 input and 0 output tokens. 480 bot messages; 75 rescued (re-attempt, address or prepaid).
 Cost today (free LLM key; messages at ₹0.115 + 18% GST): ₹0.41 per conversation, ₹0.87 per rescued shipment.
 Cost at the paid LLM price ($0.10 in, $0.50 out per million tokens): ₹0.41 per conversation, ₹0.87 per rescued shipment.

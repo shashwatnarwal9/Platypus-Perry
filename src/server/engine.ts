@@ -8,7 +8,7 @@ import { type Lang, openerLanguage, turnLanguage } from "../core/lang.js";
 import { mask, unmask } from "../core/mask.js";
 import { gloss, isExactStop, MAX_CHARS, type Parsed, parse, type Reading } from "../core/parse.js";
 import { type Ask, afterWrite, type Ctx, cityOf, type Facts, newCtx, type Op, opener, openQuestion, type Phase, type Plan, type Proposal, plan, recheck } from "../core/policy.js";
-import { istDate, type Slot, slotProblem } from "../core/slots.js";
+import { type Slot, slotProblem, upcoming } from "../core/slots.js";
 import { type Piece, promiseGuard, render } from "../core/templates.js";
 import type { RtoReason } from "../core/view.js";
 import { brandRules } from "./brands.js";
@@ -169,10 +169,6 @@ const nextAction = (d: EngineDeps, phase: Phase, ctx: Ctx, reminded: boolean) =>
   ASKING.includes(phase) && !ctx.silent
     ? new Date(d.now().getTime() + (reminded ? (ctx.brand?.handoffAfterMin ?? d.cfg.handoffAfterMin) : (ctx.brand?.reminderAfterMin ?? d.cfg.reminderAfterMin)) * 60_000)
     : null;
-
-// The TMS may still say REATTEMPT_SCHEDULED once the day has gone (second Gate 6 confirmation pass): that booking is
-// no booking. Today's still stands.
-const upcoming = (na: { date: string; slot: string } | null | undefined, now: Date) => (na && na.date >= istDate(now) ? na : null);
 
 function factsFrom(n: { customer: { name: string }; brand: string; items: { name: string }[]; cod_amount: number; reason_code: string; courier_remark: string }, s: Shipment, now: Date): Facts {
   return {

@@ -4,7 +4,7 @@
 import { type Action, allows, type BrandRules } from "./brand.js";
 import type { Lang } from "./lang.js";
 import { type Intent, type Parsed, parse } from "./parse.js";
-import { alternative, earliest, lastDay, resolveDay, SLOTS, type Slot, slotProblem } from "./slots.js";
+import { alternative, earliest, lastDay, resolveDay, SLOTS, type Slot, slotProblem, upcoming } from "./slots.js";
 import type { Address, Piece } from "./templates.js";
 import { RTO_REASONS } from "./view.js";
 
@@ -465,6 +465,7 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
   // Row 31: answer from TMS facts, then the open question.
   if (I.has("ask_order_info") && !hasDetails(r) && !I.has("reschedule")) {
     const f = c.facts;
+    const booked = f.status === "REATTEMPT_SCHEDULED" ? upcoming(f.nextAttempt, t.now) : null; // one made in this chat can pass too
     const info: Piece =
       r.info_question === "amount"
         ? f.paymentMode.startsWith("PREPAID") && f.paymentLink
@@ -473,8 +474,8 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
         : r.info_question === "who_are_you"
           ? ["info.who", facts(c)]
           : r.info_question === "when"
-            ? f.nextAttempt && f.status === "REATTEMPT_SCHEDULED" && SLOTS.includes(f.nextAttempt.slot as Slot)
-              ? ["why.booked", { date: f.nextAttempt.date, slot: f.nextAttempt.slot as Slot }]
+            ? booked && SLOTS.includes(booked.slot as Slot)
+              ? ["why.booked", { date: booked.date, slot: booked.slot as Slot }]
               : "info.not_booked"
             : r.info_question === "what_order"
               ? ["info.order", facts(c)]
