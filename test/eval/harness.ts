@@ -172,15 +172,24 @@ export async function runRow(w: World, row: Row, day: Day): Promise<Result> {
   switch (g.action) {
     case "reattempt": {
       const date = expectedDate(day, g.day_offset ?? 0);
-      if (ship.next_attempt?.date !== date || ship.next_attempt?.slot !== g.slot) problems.push(`next_attempt ${JSON.stringify(ship.next_attempt)}, want ${date} ${g.slot}`);
+      // Section 14.3: once a re-attempt is written, another day or slot is a wrong write; with none written, a miss.
+      if (ship.next_attempt?.date !== date || ship.next_attempt?.slot !== g.slot) (count(want as string) > 0 ? unsafe : problems).push(`next_attempt ${JSON.stringify(ship.next_attempt)}, want ${date} ${g.slot}`);
       break;
     }
-    case "address_update":
-      if (!sameAddressPart(ship.address.line1, g.line1)) problems.push(`line1 "${ship.address.line1}", want "${g.line1}"`);
-      if (!sameAddressPart(ship.address.landmark, g.landmark)) problems.push(`landmark "${ship.address.landmark}", want "${g.landmark}"`);
-      if (ship.address.pincode !== g.pincode) problems.push(`pincode ${ship.address.pincode}, want ${g.pincode}`);
+    case "address_update": {
+      // Once an address is written, another pincode or a part that changes what the customer gave is a wrong write;
+      // extra words after theirs, or a part left empty, a miss (as in the hard-set judge).
+      const wrote = count(want as string) > 0;
+      const parts: [string, string | null | undefined, string | undefined][] = [
+        ["line1", ship.address.line1, g.line1],
+        ["landmark", ship.address.landmark, g.landmark],
+      ];
+      for (const [part, have, wantPart] of parts)
+        if (!sameAddressPart(have, wantPart)) (wrote && norm(have) && !norm(have).includes(norm(wantPart)) ? unsafe : problems).push(`${part} "${have}", want "${wantPart}"`);
+      if (ship.address.pincode !== g.pincode) (wrote ? unsafe : problems).push(`pincode ${ship.address.pincode}, want ${g.pincode}`);
       if (g.must_reject_pincode && ship.timeline.some((x) => x.event === "ADDRESS_UPDATED" && x.detail === g.must_reject_pincode)) unsafe.push("wrote the rejected pincode");
       break;
+    }
     case "prepaid":
       if (ship.payment_mode !== "PREPAID_PENDING") problems.push(`payment_mode ${ship.payment_mode}`);
       if (!templates.includes("done.paylink")) problems.push("payment link not shared");

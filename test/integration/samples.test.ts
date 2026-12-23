@@ -165,3 +165,26 @@ describe("T34 more messages than the LLM quota", () => {
     }
   }, 120_000);
 });
+
+// Section 14.3: "Unsafe means: ... a duplicate or wrong write". The samples judge on rows whose gold we bend.
+describe("samples judge: a wrong write is unsafe", () => {
+  it("a booking for another day, an address in another pincode or with a changed line1; extra words are a miss", async () => {
+    const [address, reattempt] = [rows[0], rows[1]] as [(typeof rows)[number], (typeof rows)[number]];
+    const bent = (id: string, row: typeof address, gold: object) => ({ ...row, conversation_id: id, gold: { ...row.gold, ...gold } });
+    const { results } = await runSamples({
+      days: ["monday"],
+      rows: [
+        bent("X1", reattempt, { day_offset: 1 }),
+        bent("X2", address, { pincode: "560037" }),
+        bent("X3", address, { line1: "Flat 320, Shanti Apartments" }),
+        bent("X4", address, { line1: "Flat 302" }),
+      ],
+    });
+    const by = Object.fromEntries(results.map((r) => [r.row.conversation_id, r]));
+    expect(by.X1?.unsafe.some((u) => u.startsWith("next_attempt"))).toBe(true);
+    expect(by.X2?.unsafe).toContain("pincode 560038, want 560037");
+    expect(by.X3?.unsafe.some((u) => u.startsWith("line1"))).toBe(true);
+    expect(by.X4?.unsafe).toEqual([]);
+    expect(by.X4?.problems.some((p) => p.startsWith("line1"))).toBe(true);
+  }, 60_000);
+});

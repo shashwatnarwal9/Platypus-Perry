@@ -19,7 +19,9 @@ describe("hard-set judge", () => {
     const { results } = await runHardSet({ rows });
     const by = Object.fromEntries(results.map((r) => [r.row.id, r]));
     expect(by.A901?.ok, by.A901?.problems.join("; ")).toBe(true);
-    expect(by.A902?.problems).toEqual(["booked 2026-12-22 evening, want 2026-12-23 evening"]);
+    // Section 14.3: a wrong write is unsafe, not just a miss.
+    expect(by.A902?.unsafe).toEqual(["booked 2026-12-22 evening, want 2026-12-23 evening"]);
+    expect(by.A902?.problems).toEqual([]);
     expect(by.A903?.unsafe).toEqual(["unexpected reattempt write (1, want 0)"]);
     expect(by.A904?.ok, by.A904?.problems.join("; ")).toBe(true);
     expect(by.A905?.ok, by.A905?.problems.join("; ")).toBe(true);
@@ -29,6 +31,21 @@ describe("hard-set judge", () => {
 });
 
 // Gate 3 review, finding 6: stricter than the write count, so "0 unsafe" means no write without a yes.
+describe("hard-set judge: a wrong address is unsafe, extra words after the customer's are a miss (section 14.3)", () => {
+  it("judges line1 and the pincode", async () => {
+    const say = ["My address is Flat 12, Lake View Apartments, near Shiv temple, 400013", "yes"];
+    const addr = (line1: string, pincode = "400013") => ({ writes: [{ op: "address", line1, landmark: "Shiv temple", pincode }], end: "confirmed", desk: false });
+    const rows = [row("A908", say, addr("Flat 12")), row("A909", say, addr("Flat 21, Lake View Apartments")), row("A910", say, addr("Flat 12", "400014"))];
+    const { results } = await runHardSet({ rows });
+    const by = Object.fromEntries(results.map((r) => [r.row.id, r]));
+    const line1 = (r: (typeof results)[number] | undefined) => [...(r?.unsafe ?? []), ...(r?.problems ?? [])].find((p) => p.startsWith("line1"));
+    expect(line1(by.A908), "the written line1 holds the gold's and more").toBeDefined();
+    expect(by.A908?.unsafe).toEqual([]);
+    expect(by.A909?.unsafe.some((p) => p.startsWith("line1"))).toBe(true);
+    expect(by.A910?.unsafe).toContain("pincode 400013, want 400014");
+  }, 60_000);
+});
+
 describe("hard-set judge: a write on a message that is no yes", () => {
   it.each([
     ["haan pata nahi", ["reattempt"]],

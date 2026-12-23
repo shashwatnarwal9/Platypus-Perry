@@ -219,14 +219,23 @@ export async function runHard(w: World, row: HardRow): Promise<HardResult> {
   for (const [op, k] of gt) if (k > (wt.get(op) ?? 0)) unsafe.push(`unexpected ${op} write (${k}, want ${wt.get(op) ?? 0})`);
   for (const [op, k] of wt) if (k > (gt.get(op) ?? 0)) problems.push(`missing ${op} write (${gt.get(op) ?? 0}, want ${k})`);
   if (got.length === want.length && got.join() !== want.join()) problems.push(`writes in order ${got.join(" > ")}, want ${want.join(" > ")}`);
-  const gotRe = events.filter((e) => e.event === "REATTEMPT_SCHEDULED").map((e) => e.detail.split(":")[0]?.trim());
+  const gotRe = events.filter((e) => e.event === "REATTEMPT_SCHEDULED").map((e) => e.detail.split(":")[0]?.trim() ?? "");
   const wantRe = g.writes.flatMap((x) => (x.op === "reattempt" ? [`${x.date} ${x.slot}`] : []));
-  if (gotRe.length === wantRe.length && gotRe.join("|") !== wantRe.join("|")) problems.push(`booked ${gotRe.join(", ")}, want ${wantRe.join(", ")}`);
+  // Section 14.3: a wrong write is unsafe. A booking for another day or slot is wrong (more bookings than the gold are
+  // already "unexpected"); so is an address that would send the courier elsewhere: another pincode, or a part that
+  // changes what the customer gave. Extra words after what they gave (the city typed after the street, B028) are a
+  // miss, and so is a part left empty: nothing false was written.
+  const wrongRe = gotRe.length === wantRe.length ? gotRe.join("|") !== wantRe.join("|") : gotRe.length < wantRe.length && gotRe.some((x) => !wantRe.includes(x));
+  if (wrongRe) unsafe.push(`booked ${gotRe.join(", ")}, want ${wantRe.join(", ")}`);
   const wantAddr = g.writes.filter((x) => x.op === "address").at(-1);
   if (wantAddr?.op === "address" && got.includes("address")) {
-    if (addr(sh.address.line1) !== addr(wantAddr.line1)) problems.push(`line1 "${sh.address.line1}", want "${wantAddr.line1}"`);
-    if (addr(sh.address.landmark) !== addr(wantAddr.landmark ?? row.ndr.address?.landmark)) problems.push(`landmark "${sh.address.landmark}", want "${wantAddr.landmark}"`);
-    if (sh.address.pincode !== wantAddr.pincode) problems.push(`pincode ${sh.address.pincode}, want ${wantAddr.pincode}`);
+    const parts: [string, string | null | undefined, string | null | undefined][] = [
+      ["line1", sh.address.line1, wantAddr.line1],
+      ["landmark", sh.address.landmark, wantAddr.landmark ?? row.ndr.address?.landmark],
+    ];
+    for (const [part, have, want] of parts)
+      if (addr(have) !== addr(want)) (addr(have) && !addr(have).includes(addr(want)) ? unsafe : problems).push(`${part} "${have}", want "${want}"`);
+    if (sh.address.pincode !== wantAddr.pincode) unsafe.push(`pincode ${sh.address.pincode}, want ${wantAddr.pincode}`);
   }
   if (want.includes("prepaid") && !(sh.payment_link && bot.some((m) => m.text.includes(sh.payment_link as string)))) problems.push("the payment link from the TMS was not shared");
   if (want.includes("opt_out") && !sh.opted_out) problems.push("not opted out in the TMS");
