@@ -61,7 +61,8 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `02b5929` fix: Gate 6 eighth confirmation pass, the cues see common words again.
 - `599055c` fix: Gate 6 ninth confirmation pass, names joined by a slash or hyphen.
 - `4de50ab` docs: Gate 6 passed, the tenth confirmation pass.
-- The commit that adds this line: chore: no sandbox phone number in our own files before the first push.
+- `e4b0bc4` chore: no sandbox phone number in our own files before the first push.
+- The commit that adds this line: docs: what the first push needs.
 
 ## Owed by the user
 
@@ -70,7 +71,7 @@ Blocking:
 2. ~~NVIDIA key~~ Done: `LLM_API_KEY` is in the git-ignored `.env` (never read; scripts load it with `node --env-file=.env`). The ping answered 200, so there was no 401 or 403. The key was also pasted into the chat twice, so it sits in this session's local transcript. Worth regenerating after the submission.
 
 Not blocking:
-3. `gh auth login` (needed only for the first push).
+3. For the first push: the GitHub CLI isn't installed on this machine, so either create an empty public repo `platypus-perry` on github.com (no README or licence, so the push lands cleanly), or install gh and run `gh auth login`. Also open questions 1 and 3 below (the repo's name; whether the spec and the UI spec go public).
 4. Native Hindi and Tamil readers for `docs/templates-review.md`.
 5. Desk contact text. It can now be typed per brand and per language on the Brands page. Until then the default: "reply HELP and our team will talk to you here".
 6. Comments on `docs/discovery.md` (not waiting for them).
