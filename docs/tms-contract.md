@@ -1,6 +1,6 @@
 # TMS contract, as measured
 
-Source: `npm run probe` (`scripts/probe-tms.mjs`) against `https://d2fx6o52qv8n2b.cloudfront.net`, run 22 December 2026, 09:20 to 09:25 IST. 106 calls on two fresh sandbox tenants, 0 failed checks. The full log is in git-ignored `data/probe-*.json`. Where this file and the spec disagree, this file wins; differences are listed at the end.
+Source: `npm run probe` (`scripts/probe-tms.mjs`) against `https://d2fx6o52qv8n2b.cloudfront.net`, run 22 December 2026, 09:20 to 09:25 IST. 106 calls on two fresh sandbox tenants, 0 failed checks. Run again 24 December, 00:10 to 00:14 IST (18:40 to 18:44 UTC on the 23rd), when the window held a Sunday: 109 calls, 0 failed checks, and the Sunday and window rows below. The full log is in git-ignored `data/probe-*.json`. Where this file and the spec disagree, this file wins; differences are listed at the end.
 
 Public docs (the whole page, `GET /`):
 
@@ -78,14 +78,15 @@ Body: `{"error": {"code", "message"}}`.
 | 401 | `UNAUTHORIZED` | "Missing or invalid API key" | Bad key |
 | 404 | `NOT_FOUND` | "No such shipment" / "No such route" | Unknown AWB / unknown path |
 | 409 | `OPTED_OUT` | "Customer opted out of messages" | Re-attempt, address, RTO **and payment-mode** after opt-out |
-| 422 | `BAD_DATE` | "date must be between 2026-12-22 and 2026-12-25" | Yesterday, or more than 3 days ahead. The message names the window |
+| 422 | `BAD_DATE` | "date must be between 2026-12-22 and 2026-12-25" | Yesterday, or more than 3 days ahead. The message names the window, which follows the IST date: at 00:11 IST on 24 Dec, UTC's date (the 23rd) was refused and the message named 24 to 27 December, while today in IST (the 24th, morning) was accepted |
+| 422 | `SUNDAY` | "No deliveries on Sunday" | A Sunday inside the window (27 Dec, probed 24 Dec) |
 | 422 | `BAD_SLOT` | "slot must be morning, afternoon or evening" | Any other slot |
 | 422 | `BAD_ADDRESS` | "line1 is required" | `line1` shorter than 5 characters ("B-17" fails, "12 AB" passes) |
 | 422 | `BAD_PINCODE` | "pincode must be 6 digits" | Includes `" 400021"`: no trimming |
 | 422 | `NOT_SERVICEABLE` | "We do not deliver to this pincode" | Valid pincode outside the network |
 | 422 | `BAD_MODE` | "Only prepaid is supported" | Any mode but `prepaid` |
 | 429 | `RATE_LIMITED` | "Too many requests" | 31st request of the clock minute; `Retry-After: 59` |
-| 500 | `INTERNAL` | | 4 of 66 GETs; 0 of 36 writes |
+| 500 | `INTERNAL` | | 4 of 66 GETs, 0 of 36 writes; on 24 Dec 5 of 67 GETs, 0 of 38 writes |
 
 ## Idempotency (`Idempotency-Key` header)
 
@@ -128,8 +129,6 @@ The first real event came 0.9 s after `POST /v1/sandbox/ndr` on that tenant (16:
 
 ## Not yet known
 
-- The code for a Sunday date: no Sunday was in the window (22 to 25 December). Re-probe on Thursday 24 December IST, when +3 is Sunday.
-- That the window moves at 00:00 IST: the probe ran at 03:5x UTC, when IST and UTC give the same date.
 - How the evaluators' TMS loses a write's response (5xx, hang or dropped connection). The sandbox never lost one.
 
 ## Differences from the spec

@@ -300,4 +300,13 @@ describe(`TMS contract (${LIVE ? "live sandbox" : "mock"})`, { timeout: LIVE ? 6
     expect(retryAfter).toBeGreaterThan(0);
     expect(retryAfter).toBeLessThanOrEqual(60);
   });
+
+  // Last, because on the mock it moves the clock on to a Thursday (IST), the first day whose window holds a Sunday.
+  it("refuses a Sunday inside the window with SUNDAY, not BAD_DATE (live, 24 Dec)", async () => {
+    while (!LIVE && new Date(`${istDate()}T00:00:00Z`).getUTCDay() !== 4) offset += 86_400_000;
+    const sunday = [0, 1, 2, 3].map((d) => istDate(d)).find(isSunday);
+    if (!sunday) return; // live, Monday to Wednesday
+    const r = await call(key, "POST", `/v1/shipments/${page1[9].awb}/reattempt`, { date: sunday, slot: "morning", note: "x" });
+    expect(r).toMatchObject({ status: 422, json: { error: { code: "SUNDAY", message: "No deliveries on Sunday" } } });
+  });
 });

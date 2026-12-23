@@ -148,12 +148,22 @@ try {
   const K2 = `probe-${randomUUID()}`;
   const bad = await w(A10, "reattempt", { date: istDate(4), slot: "morning", note: "probe" }, K2);
   check("+4 days: 422 BAD_DATE", bad.status === 422 && bad.body.error?.code === "BAD_DATE", bad.body);
-  const fixed = await w(A10, "reattempt", { date: d3, slot: "morning", note: "probe" }, K2);
+  // The last day in the window that isn't a Sunday: from Thursday IST, +3 is one.
+  const lastGood = [d3, d2].find((d) => new Date(`${d}T00:00:00Z`).getUTCDay() !== 0);
+  const fixed = await w(A10, "reattempt", { date: lastGood, slot: "morning", note: "probe" }, K2);
   check("422 not stored: same key works once the body is fixed", fixed.status === 200 && !fixed.headers["idempotent-replay"], { status: fixed.status, replay: fixed.headers["idempotent-replay"] ?? null });
+  // From 18:30 UTC to midnight UTC, IST's yesterday is UTC's today: refused means the window follows IST.
   const yest = await w(A11, "reattempt", { date: istDate(-1), slot: "morning", note: "probe" });
-  check("yesterday: 422 BAD_DATE", yest.status === 422 && yest.body.error?.code === "BAD_DATE", yest.body);
+  const utcToday = istDate(-1) === new Date().toISOString().slice(0, 10) ? " (UTC's today)" : "";
+  check(`yesterday${utcToday}: 422 BAD_DATE`, yest.status === 422 && yest.body.error?.code === "BAD_DATE", yest.body);
   const badSlot = await w(A11, "reattempt", { date: d1, slot: "night", note: "probe" });
   check("slot night: 422 BAD_SLOT", badSlot.status === 422 && badSlot.body.error?.code === "BAD_SLOT", badSlot.body);
+  // A Sunday inside the window, when there is one (Thursday to Sunday, IST). Measured 24 Dec: 422 SUNDAY.
+  const sunday = [d0, d1, d2, d3].find((d) => new Date(`${d}T00:00:00Z`).getUTCDay() === 0);
+  if (sunday) {
+    const sun = await w(A11, "reattempt", { date: sunday, slot: "morning", note: "probe" });
+    check(`Sunday ${sunday}: 422 SUNDAY`, sun.status === 422 && sun.body.error?.code === "SUNDAY", sun.body);
+  }
   const tm = await w(A11, "reattempt", { date: d0, slot: "morning", note: "probe" });
   check(`today morning accepted at ${istNow().toISOString().slice(11, 16)} IST`, tm.status === 200, tm.status);
   // The contract doesn't say whether an address write keeps an earlier booking; the bot follows each write's answer

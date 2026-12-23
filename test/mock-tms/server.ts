@@ -127,8 +127,8 @@ function apply(t: Tenant, s: Shipment, op: string, b: Record<string, unknown>, n
   if (op === "reattempt") {
     const [first, last, date] = [istDay(now, 0), istDay(now, 3), String(b.date ?? "")];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < first || date > last) return ["BAD_DATE", `date must be between ${first} and ${last}`];
-    // ponytail: the live code for a Sunday is unknown until the Thursday 24 Dec re-probe; BAD_DATE is a guess.
-    if (new Date(`${date}T00:00:00Z`).getUTCDay() === 0) return ["BAD_DATE", "date must not be a Sunday"];
+    // Probed 24 Dec: a Sunday inside the window. Which check the TMS runs first for a Sunday outside it is unknown.
+    if (new Date(`${date}T00:00:00Z`).getUTCDay() === 0) return ["SUNDAY", "No deliveries on Sunday"];
     if (typeof b.slot !== "string" || !SLOTS.includes(b.slot)) return ["BAD_SLOT", "slot must be morning, afternoon or evening"];
     s.status = "REATTEMPT_SCHEDULED";
     s.next_attempt = { date, slot: b.slot };
