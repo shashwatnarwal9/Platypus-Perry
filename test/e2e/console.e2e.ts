@@ -251,6 +251,7 @@ test("Brands: the preview follows the form; saving applies it and the change is 
 // Each screen with what shows it has loaded.
 const READY = {
   queue: (p) => p.locator("tbody tr[data-row]").first(),
+  live: (p) => p.getByRole("region", { name: "Open shipments" }).getByRole("link").first(),
   conversation: (p) => p.getByRole("heading", { name: "Shipment" }),
   report: (p) => p.getByText("Built from stored records"),
   metrics: (p) => p.getByRole("heading", { name: "Rescues by hour" }),
@@ -268,6 +269,7 @@ test("every console screen: screenshots at 1440 × 900, 1366 × 768 and phone wi
   await expect(READY.try(page)).toBeVisible();
   const screens: [keyof typeof READY, string][] = [
     ["queue", `${base}/queue`],
+    ["live", `${base}/live`],
     ["conversation", `${base}/c/${main.id}`],
     ["report", `${base}/c/${main.id}/report`],
     ["metrics", `${base}/metrics`],

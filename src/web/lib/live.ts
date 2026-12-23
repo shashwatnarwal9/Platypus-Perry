@@ -46,6 +46,7 @@ export function useLiveUpdates(qc: QueryClient, on: boolean) {
       const now = Date.now();
       for (const id of ids) changedAt.set(id, now);
       void qc.invalidateQueries({ queryKey: ["queue"] });
+      void qc.invalidateQueries({ queryKey: ["live"] });
       void qc.invalidateQueries({ queryKey: ["metrics"] });
       for (const id of ids) void qc.invalidateQueries({ queryKey: ["conv", id] });
     });

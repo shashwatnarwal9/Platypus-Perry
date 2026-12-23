@@ -1,7 +1,7 @@
 // UI §6 timeline notes, the Why panel (section 12) and the "TMS CONFIRMED" stamp. Notes come from the stored
 // timeline events, so the console, the report and Try it tell the same story.
 import type * as React from "react";
-import { LANG_LABEL, REASON_LABEL, type ConversationView, type OpView, type Why, whyPanels } from "../../core/view";
+import { LANG_LABEL, type LiveFeedItem, REASON_LABEL, type ConversationView, type OpView, type Why, whyPanels } from "../../core/view";
 import { cn } from "../lib/utils";
 import { day, when } from "../lib/time";
 import { ReplayedChip } from "./tags";
@@ -21,13 +21,47 @@ const OP_NAME: Record<string, string> = { reattempt: "Booking", address: "Addres
 const SLOT: Record<string, string> = { morning: "morning", afternoon: "afternoon", evening: "evening" };
 const LANDED = new Set(["done", "noop", "reconciled"]);
 
-export function landedText(o: OpView) {
+export function landedText(o: Pick<OpView, "opType" | "body">) {
   const b = o.body as { date?: string; slot?: string; pincode?: string; line1?: string };
   if (o.opType === "reattempt") return `Re-attempt booked for ${b.date ? day(`${b.date}T06:30:00Z`) : "the new day"}${b.slot ? `, ${SLOT[b.slot] ?? b.slot}` : ""}`;
   if (o.opType === "address") return `Address updated${b.pincode ? ` · ${b.pincode}` : ""}`;
   if (o.opType === "payment-mode") return "Switched to prepaid";
   if (o.opType === "rto") return "Return to the brand confirmed";
   return "Opted out in the TMS";
+}
+
+const optedOut = (d: Record<string, unknown>) =>
+  d.source === "tms" ? (["TMS", "Opted out in the TMS"] as const) : d.source === "desk" ? (["Desk", "The desk opted the customer out"] as const) : (["Customer", "Customer opted out"] as const);
+
+// The live feed's line for one event (Live tracking, UI §7), in the timeline's words; null for what the feed leaves out.
+export function feedText(e: Pick<LiveFeedItem, "kind" | "detail" | "lang" | "op">): string | null {
+  const d = e.detail;
+  const name = OP_NAME[String(d.op)] ?? String(d.op);
+  switch (e.kind) {
+    case "message_out":
+      return ((d.templates as string[] | undefined) ?? []).includes("open.greet") ? `Opener sent in ${LANG_LABEL[e.lang]}` : null;
+    case "message_in":
+      return ((d.intents as string[] | undefined) ?? []).includes("confirm") ? "Customer said yes" : `Customer replied in ${LANG_LABEL[e.lang]}`;
+    case "reminder":
+      return "Reminder sent";
+    case "needs_human":
+      return `Handed to the desk: ${String(d.reason ?? "").replaceAll("_", " ")}`;
+    case "opted_out":
+      return optedOut(d)[1];
+    case "takeover":
+      return `${String(d.by ?? "The desk")} took over`;
+    case "handback":
+      return "Handed back to the bot";
+    case "desk_write":
+      return `Desk confirmed: ${((d.ops as string[] | undefined) ?? []).map((o) => OP_NAME[o] ?? o).join(", ")}`;
+    case "tms_write":
+      return LANDED.has(String(d.status)) ? (e.op ? landedText(e.op) : `${name} written`) : `${name} not written`;
+    case "tms_attempt":
+      return d.status === "lost" ? `${name}: TMS response lost (simulated)` : d.replayed === true ? `${name} replayed by the TMS: same key, written once` : null;
+    case "late_confirmation":
+      return "The TMS confirmed it later";
+  }
+  return null;
 }
 
 export function buildNotes(v: Pick<ConversationView, "failedAt" | "reason" | "remark" | "attempt" | "timeline" | "ops" | "thread" | "language">): Note[] {
@@ -67,7 +101,7 @@ export function buildNotes(v: Pick<ConversationView, "failedAt" | "reason" | "re
         notes.push({ id, at: e.at, tone: "problem", who: "Bot", title: "Needs a person", detail: String(d.reason ?? "").replaceAll("_", " ") });
         break;
       case "opted_out": {
-        const [who, title] = d.source === "tms" ? (["TMS", "Opted out in the TMS"] as const) : d.source === "desk" ? (["Desk", "The desk opted the customer out"] as const) : (["Customer", "Customer opted out"] as const);
+        const [who, title] = optedOut(d);
         notes.push({ id, at: e.at, tone: "muted", who, title });
         break;
       }

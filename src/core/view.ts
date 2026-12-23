@@ -119,7 +119,10 @@ export function display(c: { phase: string; needsHuman: boolean; outcome: string
 // ---- the tracker (UI §6: Failed, Contacted, Replied, Confirmed, In TMS, Reminder, Out, Delivered or Returned) ----
 // Our only reminder is the no-reply one (section 9), so it sits where it happens: after Contacted, skipped when the
 // customer answered first. Every done step carries its time.
-export type StepKey = "failed" | "contacted" | "reminder" | "replied" | "confirmed" | "tms" | "out" | "end";
+export const STEP_KEYS = ["failed", "contacted", "reminder", "replied", "confirmed", "tms", "out", "end"] as const;
+export type StepKey = (typeof STEP_KEYS)[number];
+// The same short names everywhere (UI §8.7); "end" reads "Returned" on a returned shipment.
+export const STEP_LABEL: Record<StepKey, string> = { failed: "Failed", contacted: "Contacted", reminder: "Reminder", replied: "Replied", confirmed: "Confirmed", tms: "In TMS", out: "Out", end: "Delivered" };
 export interface Step {
   key: StepKey;
   label: string;
@@ -127,12 +130,22 @@ export interface Step {
   at: string | null; // when it happened; for a current reminder, when it is due
   replayed?: boolean;
 }
-const LANDED = new Set(["done", "noop", "reconciled"]);
+export const LANDED = new Set(["done", "noop", "reconciled"]);
 const earliest = (xs: (string | undefined)[]) => xs.filter((x): x is string => Boolean(x)).sort()[0] ?? null;
-type TrackerInput = Pick<ConversationView, "failedAt" | "thread" | "timeline" | "ops" | "shipment" | "nextActionAt" | "reminderSentAt" | "phase">;
+// Only what the steps read, so Live tracking can build it from bulk queries; a ConversationView fits as it is.
+export interface TrackerInput {
+  failedAt: string;
+  phase: string;
+  nextActionAt: string | null;
+  reminderSentAt: string | null;
+  thread: Pick<ThreadMsg, "author" | "at">[];
+  timeline: Pick<EventView, "kind" | "detail">[];
+  ops: Pick<OpView, "id" | "opType" | "status" | "createdAt" | "updatedAt">[];
+  shipment: { event: string; at: string }[];
+}
 
 export function trackerSteps(v: TrackerInput): Step[] {
-  const s = (key: StepKey, label: string, state: Step["state"], at: string | null = null, extra: Partial<Step> = {}): Step => ({ key, label, state, at, ...extra });
+  const s = (key: StepKey, state: Step["state"], at: string | null = null, extra: Partial<Step> = {}): Step => ({ key, label: STEP_LABEL[key], state, at, ...extra });
   const opener = v.thread.find((m) => m.author !== "customer");
   const reply = v.thread.find((m) => m.author === "customer");
   const stopped = v.phase === "opted_out";
@@ -147,27 +160,68 @@ export function trackerSteps(v: TrackerInput): Step[] {
   const delivered = after("DELIVERED");
 
   return [
-    s("failed", "Failed", "done", v.failedAt),
-    opener ? s("contacted", "Contacted", "done", opener.at) : s("contacted", "Contacted", "todo"),
+    s("failed", "done", v.failedAt),
+    opener ? s("contacted", "done", opener.at) : s("contacted", "todo"),
     v.reminderSentAt // this conversation's own: the timeline is the shipment's
-      ? s("reminder", "Reminder", "done", v.reminderSentAt)
+      ? s("reminder", "done", v.reminderSentAt)
       : reply || stopped
-        ? s("reminder", "Reminder", "skipped")
+        ? s("reminder", "skipped")
         : opener && v.nextActionAt
-          ? s("reminder", "Reminder", "current", v.nextActionAt)
-          : s("reminder", "Reminder", "todo"),
-    reply ? s("replied", "Replied", "done", reply.at) : s("replied", "Replied", "todo"),
-    writes.length > 0 ? s("confirmed", "Confirmed", "done", earliest(writes.map((o) => o.createdAt))) : s("confirmed", "Confirmed", stopped ? "skipped" : "todo"),
+          ? s("reminder", "current", v.nextActionAt)
+          : s("reminder", "todo"),
+    reply ? s("replied", "done", reply.at) : s("replied", "todo"),
+    writes.length > 0 ? s("confirmed", "done", earliest(writes.map((o) => o.createdAt))) : s("confirmed", stopped ? "skipped" : "todo"),
     firstLanded
-      ? s("tms", "In TMS", "done", firstLanded, { replayed })
+      ? s("tms", "done", firstLanded, { replayed })
       : writes.some((o) => o.status === "pending")
-        ? s("tms", "In TMS", "current", null, { replayed })
+        ? s("tms", "current", null, { replayed })
         : writes.some((o) => o.status === "failed")
-          ? s("tms", "In TMS", "problem")
-          : s("tms", "In TMS", stopped ? "skipped" : "todo"),
-    out ? s("out", "Out", "done", out.at) : s("out", "Out", returned || stopped ? "skipped" : "todo"),
-    returned ? s("end", "Returned", "done", returned.at) : delivered ? s("end", "Delivered", "done", delivered.at) : s("end", "Delivered", stopped ? "skipped" : "todo"),
+          ? s("tms", "problem")
+          : s("tms", stopped ? "skipped" : "todo"),
+    out ? s("out", "done", out.at) : s("out", returned || stopped ? "skipped" : "todo"),
+    returned ? s("end", "done", returned.at, { label: "Returned" }) : delivered ? s("end", "done", delivered.at) : s("end", stopped ? "skipped" : "todo"),
   ];
+}
+
+// ---- Live tracking (UI §7): one tracker per open shipment, the stage counts over them, the latest events ----
+export const STAGES = ["failed", "contacted", "replied", "confirmed", "tms", "out", "delivered", "returned", "reminder"] as const;
+export type StageKey = (typeof STAGES)[number];
+export function stageCounts(trackers: Step[][]): Record<StageKey, number> {
+  const n = Object.fromEntries(STAGES.map((k) => [k, 0])) as Record<StageKey, number>;
+  for (const steps of trackers) for (const s of steps) if (s.state === "done") n[s.key === "end" ? (s.label === "Returned" ? "returned" : "delivered") : s.key]++;
+  return n;
+}
+export interface LiveRow {
+  id: string;
+  awb: string;
+  brand: string;
+  lang: Lang;
+  source: Source;
+  display: Display;
+  needsHumanReason: string | null;
+  steps: Step[];
+  waitingYesSince: string | null; // a read-back is out: when it was sent
+  nextActionAt: string | null; // the reminder's due time while no reply came
+  lastBotAt: string | null;
+  booked: { date: string; slot: string } | null; // the re-attempt the TMS confirmed
+  lastAt: string;
+}
+export interface LiveFeedItem {
+  id: number;
+  conversationId: string;
+  awb: string;
+  lang: Lang;
+  kind: string;
+  detail: Record<string, unknown>;
+  at: string;
+  op: { opType: OpType; body: Record<string, unknown> } | null; // the operation a TMS event is about
+}
+export interface LiveView {
+  now: string;
+  total: number; // open shipments; rows holds the newest of them
+  rows: LiveRow[];
+  stages: Record<StageKey, number>;
+  feed: LiveFeedItem[];
 }
 
 // ---- the Why panel (section 12): what was understood, by which rule, the proposal, the yes, the operation and its

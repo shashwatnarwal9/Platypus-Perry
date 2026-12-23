@@ -12,8 +12,9 @@ import { z } from "zod";
 import { ACTIONS, allows, type BrandRules } from "../core/brand.js";
 import type { Lang } from "../core/lang.js";
 import { computeMetrics, type MetricRow } from "../core/metrics.js";
+import type { OpType } from "../core/policy.js";
 import { addressText, promiseGuard } from "../core/templates.js";
-import { type ConversationView, display, type QueueRow, RTO_REASONS, type Source } from "../core/view.js";
+import { type ConversationView, display, LANDED, type LiveFeedItem, type LiveRow, type LiveView, type QueueRow, RTO_REASONS, type Source, stageCounts, trackerSteps } from "../core/view.js";
 import { BrandConfig, withDefaults } from "./brands.js";
 import { chatToken } from "./crypto.js";
 import type { OutreachMode } from "./feed.js";
@@ -525,6 +526,98 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       desk: ((typeof r.desk === "string" ? JSON.parse(r.desk) : r.desk) as { action: string; at: string }[]).map((x) => ({ ...x, at: iso(x.at) ?? "" })),
     }));
   }
+
+  // ---- live tracking (UI §7): each open shipment's tracker, the stage counts over them, the latest events --------
+  // The tracker is trackerSteps() on the same records as the conversation page, read in bulk.
+  // ponytail: the newest 200 open shipments by last activity; page past that.
+  api.get("/live", async (c) => {
+    const sources = visible(c.get("who")).filter((s) => s !== "eval");
+    const open = (await queueRows(sources)).filter((r) => r.id !== null && r.phase !== "closed");
+    const lastAt = (r: QueueRow) => r.last?.at || r.failedAt;
+    const top = open.sort((a, b) => lastAt(b).localeCompare(lastAt(a))).slice(0, 200);
+    const ids = top.map((r) => r.id as string);
+    const none = ["00000000-0000-0000-0000-000000000000"];
+    const [convs, firsts, ops, replays, ships, events] = await Promise.all([
+      db.select().from(conversations).where(inArray(conversations.id, ids.length > 0 ? ids : none)),
+      db
+        .select({
+          id: messages.conversationId,
+          opener: sql<Date | null>`min(${messages.at}) filter (where ${messages.author} <> 'customer')`,
+          reply: sql<Date | null>`min(${messages.at}) filter (where ${messages.author} = 'customer')`,
+          lastBot: sql<Date | null>`max(${messages.at}) filter (where ${messages.author} <> 'customer')`,
+        })
+        .from(messages)
+        .where(inArray(messages.conversationId, ids.length > 0 ? ids : none))
+        .groupBy(messages.conversationId),
+      db.select().from(tmsOperations).where(inArray(tmsOperations.conversationId, ids.length > 0 ? ids : none)).orderBy(asc(tmsOperations.createdAt)),
+      db
+        .select({ conversationId: timelineEvents.conversationId, kind: timelineEvents.kind, detail: timelineEvents.detail })
+        .from(timelineEvents)
+        .where(and(inArray(timelineEvents.conversationId, ids.length > 0 ? ids : none), eq(timelineEvents.kind, "tms_attempt"), sql`${timelineEvents.detail} ->> 'replayed' = 'true'`)),
+      db.select({ tenantId: shipments.tenantId, awb: shipments.awb, state: shipments.state }).from(shipments).where(inArray(shipments.awb, top.length > 0 ? top.map((r) => r.awb) : ["-"])),
+      // The feed: openers, replies, handoffs, the TMS's answers, replays and opt-outs. Read-backs and replies stay out.
+      db.execute(sql`
+        select e.id, e.conversation_id, e.awb, e.kind, e.detail, e.at, c.language, o.op_type, o.body
+        from timeline_events e
+        join conversations c on c.id = e.conversation_id
+        left join tms_operations o on o.id::text = e.detail ->> 'operation_id'
+        where c.source in ${sources}
+          and (e.kind in ('message_in', 'reminder', 'needs_human', 'opted_out', 'takeover', 'handback', 'desk_write', 'tms_write', 'late_confirmation')
+            or (e.kind = 'message_out' and e.detail -> 'templates' @> '["open.greet"]'::jsonb)
+            or (e.kind = 'tms_attempt' and (e.detail ->> 'replayed' = 'true' or e.detail ->> 'status' = 'lost')))
+        order by e.id desc limit 30`),
+    ]);
+    const conv = new Map(convs.map((x) => [x.id, x]));
+    const first = new Map(firsts.map((x) => [x.id, x]));
+    const rows = top.flatMap((r): LiveRow[] => {
+      const cv = conv.get(r.id as string);
+      if (!cv) return [];
+      const m = first.get(cv.id);
+      const mine = ops.filter((o) => o.conversationId === cv.id);
+      const ship = ships.find((s) => s.tenantId === cv.tenantId && s.awb === cv.awb);
+      const steps = trackerSteps({
+        failedAt: r.failedAt,
+        phase: cv.phase,
+        nextActionAt: iso(cv.nextActionAt),
+        reminderSentAt: iso(cv.reminderSentAt),
+        thread: [...(m?.opener ? [{ author: "bot" as const, at: iso(m.opener) ?? "" }] : []), ...(m?.reply ? [{ author: "customer" as const, at: iso(m.reply) ?? "" }] : [])],
+        timeline: replays.filter((e) => e.conversationId === cv.id).map((e) => ({ kind: e.kind, detail: e.detail as Record<string, unknown> })),
+        ops: mine.map((o) => ({ id: o.id, opType: o.opType as OpType, status: o.status, createdAt: iso(o.createdAt) ?? "", updatedAt: iso(o.updatedAt) ?? "" })),
+        shipment: ((ship?.state as { timeline?: { event: string; at: string }[] } | undefined)?.timeline ?? []).map((e) => ({ event: e.event, at: e.at })),
+      });
+      const slot = mine.filter((o) => o.opType === "reattempt" && LANDED.has(o.status)).at(-1)?.body as { date: string; slot: string } | undefined;
+      return [
+        {
+          id: cv.id,
+          awb: r.awb,
+          brand: r.brand,
+          lang: r.lang,
+          source: r.source,
+          display: r.phase,
+          needsHumanReason: r.needsHumanReason,
+          steps,
+          waitingYesSince: cv.pendingProposal ? iso(m?.lastBot) : null,
+          nextActionAt: iso(cv.nextActionAt),
+          lastBotAt: iso(m?.lastBot),
+          booked: slot ? { date: slot.date, slot: slot.slot } : null,
+          lastAt: lastAt(r),
+        },
+      ];
+    });
+    const feed = rowsOf(events).map(
+      (e): LiveFeedItem => ({
+        id: Number(e.id),
+        conversationId: String(e.conversation_id),
+        awb: String(e.awb),
+        lang: langOf(e.language as string | null, null),
+        kind: String(e.kind),
+        detail: (typeof e.detail === "string" ? JSON.parse(e.detail) : e.detail) as Record<string, unknown>,
+        at: iso(e.at as Date) ?? "",
+        op: e.op_type ? { opType: e.op_type as OpType, body: (typeof e.body === "string" ? JSON.parse(e.body) : e.body) as Record<string, unknown> } : null,
+      }),
+    );
+    return c.json({ now: engine.now().toISOString(), total: open.length, rows, stages: stageCounts(rows.map((r) => r.steps)), feed } satisfies LiveView);
+  });
 
   // ---- the live feed (section 12): ids of changed conversations; the page refetches them -------------------------
   const subs = new Set<(id: string) => void>();

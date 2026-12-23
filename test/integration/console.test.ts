@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Reading } from "../../src/core/parse.js";
-import { type ConversationView, whyPanels } from "../../src/core/view.js";
+import { type ConversationView, trackerSteps, whyPanels } from "../../src/core/view.js";
 import { chatToken } from "../../src/server/crypto.js";
 import { handleInbound, startConversation } from "../../src/server/engine.js";
 import { poll } from "../../src/server/feed.js";
@@ -629,5 +629,50 @@ describe("live feed (section 12: LISTEN/NOTIFY)", () => {
     const text = await Promise.race([seen, new Promise<string>((r) => setTimeout(() => r("timeout"), 3_000))]);
     await reader.cancel();
     expect(text).toContain(c.id);
+  });
+});
+
+describe("Live tracking (UI §7: the stage counts, one tracker per live shipment, the live feed)", () => {
+  it("each open shipment's tracker is the conversation page's; counts and the feed come from the same records", async () => {
+    const x = await world({ at: "2026-12-21T05:00:10Z" });
+    try {
+      const booked = await liveConv({}, x);
+      await handleInbound(x.engine, booked.id, "tomorrow evening");
+      await handleInbound(x.engine, booked.id, "yes");
+      const asked = await liveConv({}, x);
+      await handleInbound(x.engine, asked.id, "tomorrow evening"); // a read-back is out
+      const quiet = await liveConv({}, x); // no reply yet: the reminder is next
+      const demo = await x.signIn("demo");
+      const tried = (await demo.post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "ta" })).body.id as string;
+
+      const ops = await x.signIn("ops");
+      const r = await ops.get("/api/console/live");
+      expect(r.status).toBe(200);
+      const rows = r.body.rows as { id: string; steps: unknown; waitingYesSince: string | null; booked: unknown; display: string }[];
+      expect(rows.map((x) => x.id).sort()).toEqual([booked.id, asked.id, quiet.id, tried].sort());
+      for (const row of rows) {
+        const v = (await ops.get(`/api/console/conversations/${row.id}`)).body as ConversationView;
+        expect(row.steps, row.id).toEqual(trackerSteps(v));
+      }
+      const byId = new Map(rows.map((x) => [x.id, x]));
+      expect(byId.get(booked.id)).toMatchObject({ display: "booked", booked: { date: "2026-12-22", slot: "evening" }, waitingYesSince: null });
+      const readBack = (await x.db.select().from(messages).where(eq(messages.conversationId, asked.id)).orderBy(messages.seq)).at(-1);
+      expect(byId.get(asked.id)).toMatchObject({ display: "waiting", booked: null, waitingYesSince: readBack?.at.toISOString() });
+      expect(byId.get(quiet.id)).toMatchObject({ waitingYesSince: null, booked: null });
+
+      expect(r.body.stages).toEqual({ failed: 4, contacted: 4, reminder: 0, replied: 2, confirmed: 1, tms: 1, out: 0, delivered: 0, returned: 0 });
+
+      const feed = r.body.feed as { conversationId: string; kind: string; detail: { templates?: string[] }; op: { opType: string; body: Record<string, unknown> } | null }[];
+      const openers = feed.filter((e) => e.kind === "message_out");
+      expect(openers.map((e) => e.conversationId).sort()).toEqual([booked.id, asked.id, quiet.id, tried].sort()); // read-backs and replies stay out
+      expect(feed.filter((e) => e.kind === "tms_write")).toMatchObject([{ conversationId: booked.id, op: { opType: "reattempt", body: { date: "2026-12-22", slot: "evening" } } }]);
+      expect(feed.filter((e) => e.kind === "message_in").length).toBe(3);
+
+      const seenByDemo = (await demo.get("/api/console/live")).body as { rows: { id: string }[]; feed: { conversationId: string }[] };
+      expect(seenByDemo.rows.map((x) => x.id)).toEqual([tried]);
+      expect(new Set(seenByDemo.feed.map((e) => e.conversationId))).toEqual(new Set([tried]));
+    } finally {
+      await x.close();
+    }
   });
 });

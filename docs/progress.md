@@ -1,6 +1,6 @@
 # Progress
 
-Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass is running. The hard set on the final code could only be run while NVIDIA was throttling: 141/160, 0 unsafe (below). Next is UI §13: Live tracking, the tracking page, Home. Fly still waits on the user.
+Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass is running. The hard set on the final code could only be run while NVIDIA was throttling: 141/160, 0 unsafe (below). UI §13 has started: Live tracking is done; the customer tracking page and Home are next. Fly still waits on the user.
 
 ## Gates
 
@@ -46,7 +46,8 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `c0ca183` fix: the promise guard catches free delivery and amounts off in four languages.
 - `8aa1c08` fix: metrics show their definitions; the eval report prices conversations.
 - `9bc1b06` fix: a rejected or replaced decision is never confirmed; the timeline is the shipment's.
-- The commit that adds these lines: the README, the walkthrough, the final discovery note and its CI check, the Gate 6 tables, the 23 Dec eval runs and the screenshots.
+- `55d7198` docs: Gate 6, the README, walkthrough, final discovery note and the 23 Dec evals.
+- The commit that adds this line: Live tracking (UI §7).
 
 ## Owed by the user
 
@@ -361,6 +362,20 @@ The review fixes below changed code, not commands; `npm run verify` passed on th
 
 Every code fix has a test that failed first for the reviewer's reason. Also fixed on the way: B011, a no to a read-back that named no new time got the old read-back again (found by the hard set run with the model failing, old parser against new). Decisions: `docs/decisions.md`, "a no to a read-back stays a no" and "Gate 6 review fixes".
 
+### Live tracking, 23 Dec (UI §7)
+
+| Check | Evidence |
+|---|---|
+| The endpoint | `GET /api/console/live` returns the open shipments with their trackers, the stage counts over them, and the latest 30 feed events, in six queries. The test came first (`console.test.ts`, "Live tracking"). It failed on the missing route and passes now |
+| One tracker | Every row's steps equal the conversation page's `trackerSteps()` for the same conversation (UI §12). Dropping the customer's reply from the bulk read made the test fail |
+| Demo access | It sees only its own test parcels, in the rows and in the feed (same test) |
+| The page | The list tracker with one header row (UI §6), the Next note, the four filters, and the feed. Unit tests cover the list tracker, the feed's wording and the Next note. They failed first (missing module) |
+| Screens | Playwright at 1440 × 900, 1366 × 768 and 390 px: axe clean, no sideways scroll at 1280 × 720 or on the phone. Adding the nav link first made every page scroll sideways on the phone (the fifth link ended at 407 px), so the nav now wraps. `docs/design/app/live-1440.png` sits beside Stitch's `docs/design/stitch/live-tracking.png` |
+| `npm run verify` | exit 0: 548 tests in 32 files, 10 Playwright. First load 150 KB gzipped |
+| Stitch sample values | None in `src/` (UI §12) |
+
+Decisions: `docs/decisions.md`, "Live tracking (UI §7)".
+
 ## Re-probe
 
 Thursday 24 December IST: the re-attempt window then includes a Sunday, so the Sunday error code can be recorded (the mock guesses `BAD_DATE`).
@@ -368,7 +383,7 @@ Thursday 24 December IST: the re-attempt window then includes a Sunday, so the S
 ## Next step
 
 1. The Gate 6 confirmation pass: fix anything it finds, then mark the gate.
-2. UI §13, in this order: Live tracking (`/live`), the customer tracking page (`/track/:token`), Home (`/`). Telegram alongside if time allows.
+2. UI §13: Live tracking (`/live`) is done (above). Next the customer tracking page (`/track/:token`), then Home (`/`). Telegram alongside if time allows.
 3. Re-run the hard set with the model once NVIDIA answers. First a 10-row `--only` run, to see that calls come back.
 4. Phase 7: tag v1.0 locally and ask before pushing.
 

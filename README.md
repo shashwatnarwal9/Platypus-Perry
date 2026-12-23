@@ -21,7 +21,7 @@ When a courier can't deliver a parcel, the TMS raises a non-delivery report (NDR
 2. **Try it.** Pick *Not reachable* and *Tamil*, then **Create a fresh sandbox NDR**. In the phone, reply `நாளை மாலை` ("tomorrow evening"). The bot reads the day and slot back in Tamil. Reply `ஆம்` ("yes"), and the timeline shows the re-attempt booked and confirmed by the TMS. The same works in Hindi: `कल शाम को भेज दीजिए`, then `हाँ`.
 3. **The pincode check.** Make a new test with *Address issue* and *English*. Reply `Flat 12, Lake View Apartments, near Shiv temple, 400001`. The TMS says it doesn't deliver to 400001, so the bot keeps the rest and asks for the pincode. Reply `400013`, then `yes`: the address is updated in the TMS.
 4. **Exactly once.** On a new test, turn on **Lose the TMS response** and book a day. The timeline shows the first attempt's response lost, the second sent with the same key and marked **Replayed** by the TMS, and one booking.
-5. **The desk.** **Queue** lists the conversations, most urgent first; open one to see the Why panel behind each write. **Metrics** shows each figure with its count. **Brands** shows each brand's settings, with opener previews in four languages.
+5. **The desk.** **Queue** lists the conversations, most urgent first; open one to see the Why panel behind each write. **Live tracking** shows each open shipment's tracker, the count at each stage, and the latest events, updated as they happen. **Metrics** shows each figure with its count. **Brands** shows each brand's settings, with opener previews in four languages.
 
 Demo access sees only test and simulated conversations. You can take one over, type to the customer, and book or fix things through the bot's own write path, but you can't reveal a customer's details or change a brand's settings. The ops password opens everything, live conversations included.
 
@@ -32,6 +32,8 @@ Demo access sees only test and simulated conversations. You can take one over, t
 | ![Try it](docs/design/app/try-1440.png) | ![Brands](docs/design/app/brands-1440.png) |
 | **Metrics** | **The customer's chat** |
 | ![Metrics](docs/design/app/metrics-1440.png) | ![Customer chat](docs/design/app/chat-360.png) |
+| **Live tracking** | **Shipment report** |
+| ![Live tracking](docs/design/app/live-1440.png) | ![Shipment report](docs/design/app/report-1440.png) |
 
 ## How it fits together
 
@@ -140,7 +142,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 
 ## Tests and evals
 
-- **544 tests in 32 files**, plus **10 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, the console's components, the desk flow in Chromium, axe on every screen, and no sideways scrolling at 1280 × 720 or on a phone. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
+- **548 tests in 32 files**, plus **10 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, the console's components, the desk flow in Chromium, axe on every screen, and no sideways scrolling at 1280 × 720 or on a phone. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
 - **The mock TMS** (`test/mock-tms/server.ts`) reproduces the measured contract: last-page appends, shifting pages, the 50 cap, clock-minute limits, tenant-wide keys that silently replay an old body, 409 after an opt-out. It can also fail reads with 500s and make writes that commit and then return 500, hang or drop. One contract suite runs on it in CI and against the live sandbox.
 
 | Eval (`docs/eval-report.md`) | Result |
@@ -159,7 +161,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 | Conversation agent (20) | Rules reader `src/core/parse.ts`, model reader `src/server/llm.ts`, policy `src/core/policy.ts`, templates `src/core/templates.ts`, turn `src/server/engine.ts`. Tests: `test/integration/agent.test.ts`, `test/integration/samples.test.ts`, `test/eval/hard.ts`; results in `docs/eval-report.md` |
 | TMS integration (15) | `src/server/tms.ts` (retries, `Retry-After`, deadlines), `src/server/rate.ts` (Postgres rate tiers), `src/server/feed.ts` (pagination that survives appends and shifts, webhook, sweep). `test/integration/tms-client.test.ts` (T01, T07, T08), `rate.test.ts` (the rate tiers), `feed.test.ts` (T13, T14), `test/contract/tms.contract.test.ts`, `docs/tms-contract.md` |
 | Write-back (15) | `src/server/ledger.ts`: one key per confirmed decision (`{awb}:{op}:{operation_id}`), replay detection, reconciliation, the due job. Timeline and Why panel: `src/core/view.ts`, page `/c/:id`. `test/integration/ledger.test.ts` (T02 to T05, T09 to T12), T06 in `test/integration/agent.test.ts`, the "Lose the TMS response" switch on `/try` |
-| Ops console (15) | `/queue`, `/c/:id`, `/c/:id/report`, `/metrics`, `/brands`, `/try`; API `src/server/console.ts`. `test/integration/console.test.ts` (T29 takeover mid-turn), `test/integration/metrics.test.ts` (T30), `test/e2e/console.e2e.ts` |
+| Ops console (15) | `/queue`, `/live`, `/c/:id`, `/c/:id/report`, `/metrics`, `/brands`, `/try`; API `src/server/console.ts`. `test/integration/console.test.ts` (T29 takeover mid-turn), `test/integration/metrics.test.ts` (T30), `test/e2e/console.e2e.ts` |
 | Engineering (15) | This README, `docs/runbook.md`, `docs/decisions.md`, CI `.github/workflows/ci.yml`, `fly.toml`, `Dockerfile`, `src/server/main.ts` (graceful shutdown, jobs, health) |
 | Discovery (10) | `docs/discovery.md`, held to 900 words by `test/unit/discovery.test.ts` |
 | Safety (10) | Masking `src/core/mask.ts`, promise guard `promiseGuard` in `src/core/templates.ts`, exact `STOP` in `src/core/parse.ts`, opt-outs in `src/server/engine.ts`, log redaction `src/server/log.ts`. `test/unit/mask.test.ts`, `test/integration/logs.test.ts`, `test/unit/templates.test.ts`, T20 to T23 in `test/integration/agent.test.ts` |

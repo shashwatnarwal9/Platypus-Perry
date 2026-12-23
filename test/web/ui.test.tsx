@@ -3,14 +3,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { type BrandRules, defaultRules } from "../../src/core/brand";
-import { type ConversationView, trackerSteps } from "../../src/core/view";
+import { type ConversationView, type LiveFeedItem, type LiveRow, trackerSteps } from "../../src/core/view";
 import { CategoryTag } from "../../src/web/components/tags";
-import { buildNotes, Timeline } from "../../src/web/components/timeline";
-import { Tracker } from "../../src/web/components/tracker";
+import { buildNotes, feedText, Timeline } from "../../src/web/components/timeline";
+import { Tracker, TrackerHead, TrackerRow } from "../../src/web/components/tracker";
 import { changeLines, previews } from "../../src/web/pages/brands";
 import { DeskActions } from "../../src/web/pages/conversation";
+import { nextNote } from "../../src/web/pages/live";
 import { summary } from "../../src/web/pages/report";
-import { ev, msg, op, view } from "../helpers/view.js";
+import { at, ev, msg, op, view } from "../helpers/view.js";
 
 const written = (replayed: boolean) =>
   view({
@@ -137,5 +138,46 @@ describe("the Brands page (section 13; UI §7)", () => {
         deskContact: [{}, { en: "Reply HELP and we will call you back." }],
       }),
     ).toEqual(["Tone: Warm → Formal", "Languages: English, हिंदी, Hinglish, தமிழ் → English, Hinglish", "Send it back: on → off", "Reminder after: 60 min → 30 min", "Desk contact, English: the default → “Reply HELP and we will call you back.”"]);
+  });
+});
+
+describe("Live tracking (UI §6's list tracker; UI §7)", () => {
+  const replied = view({ thread: [msg(1, "bot", 1), msg(2, "customer", 5)] });
+  it("the list tracker names the steps once, in the header; each row has its dots and its done steps' times", () => {
+    const html = renderToStaticMarkup(
+      <>
+        <TrackerHead />
+        <TrackerRow steps={trackerSteps(replied)} />
+        <TrackerRow steps={trackerSteps(view())} />
+      </>,
+    );
+    expect(html.match(/>Contacted</g)).toHaveLength(1);
+    expect(html.match(/<time/g)).toHaveLength(3 + 1); // failed, contacted, replied; then failed alone
+  });
+
+  it("the feed says what happened, in the timeline's words", () => {
+    const item = (kind: string, detail: Record<string, unknown>, op: LiveFeedItem["op"] = null) => ({ kind, detail, lang: "ta" as const, op });
+    expect(feedText(item("message_out", { templates: ["open.greet", "open.reason"] }))).toBe("Opener sent in Tamil");
+    expect(feedText(item("message_out", { templates: ["rb.check"] }))).toBeNull();
+    expect(feedText(item("message_in", { intents: ["reschedule"] }))).toBe("Customer replied in Tamil");
+    expect(feedText(item("message_in", { intents: ["confirm"] }))).toBe("Customer said yes");
+    expect(feedText(item("tms_write", { op: "reattempt", status: "done" }, { opType: "reattempt", body: { date: "2026-12-24", slot: "evening" } }))).toBe("Re-attempt booked for Thu 24 Dec, evening");
+    expect(feedText(item("tms_write", { op: "address", status: "failed", code: "UNSERVICEABLE" }))).toBe("Address fix not written");
+    expect(feedText(item("tms_attempt", { op: "reattempt", status: 200, replayed: true }))).toBe("Booking replayed by the TMS: same key, written once");
+    expect(feedText(item("tms_attempt", { op: "reattempt", status: "lost", replayed: false }))).toBe("Booking: TMS response lost (simulated)");
+    expect(feedText(item("needs_human", { reason: "discount_request" }))).toBe("Handed to the desk: discount request");
+    expect(feedText(item("opted_out", { source: "customer" }))).toBe("Customer opted out");
+  });
+
+  it("the Next note says what each shipment waits for", () => {
+    const row = (over: Partial<LiveRow>): LiveRow => ({ id: "c1", awb: "DLVS0000AAAA", brand: "boAt", lang: "en", source: "demo", display: "waiting", needsHumanReason: null, steps: trackerSteps(replied), waitingYesSince: null, nextActionAt: null, lastBotAt: at(1), booked: null, lastAt: at(5), ...over });
+    expect(nextNote(row({ display: "needs_person", needsHumanReason: "discount_request" }))).toMatchObject({ text: "Needs a person", tone: "problem" });
+    expect(nextNote(row({ display: "booked", booked: { date: "2026-12-24", slot: "evening" } }))).toMatchObject({ text: "Re-attempt Thu 24 Dec, evening", tone: "done" });
+    expect(nextNote(row({ waitingYesSince: at(6) }))).toMatchObject({ text: "Waiting for yes", since: at(6) });
+    const quiet = view({ thread: [msg(1, "bot", 1)], nextActionAt: at(240) });
+    expect(nextNote(row({ steps: trackerSteps(quiet), nextActionAt: at(240) }))).toMatchObject({ text: "Reminder", at: at(240) });
+    expect(nextNote(row({}))).toMatchObject({ text: "Waiting for reply", since: at(1) });
+    expect(nextNote(row({ display: "returned" }))).toMatchObject({ text: "Returned to the brand" });
+    expect(nextNote(row({ display: "stopped" }))).toMatchObject({ text: "Opted out · no more messages" });
   });
 });

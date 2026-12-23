@@ -9,6 +9,7 @@ import { useLiveUpdates } from "./lib/live";
 import { match, navigate, usePath } from "./lib/router";
 import { CustomerChat } from "./pages/chat";
 import { Conversation } from "./pages/conversation";
+import { Live } from "./pages/live";
 import { Queue } from "./pages/queue";
 import { Report } from "./pages/report";
 import { SignIn } from "./pages/signin";
@@ -52,6 +53,8 @@ function Console({ path }: { path: string }) {
             <Conversation id={conv.id as string} me={me.data} />
           ) : path === "/queue" || path === "/" ? (
             <Queue />
+          ) : path === "/live" ? (
+            <Live />
           ) : path === "/metrics" ? (
             <Metrics demo={me.data.demo} />
           ) : path === "/brands" ? (

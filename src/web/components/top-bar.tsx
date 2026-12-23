@@ -11,6 +11,7 @@ import { Logo } from "./frames";
 
 const NAV = [
   { to: "/queue", label: "Queue", also: ["/c/"] },
+  { to: "/live", label: "Live tracking", also: [] },
   { to: "/metrics", label: "Metrics", also: [] },
   { to: "/brands", label: "Brands", also: [] },
   { to: "/try", label: "Try it", also: [] },
@@ -36,7 +37,7 @@ export function TopBar({ email, demo, llm }: { email: string; demo: boolean; llm
             <span className="whitespace-nowrap font-hand text-hand-sm text-red">har parcel ko dusra mauka</span>
           </span>
         </Link>
-        <nav aria-label="Console" className="order-last flex w-full items-center gap-6 lg:order-none lg:w-auto">
+        <nav aria-label="Console" className="order-last flex w-full flex-wrap items-center gap-x-6 gap-y-1 lg:order-none lg:w-auto lg:flex-nowrap">
           {NAV.map((n) => {
             const on = path === n.to || n.also.some((a) => path.startsWith(a));
             return (
