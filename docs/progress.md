@@ -17,7 +17,7 @@ Updated 23 December 2026: **Gate 6 passed.** After the reviewer's 11 findings we
 
 ## Ready to push
 
-Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (the first push also creates the public repo):
+Only `c000559` (the user's Initial commit, 22 Dec) is on GitHub. Everything after it is on the local `main`, waiting for the user's yes; the push is a fast-forward onto it:
 
 - `c000559` .. `cb4d4fe`: Phase 0 and Phase 1 (see `git log`).
 - `c0f0e7b` fix: Gate 1 review findings.
@@ -62,7 +62,8 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `599055c` fix: Gate 6 ninth confirmation pass, names joined by a slash or hyphen.
 - `4de50ab` docs: Gate 6 passed, the tenth confirmation pass.
 - `e4b0bc4` chore: no sandbox phone number in our own files before the first push.
-- The commit that adds this line: docs: what the first push needs.
+- `8144970` docs: what the first push needs.
+- The commit that adds this line: docs: the first push is a fast-forward onto the Initial commit.
 
 ## Owed by the user
 
@@ -71,7 +72,7 @@ Blocking:
 2. ~~NVIDIA key~~ Done: `LLM_API_KEY` is in the git-ignored `.env` (never read; scripts load it with `node --env-file=.env`). The ping answered 200, so there was no 401 or 403. The key was also pasted into the chat twice, so it sits in this session's local transcript. Worth regenerating after the submission.
 
 Not blocking:
-3. For the first push: the GitHub CLI isn't installed on this machine, so either create an empty public repo `platypus-perry` on github.com (no README or licence, so the push lands cleanly), or install gh and run `gh auth login`. Also open questions 1 and 3 below (the repo's name; whether the spec and the UI spec go public).
+3. For the first push: the repo `shashwatnarwal9/Platypus-Perry` is already on GitHub with the Initial commit, pushed from this machine on 22 Dec, so the push is a plain fast-forward. Make the repo public before submitting, if it isn't already. Also open question 1 below (the repo's name).
 4. Native Hindi and Tamil readers for `docs/templates-review.md`.
 5. Desk contact text. It can now be typed per brand and per language on the Brands page. Until then the default: "reply HELP and our team will talk to you here".
 6. Comments on `docs/discovery.md` (not waiting for them).
@@ -83,7 +84,7 @@ Not blocking:
 
 1. The GitHub repo is `shashwatnarwal9/Platypus-Perry`; the spec says `platypus-perry`. Rename, or keep?
 2. §9.3 gives every `preferred_language: hi` customer a Devanagari opener, including Delhi, Mumbai and Jaipur. Fatima says half the north replies in Hinglish. Keep §9.3 (replies switch to the customer's script anyway)?
-3. The spec in the public repo, or kept local?
+3. ~~The spec in the public repo, or kept local?~~ Answered 23 Dec: kept local.
 4. The delivery-day reminder. The Stitch Try it screen has "Skip to delivery morning", so a message on the morning of the re-attempt ("your parcel comes today"). The spec has one reminder, after an hour of silence, and the tracker's Reminder step shows that one. Build the morning one in Phase 6, or leave it out?
 
 Questions for Ritu are in `docs/discovery.md`.
