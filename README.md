@@ -59,6 +59,7 @@ flowchart LR
 - **A turn:** lease the conversation, read the message (rules, then the LLM), check control again, check the pincode, plan, then apply. Applying means one reply, or a proposal. A write happens only after a yes.
 - **Postgres holds the state.** It keeps the conversations, the ledger, the audit log, the TMS and LLM rate budgets (shared by every process), and the console's live feed (`LISTEN/NOTIFY`).
 - **Stack:** Node 24, TypeScript, Hono, postgres.js and Drizzle on Postgres; React 19, Vite and Tailwind for the console. Set up for one Fly Machine in Singapore with Fly Managed Postgres (`fly.toml`, `Dockerfile`).
+- **Layout:** `src/core` is the rules, the parser and the views, with no I/O. `src/server` is the app, its jobs and the TMS client; `src/web` is the pages, with their own `vite.config.ts` and `tsconfig.json`. `test/` holds the unit, integration, contract, browser and eval suites and the mock TMS, `scripts/` the checks against the live services, `drizzle/` the migrations (a new one: `npx drizzle-kit generate --config drizzle/drizzle.config.ts`). The root keeps only what npm, Git, Docker, Fly, TypeScript, Vitest, Playwright and Biome look for there.
 
 ## Run it
 

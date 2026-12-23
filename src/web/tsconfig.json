@@ -10,8 +10,9 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "types": ["vite/client"],
-    "paths": { "@/*": ["./src/web/*"] },
+    "paths": { "@/*": ["./*"] },
     "noEmit": true
   },
-  "include": ["src/web", "src/core", "test/web"]
+  "include": [".", "../core", "../../test/web"],
+  "exclude": ["vite.config.ts"]
 }

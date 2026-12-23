@@ -8,10 +8,10 @@
   },
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=.env src/server/main.ts",
-    "build": "vite build && tsc -p tsconfig.build.json",
+    "build": "vite build src/web && tsc -p src/tsconfig.build.json",
     "start": "node dist/server/main.js",
     "migrate": "tsx --env-file-if-exists=.env src/migrate.ts",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.web.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/web",
     "lint": "biome lint .",
     "test": "vitest run",
     "verify:fast": "npm run typecheck && vitest run test/unit test/web",
@@ -24,8 +24,8 @@
     "smoke": "node scripts/smoke.mjs",
     "templates-review": "tsx scripts/templates-review.ts",
     "simulate": "tsx --env-file-if-exists=.env src/simulate.ts",
-    "test:e2e": "vite build && playwright test",
-    "dev:web": "vite"
+    "test:e2e": "vite build src/web && playwright test",
+    "dev:web": "vite src/web"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",

@@ -3,7 +3,8 @@ FROM node:24-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
-COPY tsconfig.json tsconfig.build.json vite.config.ts ./
+COPY tsconfig.json ./
+# src holds the build's own configs: src/tsconfig.build.json and src/web/vite.config.ts.
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
