@@ -63,7 +63,8 @@ Only `c000559` (the user's Initial commit, 22 Dec) is on GitHub. Everything afte
 - `4de50ab` docs: Gate 6 passed, the tenth confirmation pass.
 - `e4b0bc4` chore: no sandbox phone number in our own files before the first push.
 - `8144970` docs: what the first push needs.
-- The commit that adds this line: docs: the first push is a fast-forward onto the Initial commit.
+- `2d7052b` docs: the first push is a fast-forward onto the Initial commit.
+- The commit that adds this line: chore: ignore local notes, dot-folders and OS files; the runbook names llm-ping.
 
 ## Owed by the user
 

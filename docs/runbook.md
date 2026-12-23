@@ -33,7 +33,7 @@ What to do: if throttling lasts, lower `LLM_RPM` or move to a paid endpoint. The
 What you see: every model call fails, and conversations lean on the rules and ask more often.
 
 What to do:
-1. Try the candidate on the hard set before switching. Set `LLM_MODEL` to it in your shell and run `npx tsx --env-file=.env test/eval/run.ts hard`; a variable already set wins over `.env`. Switch only to a model that scores like the current one with 0 unsafe.
+1. Check that the candidate answers at all: `node --env-file=.env scripts/llm-ping.mjs <id>` prints the status, the latency and the reply, never the key. Then try it on the hard set before switching. Set `LLM_MODEL` to it in your shell and run `npx tsx --env-file=.env test/eval/run.ts hard`; a variable already set wins over `.env`. Switch only to a model that scores like the current one with 0 unsafe.
 2. `fly secrets set LLM_MODEL=<id>`, plus `LLM_FALLBACK_MODEL` if that one went too. Setting a secret restarts the Machine.
 
 ## Database paused or in maintenance
