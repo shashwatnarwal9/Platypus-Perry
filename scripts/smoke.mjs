@@ -1,6 +1,7 @@
 // npm run smoke -- --url <site>: section 14.4. Creates a sandbox tenant and fresh sandbox NDRs on the live TMS, runs
-// 12 conversations in four languages through the site's eval hooks (one with a pincode from another city), then
-// reads each shipment back from the TMS. Prints the key's last 4 characters only. Exit 1 on any failure.
+// 12 conversations in four languages through the site's eval hooks (one with a pincode from another city), checks
+// that each answer has exactly section 2's fields, then reads each shipment back from the TMS. Prints the key's last 4
+// characters only. Exit 1 on any failure.
 import { parseArgs } from "node:util";
 
 const { values } = parseArgs({ options: { url: { type: "string" }, tms: { type: "string" } } });
@@ -43,6 +44,13 @@ async function hook(path, body) {
   return { status: res.status, ms: Math.round(performance.now() - t0), body: text.trim() ? JSON.parse(text) : null };
 }
 
+// Section 2: exactly {"conversation_id", "messages": [{"text"}]} from a start and {"messages": [{"text"}]} from a message.
+const shape = (body, top) => {
+  const keys = Object.keys(body ?? {}).sort().join(",");
+  const odd = (Array.isArray(body?.messages) ? body.messages : []).find((m) => Object.keys(m).join(",") !== "text" || typeof m.text !== "string");
+  return keys === top && Array.isArray(body.messages) && !odd ? null : `shape {${keys}}${odd ? `, a message {${Object.keys(odd).join(",")}}` : ""}`;
+};
+
 const ist = (plus) => new Date(Date.now() + 330 * 60_000 + plus * 86_400_000).toISOString().slice(0, 10);
 const tomorrow = () => (new Date(`${ist(1)}T00:00:00Z`).getUTCDay() === 0 ? ist(2) : ist(1)); // Sunday: the counter-proposal is Monday
 
@@ -76,11 +84,13 @@ for (const [i, c] of CASES.entries()) {
   const start = await hook("/api/eval/conversations", { awb, tms_api_key: key });
   latencies.push(start.ms);
   if (start.status !== 200 || !start.body?.conversation_id) problems.push(`start ${start.status} ${JSON.stringify(start.body?.error ?? null)}`);
+  else if (shape(start.body, "conversation_id,messages")) problems.push(`start ${shape(start.body, "conversation_id,messages")}`);
   let replies = start.body?.messages ?? [];
   for (const text of start.body?.conversation_id ? c.turns : []) {
     const r = await hook(`/api/eval/conversations/${start.body.conversation_id}/messages`, { text });
     latencies.push(r.ms);
     if (r.status !== 200) problems.push(`message ${r.status}`);
+    else if (shape(r.body, "messages")) problems.push(`message ${shape(r.body, "messages")}`);
     replies = r.body?.messages ?? [];
     if (replies.length === 0) problems.push(`no reply to "${text}"`);
   }
