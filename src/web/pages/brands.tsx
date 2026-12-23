@@ -25,7 +25,7 @@ import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { api, errorText } from "../lib/api";
 import { Link, useSearch } from "../lib/router";
 import { day, hm } from "../lib/time";
-import { cn } from "../lib/utils";
+import { cn, useSessionState } from "../lib/utils";
 
 interface Row {
   brand: string;
@@ -96,7 +96,7 @@ export function changeLines(changes: Record<string, unknown>): string[] {
 export default function Brands() {
   const q = useQuery({ queryKey: ["brands"], queryFn: () => api<{ canEdit: boolean; brands: Row[] }>("/api/console/brands") });
   const asked = useSearch().get("b");
-  const [find, setFind] = React.useState("");
+  const [find, setFind] = useSessionState("brands:find", "");
   React.useEffect(() => {
     document.title = "Brands · Dellivery NDR Rescue";
   }, []);
@@ -144,13 +144,17 @@ export default function Brands() {
 
 function Editor({ row, canEdit }: { row: Row; canEdit: boolean }) {
   const qc = useQueryClient();
-  const [form, setForm] = React.useState<BrandRules>(row.config);
-  const [reason, setReason] = React.useState("CUSTOMER_NOT_REACHABLE");
+  // Unsaved edits outlive a page switch, but only on top of the rules they were made to: once those change, they go.
+  const base = JSON.stringify(row.config);
+  const [draft, setDraft] = useSessionState<{ base: string; form: BrandRules } | null>(`brands:draft:${row.brand}`, null);
+  const form = draft?.base === base ? draft.form : row.config;
+  const setForm = (f: BrandRules | null) => setDraft(f && { base, form: f });
+  const [reason, setReason] = useSessionState("brands:preview", "CUSTOMER_NOT_REACHABLE");
   const [busy, setBusy] = React.useState(false);
   const [note, setNote] = React.useState<{ ok: boolean; text: string } | null>(null);
   const [history, setHistory] = React.useState(false);
   const set = <K extends keyof BrandRules>(k: K, v: BrandRules[K]) => {
-    setForm((f) => ({ ...f, [k]: v }));
+    setForm({ ...form, [k]: v });
     setNote(null);
   };
   // The form keeps the server's shape and order (languages in LANGS order, an emptied desk contact removed), so this
@@ -162,7 +166,7 @@ function Editor({ row, canEdit }: { row: Row; canEdit: boolean }) {
     setNote(null);
     try {
       const r = await api<Omit<Row, "custom">>(`/api/console/brands/${encodeURIComponent(row.brand)}`, form);
-      setForm(r.config);
+      setForm(null);
       qc.setQueryData<{ canEdit: boolean; brands: Row[] }>(["brands"], (d) => d && { ...d, brands: d.brands.map((b) => (b.brand === row.brand ? { ...b, ...r, custom: true } : b)) });
       void qc.invalidateQueries({ queryKey: ["brand-history", row.brand] });
       setNote({ ok: true, text: "Saved. Conversations that start from now on use it." });
@@ -301,7 +305,7 @@ function Editor({ row, canEdit }: { row: Row; canEdit: boolean }) {
                 {note.text}
               </p>
             )}
-            <Button disabled={!dirty || busy} onClick={() => setForm(row.config)}>
+            <Button disabled={!dirty || busy} onClick={() => setForm(null)}>
               Cancel
             </Button>
             <Button type="submit" variant="primary" disabled={!canEdit || !dirty || busy || form.languages.length === 0}>

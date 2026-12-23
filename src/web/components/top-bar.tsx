@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, TriangleAlert } from "lucide-react";
 import { api } from "../lib/api";
 import { useLiveState } from "../lib/live";
-import { Link, navigate, usePath } from "../lib/router";
+import { Link, lastUrl, navigate, usePath, useSearch } from "../lib/router";
 import { cn } from "../lib/utils";
 import { Logo } from "./frames";
 
@@ -19,18 +19,24 @@ const NAV = [
 
 export function TopBar({ email, demo, llm }: { email: string; demo: boolean; llm: "ok" | "degraded" }) {
   const path = usePath();
+  useSearch(); // a query change re-renders the bar too, so its links carry the latest filters
   const live = useLiveState();
   const qc = useQueryClient();
   const initials = demo ? "DE" : email.slice(0, 2).toUpperCase();
   const signOut = async () => {
     await api("/api/auth/signout", {}).catch(() => {});
     qc.clear();
+    try {
+      sessionStorage.clear(); // drafts and filters stay with the person who typed them
+    } catch {
+      /* storage off: nothing was kept */
+    }
     navigate("/signin");
   };
   return (
     <header className="no-print border-b-2 border-ink bg-canvas">
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-8 gap-y-2 px-6 py-3 lg:h-16 lg:flex-nowrap lg:py-0">
-        <Link to="/queue" className="flex items-center gap-3">
+        <Link to={lastUrl("/queue")} className="flex items-center gap-3">
           <Logo />
           <span className="flex flex-col leading-none max-sm:sr-only">
             <span className="whitespace-nowrap font-headline text-headline-sm">Dellivery NDR Rescue</span>
@@ -41,7 +47,7 @@ export function TopBar({ email, demo, llm }: { email: string; demo: boolean; llm
           {NAV.map((n) => {
             const on = path === n.to || n.also.some((a) => path.startsWith(a));
             return (
-              <Link key={n.to} to={n.to} aria-current={on ? "page" : undefined} className={cn("whitespace-nowrap border-b-2 py-1 font-label font-semibold", on ? "border-ink" : "border-transparent hover:border-hairline")}>
+              <Link key={n.to} to={lastUrl(n.to)} aria-current={on ? "page" : undefined} className={cn("whitespace-nowrap border-b-2 py-1 font-label font-semibold", on ? "border-ink" : "border-transparent hover:border-hairline")}>
                 {n.label}
               </Link>
             );

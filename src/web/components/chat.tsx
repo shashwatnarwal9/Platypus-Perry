@@ -3,7 +3,7 @@
 import { SendHorizontal } from "lucide-react";
 import * as React from "react";
 import type { Lang } from "../../core/lang";
-import { cn } from "../lib/utils";
+import { cn, useSessionState } from "../lib/utils";
 import { date, hm } from "../lib/time";
 import { Button } from "./ui/button";
 
@@ -90,8 +90,9 @@ export const Chips = ({ chips, onPick, disabled, lang }: { chips: string[]; onPi
     </div>
   );
 
-export function Composer({ placeholder, sendLabel, disabled, onSend, lang = "en" }: { placeholder: string; sendLabel: string; disabled?: boolean; onSend: (text: string) => unknown; lang?: Lang }) {
-  const [text, setText] = React.useState("");
+// draftKey keeps a half-typed message through a page switch, one per conversation.
+export function Composer({ placeholder, sendLabel, disabled, onSend, lang = "en", draftKey = "" }: { placeholder: string; sendLabel: string; disabled?: boolean; onSend: (text: string) => unknown; lang?: Lang; draftKey?: string }) {
+  const [text, setText] = useSessionState(draftKey && `draft:${draftKey}`, "");
   const [busy, setBusy] = React.useState(false);
   const send = async (e: React.FormEvent) => {
     e.preventDefault();

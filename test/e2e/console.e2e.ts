@@ -452,3 +452,59 @@ test("the timeline scrolls in its own box, level with the chat or the phone, ope
   await expect(tryList.getByRole("listitem").first()).toBeVisible();
   expect((await measure(tryList)).bottom).toBe(await bottomOf(page.locator(".rounded-phone")));
 });
+
+// Switching pages keeps what was typed and picked (the user's ask, 24 Dec): the top bar goes back to each page as it
+// was left, and half-typed text waits in its box.
+test("switching pages keeps the queue's filters, Try it's test, half-typed replies and the brand search", async ({ page }) => {
+  await signedIn(page);
+  const nav = page.getByRole("navigation", { name: "Console" });
+  await page.goto(`${base}/queue`);
+  await page.getByRole("combobox", { name: "Reason" }).selectOption("ADDRESS_ISSUE");
+  await expect(page).toHaveURL(/reason=ADDRESS_ISSUE/);
+
+  await nav.getByRole("link", { name: "Try it" }).click();
+  await page.getByRole("combobox", { name: "Language" }).selectOption("en");
+  await page.getByRole("button", { name: "Create a fresh sandbox NDR" }).click();
+  await expect(page).toHaveURL(/\/try\?c=/);
+  const tryUrl = page.url();
+  const phoneBox = page.getByRole("textbox", { name: "Type a message" });
+  await phoneBox.fill("half a reply");
+
+  await nav.getByRole("link", { name: "Brands" }).click();
+  await page.getByRole("textbox", { name: "Search brands" }).fill("wake");
+  const nameBox = page.getByLabel("Display name");
+  const savedName = await nameBox.inputValue();
+  await nameBox.fill("Not saved yet");
+
+  await nav.getByRole("link", { name: "Queue" }).click();
+  await expect(page).toHaveURL(/reason=ADDRESS_ISSUE/);
+  await expect(page.getByRole("combobox", { name: "Reason" })).toHaveValue("ADDRESS_ISSUE");
+
+  await nav.getByRole("link", { name: "Try it" }).click();
+  await expect(page).toHaveURL(tryUrl);
+  await expect(page.getByRole("combobox", { name: "Language" })).toHaveValue("en");
+  await expect(phoneBox).toHaveValue("half a reply");
+
+  await nav.getByRole("link", { name: "Brands" }).click();
+  await expect(page.getByRole("textbox", { name: "Search brands" })).toHaveValue("wake");
+  await expect(nameBox).toHaveValue("Not saved yet");
+
+  // The desk's half-typed reply, kept per conversation.
+  await page.goto(`${base}/c/${new URL(tryUrl).searchParams.get("c")}`);
+  await page.getByRole("button", { name: /^Take over/ }).click();
+  const deskBox = page.getByRole("textbox", { name: "Type to the customer" });
+  await deskBox.fill("a desk draft");
+  await nav.getByRole("link", { name: "Live tracking" }).click();
+  await page.goBack();
+  await expect(deskBox).toHaveValue("a desk draft");
+
+  // Signing out forgets it all, for whoever signs in next in this tab.
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/signin/);
+  await signedIn(page);
+  await page.goto(`${base}/brands`);
+  await expect(page.getByRole("textbox", { name: "Search brands" })).toHaveValue("");
+  await expect(nameBox).toHaveValue(savedName);
+  await nav.getByRole("link", { name: "Queue" }).click();
+  await expect(page).toHaveURL(`${base}/queue`);
+});

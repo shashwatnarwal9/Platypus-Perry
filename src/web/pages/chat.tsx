@@ -70,7 +70,7 @@ export function CustomerChat({ token, embedded = false }: { token: string; embed
         )}
         {v.track && <TrackChip token={token} text={v.track} embedded={embedded} />}
         <Chips chips={v.chips} onPick={send} disabled={sending} lang={v.language} />
-        <Composer placeholder={v.ui.placeholder} sendLabel={v.ui.send} onSend={send} disabled={sending} lang={v.language} />
+        <Composer placeholder={v.ui.placeholder} sendLabel={v.ui.send} onSend={send} disabled={sending} lang={v.language} draftKey={`chat:${token}`} />
       </div>
     </div>
   );

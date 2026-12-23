@@ -12,7 +12,7 @@ import { api } from "../lib/api";
 import { justChanged, useLiveState } from "../lib/live";
 import { Link } from "../lib/router";
 import { age, day, when } from "../lib/time";
-import { cn } from "../lib/utils";
+import { cn, useSessionState } from "../lib/utils";
 
 type Tone = "problem" | "wait" | "done" | "muted";
 export interface NextNote {
@@ -59,7 +59,7 @@ const GRID = "grid items-center gap-x-5 gap-y-3 lg:grid-cols-[minmax(140px,160px
 
 export function Live() {
   const q = useQuery({ queryKey: ["live"], queryFn: () => api<LiveView>("/api/console/live") });
-  const [filter, setFilter] = useState<string>("all");
+  const [filter, setFilter] = useSessionState<string>("live:filter", "all");
   if (q.isPending) return <Loading rows={6} label="Loading live shipments" />;
   if (q.isError) return <ErrorState error={q.error} retry={() => q.refetch()} />;
   const v = q.data;

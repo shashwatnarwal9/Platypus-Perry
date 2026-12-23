@@ -12,7 +12,7 @@ import { Progress } from "../components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { api } from "../lib/api";
 import { rupees } from "../lib/time";
-import { cn } from "../lib/utils";
+import { cn, useSessionState } from "../lib/utils";
 
 type Res = M & { sources: string[]; days: number };
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
@@ -21,8 +21,9 @@ const mins = (m: number | null) => (m === null ? "—" : m < 120 ? `${Math.round
 
 export default function Metrics({ demo }: { demo: boolean }) {
   const sources = demo ? ["demo", "simulated"] : ["live", "demo", "simulated", "eval"];
-  const [source, setSource] = React.useState(sources[0] as string);
-  const [days, setDays] = React.useState(1);
+  const [picked, setSource] = useSessionState("metrics:source", sources[0] as string);
+  const source = sources.includes(picked) ? picked : (sources[0] as string);
+  const [days, setDays] = useSessionState("metrics:days", 1);
   const q = useQuery({ queryKey: ["metrics", source, days], queryFn: () => api<Res>(metricsPath(source, days)), placeholderData: keepPreviousData });
   React.useEffect(() => {
     document.title = "Metrics · Dellivery NDR Rescue";

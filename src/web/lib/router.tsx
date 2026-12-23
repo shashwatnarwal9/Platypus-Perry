@@ -3,10 +3,30 @@ import type * as React from "react";
 import { useSyncExternalStore } from "react";
 
 const listeners = new Set<() => void>();
+// Each page's last query string, so the top bar goes back to a page as it was left: the Queue's filters, Try it's
+// test, the brand that was open. Per tab, like the history it follows.
+const remember = () => {
+  try {
+    sessionStorage.setItem(`page:${location.pathname}`, location.search);
+  } catch {
+    /* storage off: the links go to the bare page */
+  }
+};
 const notify = () => {
+  remember();
   for (const l of listeners) l();
 };
-if (typeof window !== "undefined") window.addEventListener("popstate", notify);
+if (typeof window !== "undefined") {
+  window.addEventListener("popstate", notify);
+  remember();
+}
+export const lastUrl = (path: string) => {
+  try {
+    return path + (sessionStorage.getItem(`page:${path}`) ?? "");
+  } catch {
+    return path;
+  }
+};
 
 export function navigate(to: string, o: { replace?: boolean } = {}) {
   if (to === location.pathname + location.search) return;

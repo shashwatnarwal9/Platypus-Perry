@@ -13,14 +13,15 @@ import { NativeSelect, NativeSelectOption } from "../components/ui/native-select
 import { Switch } from "../components/ui/switch";
 import { api, errorText } from "../lib/api";
 import { navigate, useSearch } from "../lib/router";
+import { useSessionState } from "../lib/utils";
 import { CustomerChat } from "./chat";
 import { useConversation } from "./conversation";
 
 export function TryIt() {
   const id = useSearch().get("c");
   const qc = useQueryClient();
-  const [reason, setReason] = React.useState("CUSTOMER_NOT_REACHABLE");
-  const [language, setLanguage] = React.useState("hinglish");
+  const [reason, setReason] = useSessionState("try:reason", "CUSTOMER_NOT_REACHABLE");
+  const [language, setLanguage] = useSessionState("try:language", "hinglish");
   const [busy, setBusy] = React.useState<string | null>(null);
   const [msg, setMsg] = React.useState<string | null>(null);
   React.useEffect(() => {

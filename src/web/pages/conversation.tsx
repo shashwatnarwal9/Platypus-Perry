@@ -19,7 +19,7 @@ import { Kbd } from "../components/ui/kbd";
 import { Label } from "../components/ui/label";
 import { NativeSelect, NativeSelectOption } from "../components/ui/native-select";
 import { api, errorText } from "../lib/api";
-import { Link } from "../lib/router";
+import { Link, lastUrl } from "../lib/router";
 import { day, rupees } from "../lib/time";
 
 export const useConversation = (id: string) => useQuery({ queryKey: ["conv", id], queryFn: () => api<ConversationView>(`/api/console/conversations/${id}`), enabled: id !== "" });
@@ -72,7 +72,7 @@ function ConversationBody({ v, me }: { v: ConversationView; me: Me }) {
   return (
     <div className="flex flex-col gap-5">
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-body-sm text-muted">
-        <Link to="/queue" className="hover:underline">
+        <Link to={lastUrl("/queue")} className="hover:underline">
           Queue
         </Link>
         <span aria-hidden>/</span>
@@ -113,6 +113,7 @@ function ConversationBody({ v, me }: { v: ConversationView; me: Me }) {
               sendLabel="Send"
               disabled={!mine || closed}
               onSend={(text) => call("messages", { text }).catch(() => {})}
+              draftKey={`desk:${v.id}`}
             />
           </div>
         </section>
