@@ -129,6 +129,8 @@ export interface Step {
   state: "done" | "current" | "skipped" | "todo" | "problem";
   at: string | null; // when it happened; for a current reminder, when it is due
   replayed?: boolean;
+  detail?: string | null; // the tracking page: the reason, or the booked day and slot, in the customer's language
+  time?: string | null; // the tracking page: `at` already written in the customer's language
 }
 export const LANDED = new Set(["done", "noop", "reconciled"]);
 const earliest = (xs: (string | undefined)[]) => xs.filter((x): x is string => Boolean(x)).sort()[0] ?? null;

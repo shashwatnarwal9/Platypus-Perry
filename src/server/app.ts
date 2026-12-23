@@ -12,10 +12,13 @@ import { routePath } from "hono/route";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
+import type { BrandRules } from "../core/brand.js";
 import type { Lang } from "../core/lang.js";
-import type { Ask } from "../core/policy.js";
+import { type Ask, type Facts, failure, type OpType } from "../core/policy.js";
 import { chipsFor } from "../core/chips.js";
-import { render } from "../core/templates.js";
+import { formatDay, istDate, istTime, type Slot } from "../core/slots.js";
+import { type Piece, render } from "../core/templates.js";
+import { LANDED, type Step, trackerSteps } from "../core/view.js";
 import { type ConsoleOpts, consoleRoutes } from "./console.js";
 import { chatConversation, hash, seal, unseal } from "./crypto.js";
 import type { Db } from "./db.js";
@@ -23,7 +26,7 @@ import { type EngineCfg, type EngineDeps, handleInbound, startConversation, type
 import { jsonKeepAlive } from "./keepalive.js";
 import type { LlmReader } from "./llm.js";
 import { log } from "./log.js";
-import { conversations, jobLeases, messages, shipments, tenants, timelineEvents } from "./schema.js";
+import { conversations, jobLeases, messages, ndrs, shipments, tenants, timelineEvents, tmsOperations } from "./schema.js";
 import { type CallOpts, tmsClient } from "./tms.js";
 
 // The engine's dependencies from a database and a TMS URL. `now` and `sleep` are for tests.
@@ -143,6 +146,12 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
   // Section 12's web chat. The signed link is the customer's only key; a bad one gets the same 404 as a missing
   // conversation. Showing a bot or desk message marks it delivered, as a hook response does.
   const ChatBody = z.object({ text: z.string().trim().min(1).max(2000) });
+  const langFor = (conv: typeof conversations.$inferSelect): Lang => {
+    const said = conv.language ?? (conv.ctx as { lang?: string }).lang ?? "en";
+    return said === "hi" || said === "hinglish" || said === "ta" ? said : "en";
+  };
+  // A fix the TMS has: a new time, address or payment mode. A return or an opt-out has nothing to track.
+  const FIXES = ["reattempt", "address", "payment-mode"];
   const chatView = async (id: string) => {
     const [conv] = await db.select().from(conversations).where(eq(conversations.id, id));
     if (!conv) return null;
@@ -150,19 +159,87 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
       .update(messages)
       .set({ deliveredAt: a.engine.now() })
       .where(and(eq(messages.conversationId, id), inArray(messages.author, ["bot", "desk"]), isNull(messages.deliveredAt)));
-    const thread = await db.select({ author: messages.author, text: messages.text, at: messages.at }).from(messages).where(eq(messages.conversationId, id)).orderBy(asc(messages.seq));
-    const ctx = conv.ctx as { lang?: string; ask?: Ask; facts?: { brand?: string }; brand?: { displayName?: string } };
-    const said = conv.language ?? ctx.lang ?? "en";
-    const language: Lang = said === "hi" || said === "hinglish" || said === "ta" ? said : "en";
+    const [thread, fixed] = await Promise.all([
+      db.select({ author: messages.author, text: messages.text, at: messages.at }).from(messages).where(eq(messages.conversationId, id)).orderBy(asc(messages.seq)),
+      db
+        .select({ id: tmsOperations.id })
+        .from(tmsOperations)
+        .where(and(eq(tmsOperations.conversationId, id), inArray(tmsOperations.opType, FIXES), inArray(tmsOperations.status, [...LANDED])))
+        .limit(1),
+    ]);
+    const ctx = conv.ctx as { ask?: Ask; facts?: { brand?: string }; brand?: { displayName?: string } };
+    const language = langFor(conv);
     const chips = conv.phase === "opted_out" ? [] : chipsFor(language, ctx.ask ?? "none", conv.pendingProposal != null);
     const brand = ctx.brand?.displayName || ctx.facts?.brand || ""; // section 13: the name customers know
     const ui = { header: render(language, [["ui.header", { brand }]]).text, placeholder: render(language, ["ui.placeholder"]).text, send: render(language, ["ui.send"]).text, demo: render(language, ["ui.demo"]).text, messages: render(language, ["ui.messages"]).text };
-    return { brand, language, messages: thread, chips, demo: conv.source === "demo", ui };
+    // UI §7: after a fix lands, the link chip to the tracking page.
+    const track = fixed.length > 0 ? render(language, ["track.title"]).text : null;
+    return { brand, language, messages: thread, chips, demo: conv.source === "demo", ui, track };
+  };
+  // UI §7, §10: the tracking page, opened by the chat's own signed link. The item, amount, slot and step times in the
+  // customer's language; never the address. The steps are the console tracker's, cut to the four a customer follows.
+  const trackView = async (id: string) => {
+    const [conv] = await db.select().from(conversations).where(eq(conversations.id, id));
+    if (!conv) return null;
+    const ctx = conv.ctx as { facts: Facts; brand?: BrandRules };
+    const lang = langFor(conv);
+    const [[n], ops, [ship]] = await Promise.all([
+      db.select({ data: ndrs.data }).from(ndrs).where(and(eq(ndrs.tenantId, conv.tenantId), eq(ndrs.ndrId, conv.ndrId ?? ""))),
+      db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, id)).orderBy(asc(tmsOperations.createdAt)),
+      db.select({ state: shipments.state }).from(shipments).where(and(eq(shipments.tenantId, conv.tenantId), eq(shipments.awb, conv.awb))),
+    ]);
+    const failedAt = new Date((n?.data as { attempted_at?: string } | undefined)?.attempted_at ?? conv.createdAt).toISOString();
+    const all = trackerSteps({
+      failedAt,
+      phase: conv.phase,
+      nextActionAt: null,
+      reminderSentAt: null,
+      thread: [],
+      timeline: [],
+      ops: ops.map((o) => ({ id: o.id, opType: o.opType as OpType, status: o.status, createdAt: o.createdAt.toISOString(), updatedAt: o.updatedAt.toISOString() })),
+      shipment: (ship?.state as { timeline?: { event: string; at: string }[] } | undefined)?.timeline ?? [],
+    });
+    const brand = ctx.brand?.displayName || ctx.facts.brand;
+    const t = (p: Piece) => render(lang, [p], ctx.brand).text;
+    const fixes = ops.filter((o) => FIXES.includes(o.opType) && LANDED.has(o.status));
+    const fix = fixes.filter((o) => o.opType === "reattempt").at(-1) ?? fixes.at(-1); // the latest booking first
+    const slot = fix?.opType === "reattempt" ? (fix.body as { date: string; slot: Slot }) : null;
+    const step = (s: Step, label: string, at: string | null, detail: string | null = null): Step => {
+      const d = at ? new Date(at) : null;
+      return { key: s.key, label, state: s.state === "problem" ? "todo" : s.state, at, detail, time: d ? `${formatDay(istDate(d), lang)}, ${istTime(d)}` : null };
+    };
+    const steps = all.flatMap((s): Step[] => {
+      if (s.state === "skipped") return [];
+      if (s.key === "failed") return [step(s, t("track.attempted"), s.at, t(failure(ctx.facts, ctx.brand).why))];
+      if (s.key === "tms") {
+        if (s.state === "done" && !fix) return []; // only a return landed: the last step says it
+        const label = fix?.opType === "address" ? "track.address" : fix?.opType === "payment-mode" ? "track.prepaid" : "track.booked";
+        return [step(s, t(label), fix ? fix.updatedAt.toISOString() : null, slot ? t(["track.slot", { date: slot.date, slot: slot.slot }]) : null)];
+      }
+      if (s.key === "out") return [step(s, t("track.out"), s.at)];
+      if (s.key === "end") return [step(s, s.label === "Returned" ? t(["track.returned", { brand }]) : t("track.delivered"), s.at)];
+      return [];
+    });
+    return {
+      brand,
+      language: lang,
+      item: ctx.facts.item,
+      amount: ctx.facts.paymentMode.startsWith("PREPAID") ? null : ctx.facts.amount, // what to pay on delivery
+      demo: conv.source === "demo",
+      steps,
+      ui: { header: t(["ui.header", { brand }]), title: t("track.title"), change: t("track.change"), demo: t("ui.demo") },
+    };
   };
   const badLink = () => err(404, "NOT_FOUND", "This link isn't valid.");
   app.get("/api/chat/:token", async (c) => {
     const id = chatConversation(c.req.param("token"));
     const v = id ? await chatView(id) : null;
+    c.header("cache-control", "no-store");
+    return v ? c.json(v) : badLink();
+  });
+  app.get("/api/track/:token", async (c) => {
+    const id = chatConversation(c.req.param("token"));
+    const v = id ? await trackView(id) : null;
     c.header("cache-control", "no-store");
     return v ? c.json(v) : badLink();
   });

@@ -420,6 +420,17 @@ const T = {
   "ui.send": { en: "Send", hinglish: "Bhejiye", hi: "भेजें", ta: "அனுப்பு" },
   "ui.demo": { en: "Demo · test parcel", hinglish: "Demo · test parcel", hi: "डेमो · टेस्ट पार्सल", ta: "டெமோ · சோதனை பார்சல்" },
   "ui.messages": { en: "Messages", hinglish: "Messages", hi: "संदेश", ta: "செய்திகள்" },
+  // The tracking page's words; its title is also the chat's link to it (UI §7, §9).
+  "track.title": { en: "Track your delivery", hinglish: "Apni delivery track kijiye", hi: "अपनी डिलीवरी ट्रैक करें", ta: "உங்கள் டெலிவரியைப் பின்தொடருங்கள்" },
+  "track.attempted": { en: "Delivery attempted", hinglish: "Delivery ki koshish hui", hi: "डिलीवरी की कोशिश हुई", ta: "டெலிவரி முயற்சி நடந்தது" },
+  "track.booked": { en: "New time booked", hinglish: "Naya time book ho gaya", hi: "नया समय तय हुआ", ta: "புதிய நேரம் பதிவானது" },
+  "track.address": { en: "Address updated", hinglish: "Address update ho gaya", hi: "पता अपडेट हो गया", ta: "முகவரி புதுப்பிக்கப்பட்டது" },
+  "track.prepaid": { en: "Switched to prepaid", hinglish: "Prepaid kar diya gaya", hi: "प्रीपेड कर दिया गया", ta: "ப்ரீபெய்டுக்கு மாற்றப்பட்டது" },
+  "track.slot": { en: "{day}, in the {slot}", hinglish: "{day}, {slot}", hi: "{day}, {slot}", ta: "{day} {slot}" },
+  "track.out": { en: "Out for delivery", hinglish: "Delivery ke liye nikla", hi: "डिलीवरी के लिए निकला", ta: "டெலிவரிக்காகப் புறப்பட்டது" },
+  "track.delivered": { en: "Delivered", hinglish: "Deliver ho gaya", hi: "डिलीवर हो गया", ta: "டெலிவரி செய்யப்பட்டது" },
+  "track.returned": { en: "Returned to {brand}", hinglish: "{brand} ko wapas bheja gaya", hi: "{brand} को वापस भेजा गया", ta: "{brand} நிறுவனத்துக்குத் திருப்பி அனுப்பப்பட்டது" },
+  "track.change": { en: "Change time", hinglish: "Time badliye", hi: "समय बदलें", ta: "நேரத்தை மாற்றுங்கள்" },
   ...PAGE_TEXT,
 } satisfies Record<string, Text>;
 

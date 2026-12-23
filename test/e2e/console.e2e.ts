@@ -39,6 +39,7 @@ let w: World;
 let base = "";
 let close = () => {};
 const main = { id: "", awb: "" };
+let bookedId = ""; // a conversation whose re-attempt the TMS has: the tracking page
 let addressIssues = 0;
 const booked = (awb: string) => w.mock.tenant(w.liveKey).shipments.get(awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").length ?? 0;
 
@@ -64,6 +65,7 @@ test.beforeAll(async () => {
   const say = (i: number, text: string) => handleInbound(w.engine, ids[i] as string, text);
   await say(0, "kal shaam");
   await say(0, "haan"); // booked
+  bookedId = ids[0] as string;
   await say(1, "agent"); // needs a person
   await say(2, "STOP"); // stopped
   await say(3, "kal subah"); // waiting for a yes
@@ -318,7 +320,7 @@ test("LLM degraded: the top bar says so while the model's last call failed (sect
   await expect(badge).toHaveCount(0);
 });
 
-test("signed out: the sign-in page and a customer's chat", async ({ browser }) => {
+test("signed out: the sign-in page, a customer's chat and the tracking page", async ({ browser }) => {
   const problems: string[] = [];
   for (const [name, width, height] of [
     ["signin", 1440, 900],
@@ -343,6 +345,23 @@ test("signed out: the sign-in page and a customer's chat", async ({ browser }) =
   expect.soft(await sideways(page), "the chat scrolls sideways at 360 px").toEqual([]);
   problems.push(...(await axe(page, "chat")));
   await ctx.close();
+
+  // UI §7: a booked customer's chat carries the link chip; it opens the tracking page, and "change time" goes back.
+  const token = chatToken(bookedId);
+  const tv = (await (await w.app.request(`/api/track/${token}`)).json()) as { ui: { title: string; change: string } };
+  const tctx = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  const tp = await tctx.newPage();
+  await tp.goto(`${base}/chat/${token}`);
+  await tp.getByRole("link", { name: tv.ui.title }).click();
+  await expect(tp.getByRole("heading", { level: 1, name: tv.ui.title })).toBeVisible();
+  await expect(tp.getByRole("listitem")).toHaveCount(4); // attempted, booked, out, delivered
+  await fonts(tp);
+  await tp.screenshot({ path: shot("track-360"), fullPage: true });
+  expect.soft(await sideways(tp), "the tracking page scrolls sideways at 360 px").toEqual([]);
+  problems.push(...(await axe(tp, "track")));
+  await tp.getByRole("link", { name: tv.ui.change }).click();
+  await expect(tp.locator('[data-author="bot"]').first()).toBeVisible();
+  await tctx.close();
   expect(problems).toEqual([]);
 });
 

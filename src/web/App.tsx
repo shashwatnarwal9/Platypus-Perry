@@ -13,6 +13,7 @@ import { Live } from "./pages/live";
 import { Queue } from "./pages/queue";
 import { Report } from "./pages/report";
 import { SignIn } from "./pages/signin";
+import { Track } from "./pages/track";
 import { TryIt } from "./pages/try";
 
 const Metrics = lazy(() => import("./pages/metrics"));
@@ -28,6 +29,8 @@ export function App() {
   const path = usePath();
   const chat = match("/chat/:token", path);
   if (chat) return <CustomerChat token={chat.token as string} />;
+  const tracking = match("/track/:token", path);
+  if (tracking) return <Track token={tracking.token as string} />;
   if (path === "/signin") return <SignIn />;
   return <Console path={path} />;
 }

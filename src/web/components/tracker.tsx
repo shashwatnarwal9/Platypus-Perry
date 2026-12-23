@@ -68,7 +68,8 @@ export function TrackerRow({ steps, className }: { steps: Step[]; className?: st
 }
 
 // "auto": vertical on a phone, horizontal from md up. The hidden one is display:none, so screen readers get one.
-export function Tracker({ steps, orientation = "horizontal", className }: { steps: Step[]; orientation?: "horizontal" | "vertical" | "auto"; className?: string }) {
+// srState: false on the customer's page, whose words are all in the customer's language; there a step's time says it is done.
+export function Tracker({ steps, orientation = "horizontal", className, srState = true }: { steps: Step[]; orientation?: "horizontal" | "vertical" | "auto"; className?: string; srState?: boolean }) {
   if (orientation === "auto")
     return (
       <>
@@ -86,9 +87,14 @@ export function Tracker({ steps, orientation = "horizontal", className }: { step
             <div className="min-w-0">
               <div className={cn("font-label font-semibold", s.state === "todo" || s.state === "skipped" ? "text-muted" : "text-ink")}>
                 {s.label}
-                <span className="sr-only">: {STATE_TEXT[s.state]}</span>
+                {srState && <span className="sr-only">: {STATE_TEXT[s.state]}</span>}
               </div>
-              {(s.at || s.state === "skipped") && <div className="font-mono text-mono-sm text-muted">{s.at ? when(s.at) : "skipped"}</div>}
+              {s.detail && <div className="text-body-sm text-ink">{s.detail}</div>}
+              {s.time ? (
+                <div className="text-body-sm text-muted">{s.time}</div>
+              ) : (
+                (s.at || (srState && s.state === "skipped")) && <div className="font-mono text-mono-sm text-muted">{s.at ? when(s.at) : "skipped"}</div>
+              )}
               {s.replayed && <ReplayedChip />}
             </div>
           </li>

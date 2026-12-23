@@ -127,24 +127,31 @@ export function opener(f: Facts, b?: BrandRules): { pieces: Piece[]; ask: Ask } 
   if (f.status === "REATTEMPT_SCHEDULED" && f.nextAttempt && SLOTS.includes(f.nextAttempt.slot as Slot))
     return asking(["why.booked", { date: f.nextAttempt.date, slot: f.nextAttempt.slot as Slot }], "change");
   if (f.status === "RTO_CONFIRMED") return asking("why.returned", "change");
+  const r = failure(f, b);
+  return asking(r.why, r.ask);
+}
+
+// What went wrong on the failed attempt, in the opener's words, and what to ask about it. The tracking page says
+// the reason the same way.
+export function failure(f: Facts, b?: BrandRules): { why: Piece; ask: Ask } {
   const remark = f.remark.toLowerCase();
   switch (f.reason) {
     case "CUSTOMER_NOT_REACHABLE":
-      return asking("why.not_reachable", "day_slot");
+      return { why: "why.not_reachable", ask: "day_slot" };
     case "ADDRESS_ISSUE": {
       // Use the courier's remark only when it agrees with the reason (sandbox clones carry a stale one). A brand that
       // takes no new address gets the plain reason: we won't ask for what's missing.
       const gap = !allows(b, "address") ? "why.address" : /house/u.test(remark) ? "gap.house" : /landmark/u.test(remark) ? "gap.landmark" : /pincode/u.test(remark) ? "gap.pincode" : "why.address";
-      return asking(gap, "address");
+      return { why: gap, ask: "address" };
     }
     case "COD_NOT_READY":
-      return asking(["why.cod", p], "pay_or_cash");
+      return { why: ["why.cod", { amount: f.amount }], ask: "pay_or_cash" };
     case "CUSTOMER_REFUSED":
-      return asking("why.refused", "deliver_or_return");
+      return { why: "why.refused", ask: "deliver_or_return" };
     case "FUTURE_DELIVERY_REQUESTED":
-      return asking("why.future", "day_slot");
+      return { why: "why.future", ask: "day_slot" };
     default:
-      return asking("why.other", "how_proceed");
+      return { why: "why.other", ask: "how_proceed" };
   }
 }
 

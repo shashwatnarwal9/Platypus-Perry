@@ -1,7 +1,7 @@
 // The customer's web chat (section 12; UI §7), phone-first. Every word on it comes from the templates, in the
 // customer's language. Chips send ordinary text through the same engine as typing. A signed link opens it.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Truck } from "lucide-react";
 import * as React from "react";
 import type { Lang } from "../../core/lang";
 import { PAGE_TEXT } from "../../core/page-text";
@@ -9,6 +9,7 @@ import { Chips, Composer, Thread } from "../components/chat";
 import { Logo } from "../components/frames";
 import { Loading } from "../components/states";
 import { api } from "../lib/api";
+import { Link } from "../lib/router";
 import { cn } from "../lib/utils";
 
 export interface ChatView {
@@ -18,8 +19,9 @@ export interface ChatView {
   chips: string[];
   demo: boolean;
   ui: { header: string; placeholder: string; send: string; demo: string; messages: string };
+  track: string | null; // UI §7: the tracking page link chip, once a fix has landed
 }
-const HTML_LANG: Record<Lang, string> = { en: "en", hinglish: "en", hi: "hi", ta: "ta" };
+export const HTML_LANG: Record<Lang, string> = { en: "en", hinglish: "en", hi: "hi", ta: "ta" };
 
 export function CustomerChat({ token, embedded = false }: { token: string; embedded?: boolean }) {
   const qc = useQueryClient();
@@ -66,6 +68,7 @@ export function CustomerChat({ token, embedded = false }: { token: string; embed
             {PAGE_TEXT["ui.send_failed"][v.language]}
           </p>
         )}
+        {v.track && <TrackChip token={token} text={v.track} embedded={embedded} />}
         <Chips chips={v.chips} onPick={send} disabled={sending} lang={v.language} />
         <Composer placeholder={v.ui.placeholder} sendLabel={v.ui.send} onSend={send} disabled={sending} lang={v.language} />
       </div>
@@ -73,8 +76,28 @@ export function CustomerChat({ token, embedded = false }: { token: string; embed
   );
 }
 
+// Opens the tracking page; from Try it, in a new tab so the console stays.
+function TrackChip({ token, text, embedded }: { token: string; text: string; embedded: boolean }) {
+  const cls = "inline-flex h-9 items-center gap-2 self-start rounded-full border-2 border-ink bg-note-mint px-4 font-button text-body-sm font-semibold hover:bg-note-butter";
+  const body = (
+    <>
+      <Truck className="size-4" strokeWidth={1.75} aria-hidden />
+      {text}
+    </>
+  );
+  return embedded ? (
+    <a href={`/track/${token}`} target="_blank" rel="noreferrer" className={cls}>
+      {body}
+    </a>
+  ) : (
+    <Link to={`/track/${token}`} className={cls}>
+      {body}
+    </Link>
+  );
+}
+
 // The page couldn't load, so there is no conversation and no language yet: the template in all four.
-function Unavailable() {
+export function Unavailable() {
   return (
     <div role="alert" className="mx-auto flex max-w-[480px] flex-col items-center gap-3 px-6 py-16 text-center">
       <AlertTriangle className="size-6 text-red" strokeWidth={1.75} aria-hidden />

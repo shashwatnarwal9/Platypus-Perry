@@ -1,6 +1,6 @@
 # Progress
 
-Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass is running. The hard set on the final code could only be run while NVIDIA was throttling: 141/160, 0 unsafe (below). UI §13 has started: Live tracking is done; the customer tracking page and Home are next. Fly still waits on the user.
+Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass is running. The hard set on the final code could only be run while NVIDIA was throttling: 141/160, 0 unsafe (below). UI §13 has started: Live tracking and the customer tracking page are done; Home is next. Fly still waits on the user.
 
 ## Gates
 
@@ -47,7 +47,8 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `8aa1c08` fix: metrics show their definitions; the eval report prices conversations.
 - `9bc1b06` fix: a rejected or replaced decision is never confirmed; the timeline is the shipment's.
 - `55d7198` docs: Gate 6, the README, walkthrough, final discovery note and the 23 Dec evals.
-- The commit that adds this line: Live tracking (UI §7).
+- `0713b6e` feat: Live tracking (UI §7), each open shipment's tracker, the stage counts and the feed.
+- The commit that adds this line: the customer tracking page (UI §7, §10).
 
 ## Owed by the user
 
@@ -376,6 +377,16 @@ Every code fix has a test that failed first for the reviewer's reason. Also fixe
 
 Decisions: `docs/decisions.md`, "Live tracking (UI §7)".
 
+### The customer tracking page, 23 Dec (UI §7, §10)
+
+| Check | Evidence |
+|---|---|
+| The link | `/track/:token` opens with the chat's own signed token: a bad token gets the same 404 as the chat. Once a new time, address or payment mode has landed in the TMS, the chat shows a link chip in the customer's language (`chat.test.ts`, "the tracking page"). The test came first and failed on the missing `track` field |
+| What it shows | Four steps from the console tracker (`trackerSteps()`): attempted with the reason in the opener's words, the fix with the booked day and slot, out for delivery, delivered or returned. Times are IST in the customer's language. Item and the cash amount; never the address or the pincode (the test checks the JSON) |
+| Words | Ten `track.*` templates in all four languages, on `docs/templates-review.md` (UI §9). Hindi and Tamil headings use Noto, not DM Serif |
+| Screens | Playwright at 360 px: the chip opens the page, "change time" goes back to the chat, axe clean, no sideways scroll. `docs/design/app/track-360.png` |
+| `npm run verify` | exit 0: 549 tests in 32 files, 10 Playwright |
+
 ## Re-probe
 
 Thursday 24 December IST: the re-attempt window then includes a Sunday, so the Sunday error code can be recorded (the mock guesses `BAD_DATE`).
@@ -383,7 +394,7 @@ Thursday 24 December IST: the re-attempt window then includes a Sunday, so the S
 ## Next step
 
 1. The Gate 6 confirmation pass: fix anything it finds, then mark the gate.
-2. UI §13: Live tracking (`/live`) is done (above). Next the customer tracking page (`/track/:token`), then Home (`/`). Telegram alongside if time allows.
+2. UI §13: Live tracking (`/live`) and the tracking page (`/track/:token`) are done (above). Next Home (`/`). Telegram alongside if time allows.
 3. Re-run the hard set with the model once NVIDIA answers. First a 10-row `--only` run, to see that calls come back.
 4. Phase 7: tag v1.0 locally and ask before pushing.
 

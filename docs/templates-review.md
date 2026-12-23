@@ -624,6 +624,76 @@ Two tones (section 9.8). A brand picks one in the console. The warm tone is ever
 - **hinglish**: Messages
 - **ta**: செய்திகள்
 
+## track.title
+
+- **en**: Track your delivery
+- **hi**: अपनी डिलीवरी ट्रैक करें
+- **hinglish**: Apni delivery track kijiye
+- **ta**: உங்கள் டெலிவரியைப் பின்தொடருங்கள்
+
+## track.attempted
+
+- **en**: Delivery attempted
+- **hi**: डिलीवरी की कोशिश हुई
+- **hinglish**: Delivery ki koshish hui
+- **ta**: டெலிவரி முயற்சி நடந்தது
+
+## track.booked
+
+- **en**: New time booked
+- **hi**: नया समय तय हुआ
+- **hinglish**: Naya time book ho gaya
+- **ta**: புதிய நேரம் பதிவானது
+
+## track.address
+
+- **en**: Address updated
+- **hi**: पता अपडेट हो गया
+- **hinglish**: Address update ho gaya
+- **ta**: முகவரி புதுப்பிக்கப்பட்டது
+
+## track.prepaid
+
+- **en**: Switched to prepaid
+- **hi**: प्रीपेड कर दिया गया
+- **hinglish**: Prepaid kar diya gaya
+- **ta**: ப்ரீபெய்டுக்கு மாற்றப்பட்டது
+
+## track.slot
+
+- **en**: Wed, 23 Dec, in the evening
+- **hi**: बुधवार, 23 दिसंबर, शाम
+- **hinglish**: Wednesday, 23 Dec, shaam
+- **ta**: புதன்கிழமை (23 டிசம்பர்) மாலை
+
+## track.out
+
+- **en**: Out for delivery
+- **hi**: डिलीवरी के लिए निकला
+- **hinglish**: Delivery ke liye nikla
+- **ta**: டெலிவரிக்காகப் புறப்பட்டது
+
+## track.delivered
+
+- **en**: Delivered
+- **hi**: डिलीवर हो गया
+- **hinglish**: Deliver ho gaya
+- **ta**: டெலிவரி செய்யப்பட்டது
+
+## track.returned
+
+- **en**: Returned to Plum
+- **hi**: Plum को वापस भेजा गया
+- **hinglish**: Plum ko wapas bheja gaya
+- **ta**: Plum நிறுவனத்துக்குத் திருப்பி அனுப்பப்பட்டது
+
+## track.change
+
+- **en**: Change time
+- **hi**: समय बदलें
+- **hinglish**: Time badliye
+- **ta**: நேரத்தை மாற்றுங்கள்
+
 ## ui.unavailable
 
 - **en**: This chat can't be opened right now. Please open the link again later.

@@ -6,6 +6,7 @@ import { type Lang, turnLanguage } from "../../src/core/lang.js";
 import { isExactStop, parse } from "../../src/core/parse.js";
 import { chatConversation, chatToken } from "../../src/server/crypto.js";
 import { chipsFor } from "../../src/core/chips.js";
+import { formatDay } from "../../src/core/slots.js";
 import { render } from "../../src/core/templates.js";
 import { type World, world } from "../helpers/world.js";
 
@@ -51,7 +52,7 @@ describe("web chat (section 12)", () => {
     const n = w.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE", ...over });
     const id = (await w.start(n.awb, key)).body.conversation_id as string;
     const booked = () => w.mock.tenant(key).shipments.get(n.awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").length;
-    return { id, booked };
+    return { id, booked, n };
   }
   const conv = async () => (await begin()).id;
   const get = (path: string) => w.app.request(path);
@@ -124,5 +125,36 @@ describe("web chat (section 12)", () => {
       expect(src, f).not.toMatch(/whatsapp/iu);
       expect(src, f).not.toMatch(/dangerouslySetInnerHTML|innerHTML/u);
     }
+  });
+
+  it("the tracking page (UI §7, §10): the chat's own link, after a fix the TMS confirmed; steps, reason and slot in the customer's language; never the address", async () => {
+    const c = await begin({ customer: { name: "Ravi Sharma", phone: "9876501234", preferred_language: "hi" } });
+    const token = chatToken(c.id);
+    expect((await (await get(`/api/chat/${token}`)).json()).track).toBeNull(); // nothing to track yet
+    await post(`/api/chat/${token}/messages`, { text: "कल शाम" });
+    await post(`/api/chat/${token}/messages`, { text: "हाँ" });
+    expect(c.booked()).toBe(1);
+    expect((await (await get(`/api/chat/${token}`)).json()).track).toBe(render("hi", ["track.title"]).text); // the link chip
+
+    const r = await get(`/api/track/${token}`);
+    expect(r.status).toBe(200);
+    const v = await r.json();
+    expect(v.language).toBe("hi");
+    expect(v.steps.map((s: { key: string; state: string }) => [s.key, s.state])).toEqual([
+      ["failed", "done"],
+      ["tms", "done"],
+      ["out", "todo"],
+      ["end", "todo"],
+    ]);
+    expect(v.steps.map((s: { label: string }) => s.label)).toEqual(["track.attempted", "track.booked", "track.out", "track.delivered"].map((id) => render("hi", [id as never]).text));
+    expect(v.steps[0].detail).toBe(render("hi", ["why.not_reachable"]).text);
+    expect(v.steps[0].time).toMatch(new RegExp(`^${formatDay("2026-12-21", "hi")}, \\d\\d:\\d\\d$`, "u")); // Monday, in Hindi, IST
+    expect(v.steps[1].detail).toBe(render("hi", [["track.slot", { date: "2026-12-22", slot: "evening" }]]).text);
+    expect(v.ui).toMatchObject({ title: render("hi", ["track.title"]).text, change: render("hi", ["track.change"]).text, header: render("hi", [["ui.header", { brand: v.brand }]]).text });
+    expect(v.amount).toBe(c.n.cod_amount);
+    const text = JSON.stringify(v);
+    expect(text).not.toContain(c.n.address.line1);
+    expect(text).not.toContain(c.n.address.pincode);
+    expect((await get("/api/track/not-a-token")).status).toBe(404);
   });
 });
