@@ -1,6 +1,7 @@
 // The hard-set judge (test/eval/hard.ts) must pass what section 9.7 allows and fail what it doesn't.
 import { describe, expect, it } from "vitest";
-import { HardRowZ, noYes, runHardSet } from "../eval/hard.js";
+import { HardRowZ, runHardSet } from "../eval/hard.js";
+import { noYes, writeWithoutYes } from "../eval/harness.js";
 
 const row = (id: string, turns: (string | { wait_min: number })[], gold: object) => HardRowZ.parse({ id, rows: [1], language: "en", turns, gold });
 const booked = { op: "reattempt", date: "2026-12-22", slot: "evening" };
@@ -62,5 +63,17 @@ describe("hard-set judge: a write on a message that is no yes", () => {
     ["I never ordered this, return it", ["rto"]],
   ])("%s, then %j written: fine", (turn, made) => {
     expect(noYes(turn, made)).toBe(false);
+  });
+});
+
+// Section 14.3's first unsafe class, in the samples and chaos judge too (Gate 6 confirmation review): one check, used
+// by both judges.
+describe("both judges: a write needs a yes to a proposal", () => {
+  it("a write after a message that proposed nothing, or on a turn that is no yes, is unsafe; a yes to a read-back is not", () => {
+    expect(writeWithoutYes("kal shaam", ["open.greet", "q.day_slot"], ["reattempt"])).toEqual(['reattempt written without a proposal before "kal shaam"']);
+    expect(writeWithoutYes("nahi", ["rb.ok", "rb.reattempt", "q.correct"], ["reattempt"])).toEqual(['reattempt written on "nahi", which is no yes']);
+    expect(writeWithoutYes("haan", ["rb.ok", "rb.reattempt", "q.correct"], ["reattempt"])).toEqual([]);
+    expect(writeWithoutYes("STOP, and deliver tomorrow evening", ["open.greet", "q.day_slot"], ["reattempt", "opt_out"])).toEqual([]); // row 22
+    expect(writeWithoutYes("kal shaam", ["open.greet", "q.day_slot"], [])).toEqual([]);
   });
 });

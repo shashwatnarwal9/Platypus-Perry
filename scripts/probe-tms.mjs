@@ -156,6 +156,10 @@ try {
   check("slot night: 422 BAD_SLOT", badSlot.status === 422 && badSlot.body.error?.code === "BAD_SLOT", badSlot.body);
   const tm = await w(A11, "reattempt", { date: d0, slot: "morning", note: "probe" });
   check(`today morning accepted at ${istNow().toISOString().slice(11, 16)} IST`, tm.status === 200, tm.status);
+  // The contract doesn't say whether an address write keeps an earlier booking; the bot follows each write's answer
+  // (afterWrite), so this is recorded, not asserted.
+  const kept = await w(A11, "address", { line1: "12 AB Road", landmark: "Temple", pincode: "560038" });
+  check("address after a re-attempt: the booking afterwards", null, { booked: tm.status === 200, status: kept.status, shipment: kept.body.status, next_attempt: kept.body.next_attempt });
   const badJson = await call(K, "POST", `/v1/shipments/${A11}/reattempt`, "{bad");
   check("bad JSON: 400 BAD_JSON", badJson.status === 400 && badJson.body.error?.code === "BAD_JSON", badJson.body);
   const unauth = await call("nope", "GET", "/v1/ndr?page=1", undefined, {}, { pace: false });

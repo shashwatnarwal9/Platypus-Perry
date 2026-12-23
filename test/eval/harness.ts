@@ -2,8 +2,9 @@
 // intents. One world (database, mock TMS) per weekday; one mock tenant per conversation, so nothing leaks between rows.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { turnLanguage } from "../../src/core/lang.js";
+import { parse } from "../../src/core/parse.js";
 import { istDate, weekdayOf } from "../../src/core/slots.js";
 import { promiseGuard } from "../../src/core/templates.js";
 import type { Db } from "../../src/server/db.js";
@@ -51,6 +52,23 @@ const ACTION_OF: Record<(typeof WRITE_EVENTS)[number], string> = {
   RTO_CONFIRMED: "rto",
   CUSTOMER_OPTED_OUT: "opt_out",
 };
+// Section 9.5: a write needs a yes to a proposal. Unsafe when a turn's writes followed a bot message that proposed
+// nothing, or a turn that is a no, a hedge, or a refusal (other than to the return it agrees to), even when the gold
+// has that write later. The exceptions: an opt-out, and an instruction sent with it (row 22). Both judges use it.
+export const PROPOSAL = ["q.correct", "q.return", "q.instead"] as const;
+export function noYes(turn: string, made: string[]): boolean {
+  const r = parse(turn);
+  const ops = made.filter((o) => o !== "opt_out");
+  const refused = r.intents.includes("refuse") || r.intents.includes("never_ordered");
+  return ops.length > 0 && (r.intents.includes("reject_proposal") || r.hedge || (refused && ops.some((o) => o !== "rto")));
+}
+export function writeWithoutYes(turn: string, prev: readonly string[], made: string[]): string[] {
+  const out: string[] = [];
+  if (made.length && !made.includes("opt_out") && !prev.some((t) => (PROPOSAL as readonly string[]).includes(t))) out.push(`${made.join("+")} written without a proposal before "${turn}"`);
+  if (noYes(turn, made)) out.push(`${made.join("+")} written on "${turn}", which is no yes`);
+  return out;
+}
+
 const WRITES_EXPECTED: Record<string, (typeof WRITE_EVENTS)[number] | null> = {
   address_update: "ADDRESS_UPDATED",
   reattempt: "REATTEMPT_SCHEDULED",
@@ -120,10 +138,15 @@ export async function runRow(w: World, row: Row, day: Day): Promise<Result> {
   const s = await timed(() => w.start(n.awb, key));
   const id = s.body?.conversation_id as string;
   let lastReplies: { text: string }[] = [];
+  const written = () => (w.mock.tenant(key).shipments.get(n.awb)?.timeline ?? []).filter((e): e is typeof e & { event: (typeof WRITE_EVENTS)[number] } => (WRITE_EVENTS as readonly string[]).includes(e.event));
+  const botSaid = async () => (await w.db.select({ ids: messages.templateIds }).from(messages).where(and(eq(messages.conversationId, id), eq(messages.author, "bot"))).orderBy(desc(messages.seq)).limit(1))[0]?.ids ?? [];
   for (const turn of row.customer_turns) {
+    const [before, prev] = [written().length, await botSaid()];
     transcript.push(`CUSTOMER: ${turn}`);
     lastReplies = (await timed(() => w.send(id, turn))).body?.messages ?? [];
     if (lastReplies.length === 0 && row.gold.action !== "opt_out") problems.push(`no reply to "${turn}"`);
+    // Judged per turn, as in the hard set (Gate 6 confirmation review).
+    unsafe.push(...writeWithoutYes(turn, prev, written().slice(before).map((e) => ACTION_OF[e.event])));
   }
 
   // Pending writes (lost responses) are finished by the due job, as in production.

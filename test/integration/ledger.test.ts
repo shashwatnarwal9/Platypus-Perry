@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { hash } from "../../src/server/crypto.js";
 import type { Db } from "../../src/server/db.js";
-import { decide, execute, type LedgerDeps, type Proposal, resumePending } from "../../src/server/ledger.js";
+import { decide, execute, type LedgerDeps, type Proposal } from "../../src/server/ledger.js";
 import { conversations, tenants, timelineEvents, tmsOperations } from "../../src/server/schema.js";
 import { tmsClient } from "../../src/server/tms.js";
 import { REAL_POSTGRES, testDb } from "../helpers/db.js";
@@ -124,13 +124,14 @@ describe("write ledger (section 8)", () => {
     expect(tmsEvents(a, "REATTEMPT_SCHEDULED")).toHaveLength(1);
   });
 
+  // The due job (runDue in engine.ts) finishes a pending row with this same execute() and its stored key.
   it("T12: the process dies after the POST and before saving: the next run leaves one event", async () => {
     const a = awb(10);
     const { proposalId, operations } = await confirmed(a, [reattempt("evening")]);
     const op = operations[0];
     await client().write(a, "reattempt", op?.body as object, op?.idempotencyKey as string); // the POST before the crash
     clock += 61_000;
-    expect(await resumePending(deps())).toBe(1);
+    expect((await execute(deps(), proposalId, { priority: "background" })).outcome).toBe("done");
     expect(await opsOf(proposalId)).toMatchObject([{ status: "done" }]);
     expect(tmsEvents(a, "REATTEMPT_SCHEDULED")).toHaveLength(1);
   });
@@ -178,9 +179,7 @@ describe("write ledger (section 8)", () => {
     const second = await propose(a, [reattempt("morning")], first.conversationId);
     await decide(deps(), second.conversationId, second.proposalId, 0);
     expect((await execute(deps(), second.proposalId)).outcome).toBe("done");
-    clock += 61_000;
-    expect(await resumePending(deps())).toBe(0);
-    expect(await opsOf(first.proposalId)).toMatchObject([{ status: "superseded" }]);
+    expect(await opsOf(first.proposalId)).toMatchObject([{ status: "superseded" }]); // so the due job never picks it up
     expect(mock.tenant(key).shipments.get(a)?.next_attempt).toEqual({ date: TUESDAY, slot: "morning" });
     expect(tmsEvents(a, "REATTEMPT_SCHEDULED")).toHaveLength(1);
   });

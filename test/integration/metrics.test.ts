@@ -117,9 +117,9 @@ async function fromSql(sources: string[], mode: "off" | "fresh" | "all", days: n
         (select min(m.at) from messages m where m.conversation_id = c.id and m.author in ('bot', 'desk')) as opener_at,
         (select count(*) from messages m where m.conversation_id = c.id and m.author in ('bot', 'desk'))::int as sent,
         (select max(o.updated_at) from tms_operations o where o.conversation_id = c.id and ${landed} and o.op_type = 'rto') as rto_at,
-        (select max(o.updated_at) from tms_operations o where o.conversation_id = c.id and ${landed} and o.op_type in ('reattempt', 'rto')) as resolved_at,
+        (select min(o.updated_at) from tms_operations o where o.conversation_id = c.id and ${landed} and o.op_type in ('reattempt', 'rto')) as resolved_at,
         (select exists (select 1 from timeline_events e where e.kind = 'desk_write' and e.detail ->> 'proposal_id' = o.proposal_id::text)
-           from tms_operations o where o.conversation_id = c.id and ${landed} and o.op_type in ('reattempt', 'rto') order by o.updated_at desc limit 1) as by_desk
+           from tms_operations o where o.conversation_id = c.id and ${landed} and o.op_type in ('reattempt', 'rto') order by o.updated_at limit 1) as by_desk
       from ndrs n
       join tenants t on t.id = n.tenant_id
       left join conversations c on c.tenant_id = n.tenant_id and c.ndr_id = n.ndr_id and c.outcome is distinct from 'superseded'
@@ -218,12 +218,13 @@ describe("T30: metrics on screen equal SQL on a seeded database", () => {
     const s = await fromSql(["live"], "fresh", 1);
     same(r.body, s, "live, 1 day");
 
-    // Worked out by hand from the seed, so the SQL above is checked too. Time to resolve runs to the outcome that
-    // stands: the undone return's re-attempt at 119, not its return at 90.
+    // Worked out by hand from the seed, so the SQL above is checked too. Time to resolve runs to the write that closed
+    // the NDR (its definition on the card): the undone return's return at 90, not the re-attempt at 119 that undid it.
+    // From failed: 30, 40, 70, 48, 15; from the opener: 25, 37, 69, 47, 14.
     const { m, deskMin, p, c } = s;
     expect([m.eligible, m.contacted, m.post, m.within30, m.backlog, m.backlog_contacted]).toEqual([14, 13, 13, 11, 1, 1]);
     expect([m.resolved, m.resolved_desk, m.rescued, m.rescued_reattempt, m.returned]).toEqual([5, 1, 5, 3, 2]);
-    expect([m.median_failed, m.median_opener, m.sent, deskMin, p, c]).toEqual([44, 43, 21, 100, 1000, 200]);
+    expect([m.median_failed, m.median_opener, m.sent, deskMin, p, c]).toEqual([40, 37, 21, 100, 1000, 200]);
   });
 
   it("every view the page offers: each source and period, for ops and for demo access", async () => {

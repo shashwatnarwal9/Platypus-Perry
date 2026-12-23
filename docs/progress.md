@@ -1,6 +1,6 @@
 # Progress
 
-Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass is running. The hard set on the final code could only be run while NVIDIA was throttling: 141/160, 0 unsafe (below). UI §13 has started: Live tracking and the customer tracking page are done; Home is next. Fly still waits on the user.
+Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass found 8 more gaps; all are fixed (below), and a second confirmation pass is running. The hard set on the final code could only be run while NVIDIA was throttling: 141/160, 0 unsafe (below). UI §13 has started: Live tracking and the customer tracking page are done; Home is next. Fly still waits on the user.
 
 ## Gates
 
@@ -12,7 +12,7 @@ Updated 23 December 2026: Gate 6 work is done. Every README command passed from 
 | 3 Hard set | **Passed** 22 Dec: 155/160 live with the model (96.9%), 0 unsafe, every miss explained, T24 on the hard set, reviewer's 8 findings handled (below). On the final code, measured only while NVIDIA throttled: 141/160, 0 unsafe; a run with the model answering is still to do |
 | 4 Feed, outreach, reminder, web chat | **Passed** 22 Dec: T14, T33 (also on a real Postgres), a fresh sandbox NDR's opener from the jobs alone in 93 s, one reminder then the desk, the web chat on a phone (Playwright, Pixel 7); reviewer's 7 findings handled (below). Open (Fly): register the webhook, record its first real payload |
 | 5 Console | **Passed** 22 Dec: T29 and T30, the Playwright desk flow (filter, open, take over mid-turn, reply, book, hand back), axe on every page, no sideways scroll at 1280 × 720 or on a phone, screenshots of every screen checked beside Stitch; reviewer's 12 findings handled (below) |
-| 6 Brand config, docs, demo | In review. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. Done 23 Dec (below): brand config, the Brands screen, `npm run simulate`, the README, `docs/walkthrough.md`, the final `docs/discovery.md` (897 words) and the parser fix. The confirmation pass is running |
+| 6 Brand config, docs, demo | In review. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. Done 23 Dec (below): brand config, the Brands screen, `npm run simulate`, the README, `docs/walkthrough.md`, the final `docs/discovery.md` (897 words) and the parser fix. The first confirmation pass found 8 gaps, all fixed (below); the second is running |
 | 7 Freeze | Not started |
 
 ## Ready to push
@@ -48,7 +48,8 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `9bc1b06` fix: a rejected or replaced decision is never confirmed; the timeline is the shipment's.
 - `55d7198` docs: Gate 6, the README, walkthrough, final discovery note and the 23 Dec evals.
 - `0713b6e` feat: Live tracking (UI §7), each open shipment's tracker, the stage counts and the feed.
-- The commit that adds this line: the customer tracking page (UI §7, §10).
+- `741efad` feat: the customer tracking page (UI §7, §10), opened from the chat's link chip.
+- The commit that adds this line: the Gate 6 confirmation fixes.
 
 ## Owed by the user
 
@@ -363,6 +364,21 @@ The review fixes below changed code, not commands; `npm run verify` passed on th
 
 Every code fix has a test that failed first for the reviewer's reason. Also fixed on the way: B011, a no to a read-back that named no new time got the old read-back again (found by the hard set run with the model failing, old parser against new). Decisions: `docs/decisions.md`, "a no to a read-back stays a no" and "Gate 6 review fixes".
 
+### Gate 6 confirmation pass (8 findings)
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | The promise guard blocked ordinary address read-backs: "Plot 12 off SV Road" matched "12 off", so the reply became a hand-off and the address was never written | Fixed: an amount off needs a currency word. The committed regex blocked all three addresses tried; now they pass |
+| 2 | Common spellings got past the guard: "paisa wapas", "पैसा वापस", "delivery charge free hai", "free mai", "delivery charges nahi lagenge" | Fixed, with Hindi and Tamil no-charge forms too. The committed regex let them through; T23 still holds for every template |
+| 3 | A late address write sent a conversation the desk had booked back to "when should we deliver?", in the queue, in Metrics and after hand-back | Fixed: `afterWrite` follows what the TMS said after the write. The test failed with `[collecting, when_deliver]`; now resolved, and "ok thanks" after hand-back asks nothing |
+| 4 | The README said the model sees no name; `mask.ts` documents a limit (§11.1) | Fixed: the claim names its limit, which is listed under Known limits |
+| 5 | The samples and chaos judge never checked that a write followed a yes (§14.3, first unsafe class) | Fixed: one check for both judges. A throwaway change that booked on the first message is now unsafe on all four rows tried |
+| 6 | "Median time to resolve" ran to the last booking; its card says the one that closed the NDR. "Resolved by desk" credited the last writer | Fixed: the first booking or return. The test failed with 1450 min for a booking 10 min after the opener. T30's SQL and its hand figures moved with it (44/43 to 40/37, worked out again by hand) |
+| 7 | Try it's claim had no test: reverting it failed nothing | Added: outreach runs in the middle of Try it. Removing the claim fails it (outreach took the parcel and Try it returned a live conversation) |
+| 8 | The README credited `ledger.ts` with the due job; production runs `runDue` in `engine.ts`, and `resumePending` ran only in tests | Fixed: README points to `engine.ts`; `resumePending` deleted, T12 calls `execute()` with the stored key as the due job does |
+
+After the fixes: samples 1200/1200 and chaos 224/224, both 0 unsafe under the stricter judge; `hard --llm down` 126/160, 0 unsafe, the same rows as before (the report's diff is only run times and latency). Decisions: `docs/decisions.md`, "Gate 6 confirmation review fixes" and "the customer tracking page".
+
 ### Live tracking, 23 Dec (UI §7)
 
 | Check | Evidence |
@@ -389,11 +405,11 @@ Decisions: `docs/decisions.md`, "Live tracking (UI §7)".
 
 ## Re-probe
 
-Thursday 24 December IST: the re-attempt window then includes a Sunday, so the Sunday error code can be recorded (the mock guesses `BAD_DATE`).
+Thursday 24 December IST: the re-attempt window then includes a Sunday, so the Sunday error code can be recorded (the mock guesses `BAD_DATE`). The probe now also records whether an address write keeps an earlier booking (the contract doesn't say; the bot follows each write's answer either way).
 
 ## Next step
 
-1. The Gate 6 confirmation pass: fix anything it finds, then mark the gate.
+1. The second Gate 6 confirmation pass: fix anything it finds, then mark the gate.
 2. UI §13: Live tracking (`/live`) and the tracking page (`/track/:token`) are done (above). Next Home (`/`). Telegram alongside if time allows.
 3. Re-run the hard set with the model once NVIDIA answers. First a 10-row `--only` run, to see that calls come back.
 4. Phase 7: tag v1.0 locally and ask before pushing.

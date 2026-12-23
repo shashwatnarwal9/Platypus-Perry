@@ -17,3 +17,32 @@ describe("cost parts (section 12)", () => {
     expect(m.cost.parts.llmPaidInr).toBeCloseTo(10, 6);
   });
 });
+
+// Section 19's definition: "Up to the booking or return that closed the NDR". The TMS closes it at the first one; a
+// later change of slot (row 26) doesn't close it again, so it moves neither the time nor who resolved it (Gate 6
+// confirmation review).
+describe("time to resolve and who resolved", () => {
+  it("count to the first booking or return, and credit whoever made it", () => {
+    const row = {
+      id: "c1",
+      source: "live",
+      reason: "CUSTOMER_NOT_REACHABLE",
+      phase: "resolved",
+      needsHuman: false,
+      outcome: null,
+      status: "REATTEMPT_SCHEDULED",
+      failedAt: "2026-12-21T05:00:00Z",
+      openerAt: "2026-12-21T05:05:00Z",
+      sent: 4,
+      claimed: true,
+      ops: [
+        { op: "reattempt", status: "done", at: "2026-12-21T05:15:00Z", desk: false }, // booked 10 min after the opener
+        { op: "reattempt", status: "done", at: "2026-12-22T05:15:00Z", desk: true }, // the desk moved it the next day
+      ],
+      desk: [],
+    };
+    const m = computeMetrics([row], { goLive: "2026-12-21T00:00:00Z", now: "2026-12-22T06:00:00Z", mode: "fresh", promptTokens: 0, completionTokens: 0 });
+    expect(m.medianMin).toEqual({ fromFailed: 15, fromOpener: 10 });
+    expect(m.resolved).toMatchObject({ n: 1, bot: 1, desk: 0 });
+  });
+});

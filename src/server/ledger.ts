@@ -2,7 +2,7 @@
 // One UUID per confirmed decision, key "{awb}:{op_type}:{operation_id}", never a payload hash: evening, morning,
 // evening again must reach the TMS as three writes (T09). Unique (proposal_id, op_type) stops two quick yeses (T11).
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { slotProblem } from "../core/slots.js";
 import type { Db } from "./db.js";
 import { conversations, shipments, timelineEvents, tmsOperations } from "./schema.js";
@@ -159,16 +159,4 @@ export async function execute(d: LedgerDeps, proposalId: string, opts: CallOpts 
     else if (r.status === "pending" && outcome === "done") outcome = "pending";
   }
   return { outcome, ops: out };
-}
-
-// The `due` job's part: finish rows left pending by retries that ran out or by a crash, with their stored keys.
-// A row touched in the last minute may belong to a turn still sending, so it waits.
-export async function resumePending(d: LedgerDeps, opts: CallOpts = {}): Promise<number> {
-  const quiet = new Date(d.now().getTime() - 60_000);
-  const rows = await d.db
-    .selectDistinct({ proposalId: tmsOperations.proposalId })
-    .from(tmsOperations)
-    .where(and(eq(tmsOperations.tenantId, d.tenantId), eq(tmsOperations.status, "pending"), lt(tmsOperations.updatedAt, quiet)));
-  for (const r of rows) await execute(d, r.proposalId, { priority: "background", ...opts });
-  return rows.length;
 }

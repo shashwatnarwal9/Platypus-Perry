@@ -428,9 +428,8 @@ async function apply(d: EngineDeps, conv: Conv, ledger: LedgerDeps, p0: Plan, pr
       const ex = dec.repeated ? null : await execute(ledger, proposal.id, { deadline });
       if (!ex) return; // the second of two parallel yeses: the first one answers
       if (ex.ops.some((o) => o.code === "OPTED_OUT")) return tmsSaysOptedOut(d, conv, ctx as Stored);
-      const link = await paymentLink(d, conv);
       const code = ex.ops.find((o) => o.status === "failed")?.code ?? null;
-      const aw = afterWrite(ctx, proposal.ops, ex.outcome, link, code, d.now());
+      const aw = afterWrite(ctx, proposal.ops, ex.outcome, await tmsAfter(d, conv), code, d.now());
       [pieces, ctx, phase, human, pending] = [aw.pieces, aw.ctx, aw.phase, aw.human, null];
     }
   }
@@ -460,9 +459,11 @@ async function apply(d: EngineDeps, conv: Conv, ledger: LedgerDeps, p0: Plan, pr
   if (still) await say(d, fresh, ctx.lang, pieces);
 }
 
-async function paymentLink(d: EngineDeps, conv: Conv): Promise<string | null> {
+// What the TMS said after the writes: sendOne keeps each write's response (or the reconciling read) as the shipment.
+async function tmsAfter(d: EngineDeps, conv: Conv): Promise<{ link: string | null; booked: { date: string; slot: string } | null }> {
   const [s] = await d.db.select().from(shipments).where(and(eq(shipments.tenantId, conv.tenantId), eq(shipments.awb, conv.awb)));
-  return ((s?.state as { payment_link?: string | null } | undefined)?.payment_link ?? null) || null;
+  const st = s?.state as { status?: string; payment_link?: string | null; next_attempt?: { date: string; slot: string } | null } | undefined;
+  return { link: st?.payment_link || null, booked: st?.status === "REATTEMPT_SCHEDULED" && st.next_attempt ? st.next_attempt : null };
 }
 
 // Rows 20 and 22. Recorded on our side before the TMS is called (section 11.3), so a TMS failure can't lead to
@@ -489,7 +490,7 @@ async function optOut(d: EngineDeps, conv: Conv, ctx: Stored, instruction0: Op[]
   const ex = dec.ok ? await execute(ledger, proposal.id, { deadline }) : null;
   let pieces: Piece[] = ["bye"];
   if (instruction.length > 0 && ex?.ops.filter((o) => o.op !== "opt-out").every((o) => o.status === "done" || o.status === "noop" || o.status === "reconciled")) {
-    const aw = afterWrite(ctx, instruction, "done", await paymentLink(d, conv), null, d.now());
+    const aw = afterWrite(ctx, instruction, "done", await tmsAfter(d, conv), null, d.now());
     pieces = [...aw.pieces.filter((x) => x !== "q.when_deliver"), "bye.after"];
   }
   await say(d, conv, ctx.lang, pieces, { goodbye: true, author: desk ? "desk" : "bot" }); // the one goodbye: canMessage is already false
@@ -615,7 +616,7 @@ export async function deskWrite(d: EngineDeps, conversationId: string, by: strin
       return { ok: false, status: 409, code: "OPTED_OUT" };
     }
     const code = ex.ops.find((o) => o.status === "failed")?.code ?? null;
-    const aw = afterWrite(ctx, [op], ex.outcome, await paymentLink(d, conv), code, d.now());
+    const aw = afterWrite(ctx, [op], ex.outcome, await tmsAfter(d, conv), code, d.now());
     await d.db.update(conversations).set({ ctx: aw.ctx, phase: aw.phase, language: aw.ctx.lang, updatedAt: d.now() }).where(eq(conversations.id, conv.id));
     await say(d, conv, aw.ctx.lang, aw.pieces, { author: "desk" });
     return { ok: true, outcome: ex.outcome, ops: ex.ops };
@@ -665,7 +666,7 @@ export async function resumeProposal(d: EngineDeps, proposalId: string, cid: str
     if (ops.some((o) => o.op === "opt-out") || !(await canMessage(d.db, conv))) return;
     if (ex.ops.some((o) => o.code === "OPTED_OUT")) return tmsSaysOptedOut(d, conv, conv.ctx as Stored);
     const code = ex.ops.find((o) => o.status === "failed")?.code ?? null;
-    const aw = afterWrite(conv.ctx as Ctx, ops, ex.outcome, await paymentLink(d, conv), code, d.now());
+    const aw = afterWrite(conv.ctx as Ctx, ops, ex.outcome, await tmsAfter(d, conv), code, d.now());
     // The confirmation comes from whoever made the write, while they still hold the conversation: the desk's own
     // "we'll confirm here shortly" is kept. A bot write that lands after a takeover is the desk's to tell (step 8).
     const [cur] = await d.db.select({ control: conversations.control }).from(conversations).where(eq(conversations.id, cid));

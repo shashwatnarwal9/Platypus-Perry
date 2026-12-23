@@ -6,7 +6,7 @@ import type { Reading } from "../../src/core/parse.js";
 import { type ConversationView, trackerSteps, whyPanels } from "../../src/core/view.js";
 import { chatToken } from "../../src/server/crypto.js";
 import { handleInbound, startConversation } from "../../src/server/engine.js";
-import { poll } from "../../src/server/feed.js";
+import { outreach, poll } from "../../src/server/feed.js";
 import type { LlmReader } from "../../src/server/llm.js";
 import { auditLog, conversations, llmCalls, messages, timelineEvents, tmsOperations } from "../../src/server/schema.js";
 import { type World, world } from "../helpers/world.js";
@@ -31,7 +31,7 @@ async function liveConv(over: Record<string, unknown> = {}, x: World = w) {
   if (!s.ok) throw new Error("start failed");
   return { n, id: s.conversationId };
 }
-const row = async (id: string) => (await w.db.select().from(conversations).where(eq(conversations.id, id)))[0];
+const row = async (id: string, x: World = w) => (await x.db.select().from(conversations).where(eq(conversations.id, id)))[0];
 const ago = (min: number) => new Date(w.now().getTime() - min * MIN).toISOString();
 const ids = (body: { rows: { id: string | null; awb: string }[] }) => body.rows.map((r) => r.id);
 
@@ -364,6 +364,14 @@ describe("a write the due job lands later (section 9.1 step 8)", () => {
       expect(sh?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED")).toHaveLength(1);
       const [after] = await x.db.select().from(conversations).where(eq(conversations.id, c.id));
       expect((after?.ctx as { facts: { nextAttempt: unknown } } | undefined)?.facts.nextAttempt).toEqual({ date: "2026-12-23", slot: "morning" });
+      // The TMS still has the desk's booking, so the conversation stays booked: no "when should we deliver?" now or
+      // after the hand-back (Gate 6 confirmation review).
+      expect([after?.phase, (after?.ctx as { ask: string } | undefined)?.ask]).toEqual(["resolved", "none"]);
+      expect((await desk.post(`/api/console/conversations/${c.id}/handback`)).status).toBe(200);
+      await handleInbound(x.engine, c.id, "ok thanks");
+      const last = (await thread(x, c.id)).at(-1);
+      expect(last?.templateIds).not.toContain("q.when_deliver");
+      expect(sh?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED")).toHaveLength(1);
     } finally {
       await x.close();
     }
@@ -573,6 +581,36 @@ describe("Try it (section 12)", () => {
     const chat = await (await w.app.request(`/api/chat/${r.body.token}`)).json();
     expect(chat.demo).toBe(true);
     expect(chat.messages[0].text).toMatch(/[\u0900-\u097F]/u); // the opener, in Devanagari
+  });
+
+  it("outreach running in the middle of Try it never takes the test parcel: one demo conversation (Gate 6 confirmation review)", async () => {
+    const x = await world({ at: "2026-12-21T05:00:10Z" });
+    try {
+      // The race, made certain: the poll stores the new NDR and outreach runs while Try it waits on its shipment read.
+      const real = x.engine.tms;
+      let raced = false;
+      x.engine.tms = (t) => {
+        const c = real(t);
+        return {
+          ...c,
+          shipment: async (awb: string, o?: Parameters<typeof c.shipment>[1]) => {
+            if (!raced) {
+              raced = true;
+              await poll({ db: x.db, tms: real(x.live), tenantId: x.live.id, now: x.now });
+              await outreach(x.engine, x.live, { mode: "fresh", max: 50 });
+            }
+            return c.shipment(awb, o);
+          },
+        };
+      };
+      const r = await (await x.signIn("demo")).post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "en" });
+      expect([r.status, raced]).toEqual([200, true]);
+      const awb = (await row(r.body.id, x))?.awb ?? "";
+      const all = await x.db.select().from(conversations).where(eq(conversations.awb, awb));
+      expect(all.map((c) => [c.id, c.source])).toEqual([[r.body.id, "demo"]]); // and no live opener went to it
+    } finally {
+      await x.close();
+    }
   });
 
   it("skip ahead: the reminder goes out on the next due run", async () => {

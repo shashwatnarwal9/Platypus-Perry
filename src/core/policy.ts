@@ -542,7 +542,9 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
 }
 
 // Section 9.1 step 7: the reply after the write comes from what actually happened.
-export function afterWrite(c0: Ctx, ops: Op[], outcome: "done" | "pending" | "failed", link: string | null, code: string | null, now: Date): { pieces: Piece[]; ctx: Ctx; phase: Phase; human?: string } {
+// `tms`: what the TMS said once the writes were done (its payment link, and the re-attempt it has booked, if any).
+export function afterWrite(c0: Ctx, ops: Op[], outcome: "done" | "pending" | "failed", tms: { link: string | null; booked: { date: string; slot: string } | null }, code: string | null, now: Date): { pieces: Piece[]; ctx: Ctx; phase: Phase; human?: string } {
+  const link = tms.link;
   const c: Ctx = structuredClone(c0);
   if (outcome === "pending") return { pieces: ["saving"], ctx: c, phase: "writing" };
   if (outcome === "failed") {
@@ -570,8 +572,15 @@ export function afterWrite(c0: Ctx, ops: Op[], outcome: "done" | "pending" | "fa
     const b = ops.find((x) => x.op === "address")?.body as Record<string, string | null>;
     c.facts.address = { line1: String(b.line1), landmark: b.landmark ?? null, city: b.city ?? c.facts.address.city, pincode: String(b.pincode) };
   }
-  // Row 11: an address or payment fix doesn't bring the courier back, so ask when.
+  // Row 11: an address or payment fix doesn't bring the courier back, so ask when, unless the TMS still has a
+  // re-attempt booked after it: the desk's, made while this write was pending (Gate 6 confirmation review). The TMS's
+  // own answer decides, because the contract doesn't say whether an address write keeps an earlier booking.
   if (!types.includes("reattempt") && !types.includes("rto")) {
+    if (tms.booked && SLOTS.includes(tms.booked.slot as Slot)) {
+      [c.facts.status, c.facts.nextAttempt, c.ask] = ["REATTEMPT_SCHEDULED", tms.booked, "none"];
+      return { pieces: [...pieces, ["done.reattempt", { date: tms.booked.date, slot: tms.booked.slot as Slot }]], ctx: c, phase: "resolved" };
+    }
+    if (c.facts.status === "REATTEMPT_SCHEDULED") [c.facts.status, c.facts.nextAttempt] = ["NDR", null];
     c.ask = "when_deliver";
     return { pieces: [...pieces, "q.when_deliver"], ctx: c, phase: "collecting" };
   }

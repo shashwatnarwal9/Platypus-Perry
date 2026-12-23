@@ -7,7 +7,7 @@ When a courier can't deliver a parcel, the TMS raises a non-delivery report (NDR
 ## What it does
 
 - **Finds every new NDR.** It polls the TMS every minute, the TMS webhook rings for an extra poll, and an hourly sweep of every page catches anything missed. Openers go out every 30 seconds; the goal is every customer contacted within 30 minutes of the failed attempt.
-- **Talks in English, Hinglish, Hindi and Tamil.** Replies come back in Latin, Devanagari or Tamil script, matching how the customer wrote. Rules read each message first. An LLM reads the messages the rules can't, and it only sees them masked: no phone, no address, no name.
+- **Talks in English, Hinglish, Hindi and Tamil.** Replies come back in Latin, Devanagari or Tamil script, matching how the customer wrote. Rules read each message first. An LLM reads the messages the rules can't, and only after masking: phones, addresses and the customer's name are replaced first (one known limit, below).
 - **Code decides, not the model.** One question at a time, a read-back of the booking, and a TMS write only after the customer says yes. A bare "yes" never books anything that wasn't read back.
 - **Writes exactly once.** Every decision has its own idempotency key and goes through a write ledger. That holds through retries, a dropped response, a restart or two Machines.
 - **Checks the pincode first.** The TMS confirms a new pincode is valid and serviceable before any address is proposed (bonus).
@@ -142,7 +142,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 
 ## Tests and evals
 
-- **548 tests in 32 files**, plus **10 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, the console's components, the desk flow in Chromium, axe on every screen, and no sideways scrolling at 1280 × 720 or on a phone. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
+- **552 tests in 32 files**, plus **10 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, the console's components, the desk flow in Chromium, axe on every screen, and no sideways scrolling at 1280 × 720 or on a phone. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
 - **The mock TMS** (`test/mock-tms/server.ts`) reproduces the measured contract: last-page appends, shifting pages, the 50 cap, clock-minute limits, tenant-wide keys that silently replay an old body, 409 after an opt-out. It can also fail reads with 500s and make writes that commit and then return 500, hang or drop. One contract suite runs on it in CI and against the live sandbox.
 
 | Eval (`docs/eval-report.md`) | Result |
@@ -160,7 +160,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 |---|---|
 | Conversation agent (20) | Rules reader `src/core/parse.ts`, model reader `src/server/llm.ts`, policy `src/core/policy.ts`, templates `src/core/templates.ts`, turn `src/server/engine.ts`. Tests: `test/integration/agent.test.ts`, `test/integration/samples.test.ts`, `test/eval/hard.ts`; results in `docs/eval-report.md` |
 | TMS integration (15) | `src/server/tms.ts` (retries, `Retry-After`, deadlines), `src/server/rate.ts` (Postgres rate tiers), `src/server/feed.ts` (pagination that survives appends and shifts, webhook, sweep). `test/integration/tms-client.test.ts` (T01, T07, T08), `rate.test.ts` (the rate tiers), `feed.test.ts` (T13, T14), `test/contract/tms.contract.test.ts`, `docs/tms-contract.md` |
-| Write-back (15) | `src/server/ledger.ts`: one key per confirmed decision (`{awb}:{op}:{operation_id}`), replay detection, reconciliation, the due job. Timeline and Why panel: `src/core/view.ts`, page `/c/:id`. `test/integration/ledger.test.ts` (T02 to T05, T09 to T12), T06 in `test/integration/agent.test.ts`, the "Lose the TMS response" switch on `/try` |
+| Write-back (15) | `src/server/ledger.ts`: one key per confirmed decision (`{awb}:{op}:{operation_id}`), replay detection, reconciliation. The due job that finishes a pending write with its stored key: `runDue` and `resumeProposal` in `src/server/engine.ts`. Timeline and Why panel: `src/core/view.ts`, page `/c/:id`. `test/integration/ledger.test.ts` (T02 to T05, T09 to T12), T06 in `test/integration/agent.test.ts`, the "Lose the TMS response" switch on `/try` |
 | Ops console (15) | `/queue`, `/live`, `/c/:id`, `/c/:id/report`, `/metrics`, `/brands`, `/try`; API `src/server/console.ts`. `test/integration/console.test.ts` (T29 takeover mid-turn), `test/integration/metrics.test.ts` (T30), `test/e2e/console.e2e.ts` |
 | Engineering (15) | This README, `docs/runbook.md`, `docs/decisions.md`, CI `.github/workflows/ci.yml`, `fly.toml`, `Dockerfile`, `src/server/main.ts` (graceful shutdown, jobs, health) |
 | Discovery (10) | `docs/discovery.md`, held to 900 words by `test/unit/discovery.test.ts` |
@@ -180,6 +180,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 - **The Hindi and Tamil wording** still needs native readers (`docs/templates-review.md`).
 - **One reminder only.** The bot sends one reminder after an hour of silence. A morning-of-delivery reminder is an open question for the client.
 - **Sandbox NDRs share one phone number,** so their opt-outs are scoped by AWB.
+- **Masking can miss a rare name typed in lower case.** The customer's name from the TMS, the names on a bundled list and whatever follows "my name is" are always masked. Another rare name, typed in lower case in a message that isn't an address, can reach the model (`src/core/mask.ts`).
 - **No voice call** for customers who don't reply: it needs a telephony account.
 
 ## Docs

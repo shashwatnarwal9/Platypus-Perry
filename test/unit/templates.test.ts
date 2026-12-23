@@ -57,11 +57,33 @@ describe("templates (section 9.8)", () => {
       "100 rupaye kam kar denge",
       "100 रुपये कम कर देंगे",
       "100 ரூபாய் குறைச்சு தருகிறோம்",
+      // Other common spellings, and no charge said without "free" (Gate 6 confirmation review).
+      "Aapka paisa wapas mil jayega",
+      "Paise vapas kar denge",
+      "पैसा वापस मिल जाएगा",
+      "delivery charge free hai",
+      "shipping charges free hain",
+      "free mai bhej denge",
+      "delivery charges nahi lagenge",
+      "No delivery charges this time",
+      "डिलीवरी चार्ज नहीं लगेगा",
+      "டெலிவரி கட்டணம் இல்லை",
     ];
     for (const p of planted) expect(promiseGuard(p).ok, p).toBe(false);
-    // "Free" as in available, which the desk does say.
-    for (const ok of ["Are you free tomorrow evening?", "Aap kab free ho? Delivery ke liye time bataiye", "आप कब फ्री हैं?", "Feel free to reply here"])
+    // "Free" as in available, which the desk does say; "off" in an address, which the read-back repeats.
+    for (const ok of [
+      "Are you free tomorrow evening?",
+      "Aap kab free ho? Delivery ke liye time bataiye",
+      "आप कब फ्री हैं?",
+      "Feel free to reply here",
+      "Plot 12 off SV Road, Andheri West, Mumbai 400058",
+      "No 5 off Linking Road, Bandra West",
+      "Sector 7 off Golf Course Road, Gurugram 122002",
+    ])
       expect(promiseGuard(ok).ok, ok).toBe(true);
+    const readBack = render("en", ["rb.ok", ["rb.address", { address: { line1: "Plot 12 off SV Road", landmark: null, city: "Mumbai", pincode: "400058" } }], "q.correct"]).text;
+    expect(readBack).toContain("12 off SV Road");
+    expect(promiseGuard(readBack)).toEqual({ ok: true });
     const refusal = render("hi", ["concession"]).text;
     expect(promiseGuard(refusal).ok).toBe(true);
     expect(promiseGuard(`${refusal} लेकिन अगली बार छूट देंगे`).ok).toBe(false);

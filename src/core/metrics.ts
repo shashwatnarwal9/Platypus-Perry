@@ -6,12 +6,13 @@
 // - Contacted within 30 min: post-go-live NDRs only; the seeded backlog (live NDRs that failed before go-live) is
 //   counted on its own. Demo and simulated NDRs are all post-go-live.
 // - Resolved ÷ contacted: the NDR reached an outcome in the TMS, a landed re-attempt or return (an address fix or a
-//   prepaid switch alone leaves the NDR open). Split by who made the write that stands (the last one): the bot after a
-//   customer's yes, or the desk.
+//   prepaid switch alone leaves the NDR open). Split by who made the write that closed it (the first one): the bot
+//   after a customer's yes, or the desk.
 // - Rescued ÷ contacted: at least one landed fix (re-attempt, address or prepaid) with no landed return after it, so a
 //   re-attempt that undoes a return (§9.7 row 15) counts. "With a re-attempt booked" counts those with such a
 //   re-attempt, since a fix alone doesn't send the courier. Returned: a landed return, and not rescued.
-// - Time to resolve: medians, in minutes, from the failed attempt and from the opener, to the outcome that stands.
+// - Time to resolve: medians, in minutes, from the failed attempt and from the opener, to the write that closed the
+//   NDR. A later change of slot (row 26) or an undone return (row 15) leaves it closed, so it moves neither.
 // - Cost per rescued: (LLM + messages + desk time) ÷ rescued, with and without desk time. LLM is ₹0 today (free
 //   tier); the paid figure prices the stored tokens at $0.10/M input and $0.50/M output at ₹92.35/$. Messages at
 //   WhatsApp's ₹0.115 each plus 18% GST. Desk time at ₹2 a minute, from takeover to hand-back.
@@ -59,7 +60,8 @@ const istHour = (at: string) => new Date(Date.parse(at) + 330 * MIN).getUTCHours
 
 export function computeMetrics(all: MetricRow[], o: { goLive: string; now: string; mode: "off" | "fresh" | "all"; promptTokens: number; completionTokens: number; usdInr?: number | undefined }) {
   const landed = (r: MetricRow, ...ops: string[]) => r.ops.filter((x) => LANDED.has(x.status) && ops.includes(x.op)); // in time order
-  const resolving = (r: MetricRow) => landed(r, "reattempt", "rto").at(-1) ?? null; // the outcome that stands
+  // The write that closed the NDR in the TMS: its first booking or return. A later change of slot leaves it closed.
+  const resolving = (r: MetricRow) => landed(r, "reattempt", "rto")[0] ?? null;
   const lastRto = (r: MetricRow) => landed(r, "rto").at(-1)?.at ?? "";
   const after = (r: MetricRow, ...ops: string[]) => landed(r, ...ops).filter((x) => x.at > lastRto(r)); // no return after them (ISO strings)
   const fixes = (r: MetricRow) => after(r, "reattempt", "address", "payment-mode");
