@@ -60,7 +60,8 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `0734ae2` fix: Gate 6 seventh confirmation pass, Tanglish endings and Tamil clock words.
 - `02b5929` fix: Gate 6 eighth confirmation pass, the cues see common words again.
 - `599055c` fix: Gate 6 ninth confirmation pass, names joined by a slash or hyphen.
-- The commit that adds this line: docs: Gate 6 passed, the tenth confirmation pass.
+- `4de50ab` docs: Gate 6 passed, the tenth confirmation pass.
+- The commit that adds this line: chore: no sandbox phone number in our own files before the first push.
 
 ## Owed by the user
 

@@ -227,7 +227,7 @@ try {
   const last2 = await call(K, "GET", `/v1/ndr?status=open&page=${Math.ceil(p1b.body.total / 50)}&per_page=50`);
   const made = (last2.body.data ?? []).filter((i) => i.customer?.name?.startsWith("Probe"));
   check("new NDRs are appended to the last page", made.length === 2, { lastPageLen: last2.body.data?.length });
-  check("sandbox clones", null, made.map((f) => ({ ndr_id: f.ndr_id, awb: f.awb, awbPattern: /^DLVS[0-9A-F]{8}$/.test(f.awb), reason: f.reason_code, lang: f.customer.preferred_language, samePhone: f.customer.phone === "9167021521", city: f.address.city, pincode: f.address.pincode, brand: f.brand, remark: f.courier_remark, attempt: f.attempt_no, item: f.items?.[0]?.name })));
+  check("sandbox clones", null, made.map((f) => ({ ndr_id: f.ndr_id, awb: f.awb, awbPattern: /^DLVS[0-9A-F]{8}$/.test(f.awb), reason: f.reason_code, lang: f.customer.preferred_language, samePhone: f.customer.phone === p1.body.data[0].customer?.phone, city: f.address.city, pincode: f.address.pincode, brand: f.brand, remark: f.courier_remark, attempt: f.attempt_no, item: f.items?.[0]?.name })));
   const closed = await call(K, "GET", "/v1/ndr?status=closed&page=1");
   check("status=closed lists closed NDRs", closed.status === 200 && closed.body.total > 0, { total: closed.body.total, itemHasStatus: !!closed.body.data?.[0] && "status" in closed.body.data[0] });
 

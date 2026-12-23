@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { mask, NAMES, unmask } from "../../src/core/mask.js";
 import { render, TEMPLATE_IDS } from "../../src/core/templates.js";
 
-const known = { name: "Kavya Sharma", phone: "9167021521", line1: "108, Civil Lines", pincode: "400013", city: "Mumbai" };
+const known = { name: "Kavya Sharma", phone: "9000000021", line1: "108, Civil Lines", pincode: "400013", city: "Mumbai" };
 
 describe("PII masking before the LLM (section 11.1)", () => {
   it("address mode keeps only allow-listed words and numbers the rest", () => {
@@ -16,7 +16,7 @@ describe("PII masking before the LLM (section 11.1)", () => {
   });
 
   it("always masks phones, emails, UPI ids, long numbers and the customer's name", () => {
-    const m = mask("This is Kavya, call 98765 43210 or +91-9167021521, mail kavya.s@gmail.com, upi kavya@okaxis, order 123456789", known);
+    const m = mask("This is Kavya, call 98765 43210 or +91-9000000021, mail kavya.s@gmail.com, upi kavya@okaxis, order 123456789", known);
     expect(m.masked).not.toMatch(/\d{4}|Kavya|gmail|okaxis/u);
     expect(mask("mera naam Rohit Verma hai, kal shaam", known).masked).toBe("mera naam ⟦NAME1⟧ ⟦NAME2⟧ hai, kal shaam");
     expect(mask("my name is Zorawar, deliver tomorrow", known).masked).toBe("my name is ⟦NAME1⟧, deliver tomorrow");
