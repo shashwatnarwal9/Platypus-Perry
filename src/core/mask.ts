@@ -164,13 +164,15 @@ const tamilKey = (w: string) => {
 const STOP = new Set(
   ("main mai me mein mera meri mere hum ham aap tum woh wo vo yeh ye ne ko ka ki ke se par pe hi bhi to aur ya kya ji " +
     "haan han nahi nhi na mat sahab sir madam i i'm im am is are was this that the a an my your who he she it we you " +
-    "kon kuch sach jhooth jhoot jo from kahan kahaan mana paisa paise bas wala wale vala rider das mani manikku maniku anju " +
-    "मैं में मेरा मेरी मेरे " +
+    "kon kuch sach jhooth jhoot jo from kahan kahaan mana paisa paise bas wala wale vala rider मैं में मेरा मेरी मेरे " +
     "हम आप तुम वह वो यह ये ने को का की के से पर ही भी तो और या क्या जी हाँ हां नहीं ना मत कुछ सच झूठ जो कहाँ कहां मना पैसा " +
     "पैसे बस कूरियर वाला वाले राइडर बॉय कमाल खाना रेडी रेडि दस कारण कारन सिम सर सब बॉस पड़ी बड़ी मोड़ चढ़ चढ़ा बदल सीढ़ी पूड़ी सड़ा நான் " +
     "நாங்க நாங்கள் நீ நீங்க நீங்கள் என் என்னுடைய உங்க உங்கள் அவர் அவன் அவள் இது அது தான் யார் ஆமா ஆம் இல்லை சார் பதில் பல " +
     "ரெடி செக் பற்றி").split(" ").map(lower),
 );
+// Name parts that are also everyday words ("das" is ten): the customer's name only with a capital, a cue or an ending.
+// Not stop words, since a stop word also stops the cues ("main reshma das bol rahi hoon").
+const COMMON = new Set(["das"]);
 const SPEAK = new Set(
   "speaking|this side|bol raha|bol rahi|bol rha|bol rhi|बोल रहा|बोल रही|பேசுறேன்|பேசுகிறேன்|பேசறேன்|பேசுறன்|பேசுரேன்".split("|"),
 );
@@ -253,9 +255,10 @@ export function mask(text: string, known: Known, opts: { expectAddress?: boolean
       if (addressMode) return /^\d{5,7}$/u.test(tok) ? ph("PIN", tok) : ph("N", tok);
       return digits.length >= 4 ? ph("N", tok) : tok;
     }
-    // A TMS name part that is also a common word ("das" is ten, "mani" o'clock) counts only with a capital, a cue or an
-    // ending, and a word of ours is never split into a name and an ending (manikku is "at ... o'clock", not Mani's).
-    const open = free(w) || /^\p{Lu}/u.test(tok);
+    // A TMS name part that is also a common word counts only with a capital, a cue or an ending, and a word of ours is
+    // never split into a name and an ending. Right after the hour, mani is o'clock ("5 manikku"), not Mani's.
+    const hour = /^mani(?:kku|ku)?$/u.test(w) && /\d\s*$/u.test(before);
+    const open = /^\p{Lu}/u.test(tok) || (free(w) && !COMMON.has(w) && !hour);
     const bs = open ? stems(w) : [];
     const namePart = (nameParts.has(w) && open) || bs.some((s) => nameParts.has(s));
     if (isName || NAMES.has(w) || bs.some((s) => NAMES.has(s)) || namePart || cued.has(at) || nativeName(tok)) return ph("NAME", tok);

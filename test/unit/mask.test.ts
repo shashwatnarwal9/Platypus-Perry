@@ -159,7 +159,7 @@ describe("PII masking before the LLM (section 11.1)", () => {
     for (const t of ["ammavukku kudunga, naalaikku enakku theriyum", "கார்த்திகை மாதம் வரை"]) expect(mask(t, { name: "Karthik Raman" }).masked, t).toBe(t);
   });
 
-  it("a Tanglish -um, -kkum or -kkaga ending on the name is masked, and a Tamil clock or number word spelt like the name stays", () => {
+  it("a Tanglish -um, -kkum or -kkaga ending on the name is masked, and the Tamil hour's word right after the hour stays", () => {
     for (const [t, name, w] of [
       ["raviyum varuvaan", "Ravi Kumar", "ravi"], // "Ravi too", after the glide
       ["gokulum varuvaan", "Gokul Raj", "gokul"],
@@ -173,10 +173,24 @@ describe("PII masking before the LLM (section 11.1)", () => {
     for (const [t, name] of [
       ["naalaikku 5 manikku vaanga", "Priya Mani"], // "come at 5 tomorrow"
       ["5 maniku varen", "Priya Mani"],
-      ["anju manikku vaanga", "Anju Nair"], // anju is five
     ] as const)
       expect(mask(t, { name }).masked, t).toBe(t);
     expect(mask("parcel Mani ke naam pe hai", { name: "Priya Mani" }).masked).toBe("parcel ⟦NAME1⟧ ke naam pe hai");
+  });
+
+  it("the cues take das, mani and anju as anyone's name, and the customer's own Mani or Anju is masked unless it is the hour after a number", () => {
+    for (const [t, name, w] of [
+      ["main anju bol rahi hoon, rahul ki wife, kal bhej do", "Rahul Verma", "anju"],
+      ["meri behen anju ko de dena", "Rahul Verma", "anju"],
+      ["mere bhai mani ko de dena", "Rahul Verma", "mani"],
+      ["main reshma das bol rahi hoon", "Rahul Verma", "das"], // das no longer stops the cue's walk back
+      ["main reshma das bol rahi hoon", "Rahul Verma", "reshma"],
+      ["anju ghar pe nahi hai, kal bhej do", "Anju Nair", "anju"],
+      ["manikku kudunga", "Priya Mani", "manikku"], // "give it to Mani"
+      ["mani ghar pe nahi hai", "Priya Mani", "mani"],
+    ] as const)
+      expect(mask(t, { name }).masked.split(/[\s,]+/u), `${w} in "${t}" for ${name}`).not.toContain(w);
+    expect(mask("kal das baje ke baad aana", { name: "Meena Das" }).masked).toBe("kal das baje ke baad aana");
   });
 
   it("a name part that is also a common word is still masked before \"bol raha\" and after \"my name is\"", () => {
