@@ -157,6 +157,19 @@ describe("queue (section 12)", () => {
     const just = (await ops.get(`/api/console/queue?ids=${one.id},${two.id}`)).body.rows as { id: string }[];
     expect(just.map((r) => r.id).sort()).toEqual([one.id, two.id].sort());
   });
+
+  it("a second failed delivery for the same AWB: one row, the new one; the old NDR doesn't come back as new", async () => {
+    const brand = "Second Attempt Co";
+    const first = await liveConv({ brand });
+    await handleInbound(w.engine, first.id, "tomorrow evening");
+    const again = await live({ brand, awb: first.n.awb, attempt_no: 2 });
+    const shipment = w.mock.tenant(w.liveKey).shipments.get(first.n.awb);
+    const s = await startConversation(w.engine, w.live, first.n.awb, "live", { item: again, shipment } as never); // as outreach does
+    if (!s.ok) throw new Error("start failed");
+    const ops = await w.signIn("ops");
+    const rows = (await ops.get(`/api/console/queue?brand=${encodeURIComponent(brand)}`)).body.rows as { ndrId: string; id: string | null }[];
+    expect(rows.map((r) => [r.ndrId, r.id])).toEqual([[again.ndr_id, s.conversationId]]);
+  });
 });
 
 describe("takeover (section 12)", () => {
@@ -328,6 +341,49 @@ describe("a write the due job lands later (section 9.1 step 8)", () => {
     } finally {
       await x.close();
     }
+  });
+
+  it("a bot write the desk half replaced: the address still lands, the facts keep the desk's booking", async () => {
+    const x = await world({ at: "2026-12-21T05:00:10Z" });
+    try {
+      const c = await liveConv({}, x);
+      await handleInbound(x.engine, c.id, "Flat 12, Lake View Apartments, near Shiv temple, pincode 400021, tomorrow evening");
+      expect(((await x.db.select().from(conversations).where(eq(conversations.id, c.id)))[0]?.pendingProposal as { ops: { op: string }[] } | undefined)?.ops.map((o) => o.op)).toEqual(["address", "reattempt"]);
+      x.mock.fail.unwritten = 50;
+      await handleInbound(x.engine, c.id, "yes");
+      const desk = await x.signIn("ops");
+      await desk.post(`/api/console/conversations/${c.id}/takeover`);
+      x.mock.fail.unwritten = 0;
+      expect((await desk.post(`/api/console/conversations/${c.id}/actions`, { action: "book", date: "2026-12-23", slot: "morning" })).body.outcome).toBe("done");
+      const before = await x.db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, c.id));
+      expect(before.map((o) => `${o.opType} ${o.status}`).sort()).toEqual(["address pending", "reattempt done", "reattempt superseded"]);
+      x.advance(61_000);
+      await x.due();
+      const sh = x.mock.tenant(x.liveKey).shipments.get(c.n.awb);
+      expect(sh?.address.line1).toBe("Flat 12, Lake View Apartments"); // the customer said yes to it
+      expect(sh?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED")).toHaveLength(1);
+      const [after] = await x.db.select().from(conversations).where(eq(conversations.id, c.id));
+      expect((after?.ctx as { facts: { nextAttempt: unknown } } | undefined)?.facts.nextAttempt).toEqual({ date: "2026-12-23", slot: "morning" });
+    } finally {
+      await x.close();
+    }
+  });
+});
+
+describe("the timeline is the shipment's (section 1: every event on a per-shipment timeline)", () => {
+  it("a newer conversation on the same AWB shows every event of the older one; its Why panels stay its own", async () => {
+    const c = await liveConv();
+    await handleInbound(w.engine, c.id, "tomorrow evening");
+    const s = await startConversation(w.engine, w.live, c.n.awb, "live"); // the customer spoke, so a new start supersedes
+    if (!s.ok) throw new Error("start failed");
+    expect(s.conversationId).not.toBe(c.id);
+    const older = await w.db.select().from(timelineEvents).where(eq(timelineEvents.conversationId, c.id));
+    expect(older.map((e) => e.kind)).toEqual(expect.arrayContaining(["proposal", "conversation_superseded"]));
+    const desk = await w.signIn("ops");
+    const v = (await desk.get(`/api/console/conversations/${s.conversationId}`)).body as ConversationView;
+    const shown = new Set(v.timeline.map((e) => e.id));
+    expect(older.filter((e) => !shown.has(e.id)).map((e) => e.kind)).toEqual([]);
+    expect(v.ops).toEqual([]);
   });
 });
 

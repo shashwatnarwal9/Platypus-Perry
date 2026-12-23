@@ -425,7 +425,9 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
       const o = offer(c.brand, "deliver_or_return");
       return reply(o.pieces, o.ask, { dropProposal: true });
     }
-    const newRequest = any || I.has("reschedule") || I.has("fix_address") || I.has("pay_online");
+    // A no that brings nothing new ("actually no, ..." with a day the rules couldn't settle) stays a no: rebuilding the
+    // old draft would read the rejected proposal back, and a careless yes would book it (hard-set B011).
+    const newRequest = (any || I.has("reschedule") || I.has("fix_address") || I.has("pay_online")) && (any || !I.has("reject_proposal"));
     if (newRequest) {
       const b = build(c, d, t, I.has("fix_address"), I.has("reschedule"));
       // The same details again count as a yes (section 9.5), but only to a plain proposal, and never with a no:

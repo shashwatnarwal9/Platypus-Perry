@@ -57,6 +57,9 @@ export function buildNotes(v: Pick<ConversationView, "failedAt" | "reason" | "re
       case "message_in":
         notes.push({ id, at: e.at, tone: "customer", who: "Customer", title: ((d.intents as string[] | undefined) ?? []).includes("confirm") ? "Customer said yes" : "Customer replied" });
         break;
+      case "conversation_started": // the timeline is the shipment's: each conversation has its own opener
+        openerSent = false;
+        break;
       case "reminder":
         notes.push({ id, at: e.at, tone: "bot", who: "Bot", title: "Reminder sent" });
         break;
@@ -97,6 +100,7 @@ export function buildNotes(v: Pick<ConversationView, "failedAt" | "reason" | "re
       case "tms_write":
         if (op && LANDED.has(String(d.status)))
           notes.push({ id, at: e.at, tone: "done", who: "TMS", title: landedText(op), ...(why.get(op.id) ? { why: why.get(op.id) } : {}) });
+        else if (LANDED.has(String(d.status))) notes.push({ id, at: e.at, tone: "done", who: "TMS", title: `${OP_NAME[String(d.op)] ?? String(d.op)} written, in an earlier conversation` });
         else notes.push({ id, at: e.at, tone: "problem", who: "TMS", title: `${OP_NAME[String(d.op)] ?? String(d.op)} not written`, detail: String(d.code ?? d.status ?? "") });
         break;
       case "tms_mismatch":

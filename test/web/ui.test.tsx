@@ -37,6 +37,29 @@ describe("the Replayed chip (UI §8)", () => {
   });
 });
 
+describe("the timeline is the shipment's (section 1)", () => {
+  // Two conversations on one AWB: the first booked, then a newer failed delivery replaced it. This view is the second's.
+  const older = [
+    ev(1, "conversation_started", 0),
+    ev(2, "message_out", 1, { templates: ["opener"] }),
+    ev(3, "tms_attempt", 6, { op: "reattempt", operation_id: "old", status: 200, replayed: true, ms: 40 }),
+    ev(4, "tms_write", 6, { op: "reattempt", operation_id: "old", status: "done" }),
+    ev(5, "conversation_superseded", 30),
+  ];
+  const v = view({ ops: [], timeline: [...older, ev(6, "conversation_started", 31), ev(7, "message_out", 31, { templates: ["opener"] })] });
+
+  it("an earlier conversation's write shows as written, and each conversation's first message is its opener", () => {
+    const titles = buildNotes(v).map((n) => n.title);
+    expect(titles).toContain("Booking written, in an earlier conversation");
+    expect(titles.filter((t) => t.includes("not written"))).toEqual([]);
+    expect(titles.filter((t) => t.startsWith("Opener sent"))).toHaveLength(2);
+  });
+
+  it("the report's summary speaks only of this conversation's writes", () => {
+    expect(summary(v)).not.toContain("replayed");
+  });
+});
+
 describe("who opted the customer out, on the timeline", () => {
   it("the customer, the desk or the TMS", () => {
     const who = (detail: Record<string, unknown>) => buildNotes(view({ timeline: [ev(1, "opted_out", 5, detail)] })).find((n) => n.title.includes("pted"));

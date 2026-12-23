@@ -51,6 +51,7 @@ const app = createApp({
     kickDue: () => void kick("due"),
     goLiveAt: env.GO_LIVE_AT ? new Date(env.GO_LIVE_AT) : undefined,
     outreachMode,
+    usdInr: Number(env.USD_INR) || undefined,
   },
 });
 

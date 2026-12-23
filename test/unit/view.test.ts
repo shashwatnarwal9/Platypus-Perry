@@ -26,6 +26,8 @@ describe("tracker steps (UI §6)", () => {
     expect(states(view({ thread: [msg(1, "bot", 1)], nextActionAt: at(61) })).reminder).toBe("current");
     const sent = view({ thread: [msg(1, "bot", 1), msg(2, "bot", 61)], timeline: [ev(1, "reminder", 61)], reminderSentAt: at(61) });
     expect(trackerSteps(sent).find((s) => s.key === "reminder")).toMatchObject({ state: "done", at: at(61) });
+    // The timeline is the shipment's: an older conversation's reminder on it isn't this conversation's.
+    expect(states(view({ thread: [msg(1, "bot", 1)], timeline: [ev(1, "reminder", -100)], nextActionAt: at(61) })).reminder).toBe("current");
   });
 
   it("In TMS is in progress while a write is pending, and a problem when it failed", () => {

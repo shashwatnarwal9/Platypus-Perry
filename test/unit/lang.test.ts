@@ -19,7 +19,8 @@ describe("language (section 9.3)", () => {
   });
 
   it("short neutral messages keep the current language", () => {
-    for (const t of ["STOP", "HELP", "ok", "Yes", "👍", "400021", "Haan", "Yes, correct", "  "]) expect(turnLanguage(t, "ta")).toBe("ta");
+    for (const t of ["STOP", "HELP", "ok", "Yes", "👍", "400021", "Haan", "Yes, correct", "  ", "UNSUBSCRIBE", "unsubscribe."]) expect(turnLanguage(t, "ta")).toBe("ta");
+    expect(turnLanguage("Unsubscribe", "hi")).toBe("hi"); // an exact stop word: the goodbye stays in their language
   });
 
   it("normalises Devanagari and Tamil digits", () => {

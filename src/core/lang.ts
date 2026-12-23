@@ -27,8 +27,9 @@ const TANGLISH = new Set(
     "aamaa irukku marunaal thirumbi theriyala theriyalai paakalaam pakkalam paakkalaam eppo venumnaalum seekiram kudunga " +
     "vechirupen vechiruppen naalaiku thingal sevvai budhan vyazhan vyazhakizhamai velli saayangaalam kaalaila thambi").split(" "),
 );
-// Short neutral messages keep the current language: STOP, HELP, ok, yes, digits, emoji.
-const NEUTRAL = new Set("hmm hmmm hm umm stop help ok okay k yes yeah yep y no correct right sure thanks thank you haan han ha ji done".split(" "));
+// Short neutral messages keep the current language: STOP and UNSUBSCRIBE (the goodbye answers in theirs), HELP, ok,
+// yes, digits, emoji.
+const NEUTRAL = new Set("hmm hmmm hm umm stop unsubscribe help ok okay k yes yeah yep y no correct right sure thanks thank you haan han ha ji done".split(" "));
 
 export function turnLanguage(text: string, current: Lang): Lang {
   if (TAMIL.test(text)) return "ta";

@@ -4,7 +4,7 @@
 // customers and openers always go first.
 import { eq } from "drizzle-orm";
 import type { Lang } from "../core/lang.js";
-import { type EngineDeps, handleInbound, startConversation, type Tenant } from "./engine.js";
+import { claimNdr, type EngineDeps, handleInbound, startConversation, type Tenant } from "./engine.js";
 import { log } from "./log.js";
 import { conversations } from "./schema.js";
 
@@ -45,6 +45,7 @@ export async function simulate(d: EngineDeps, tenant: Tenant, samples: Sample[],
     const names = NAMES[s.language];
     const made = await tms.sandboxNdr({ reason_code: s.reason_code, language: s.language, customer_name: names[i % names.length] as string }, deadline());
     if (!made.ok) throw new Error(`the TMS didn't make a sandbox NDR (${made.kind})`);
+    if (!(await claimNdr(d, tenant, made.body))) throw new Error("outreach took the new sandbox NDR first: run it again");
     const shipment = await tms.shipment(made.body.awb, deadline());
     if (!shipment.ok) throw new Error(`the TMS didn't answer for the new sandbox NDR (${shipment.kind})`);
     const started = await startConversation(d, tenant, made.body.awb, "simulated", { item: made.body, shipment: shipment.body });

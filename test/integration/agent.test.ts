@@ -287,6 +287,28 @@ describe("T18 and T19 pincodes and short addresses", () => {
   });
 });
 
+// Gate 6 review: the due job reads its list of stuck proposals once per run, and a turn can replace one of them while
+// earlier ones are being sent. Reaching it later, it must not confirm the replaced decision or copy its day.
+describe("the due job and a replaced decision", () => {
+  it("a proposal with no pending row left is skipped: no late Done, the facts keep the newer booking", async () => {
+    const c = await begin();
+    await c.say("tomorrow evening");
+    w.mock.fail.unwritten = 50;
+    await c.say("yes"); // pending: "saving"
+    const [a] = await w.db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, c.id));
+    w.mock.fail.unwritten = 0;
+    await c.say("day after tomorrow morning");
+    await c.say("yes");
+    const rows = await w.db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, c.id));
+    expect(rows.find((r) => r.id === a?.id)?.status).toBe("superseded");
+    const said = (await bot(c.id)).length;
+    w.advance(61_000);
+    expect(await w.resume(a?.proposalId as string, c.id)).toBe(false);
+    expect((await bot(c.id)).length).toBe(said);
+    expect(((await conv(c.id))?.ctx as { facts: { nextAttempt: unknown } } | undefined)?.facts.nextAttempt).toEqual(c.ship().next_attempt);
+  });
+});
+
 describe("T20 and T21 STOP", () => {
   const silentAfter = async (c: Awaited<ReturnType<typeof begin>>) => {
     expect(await c.say("hello?")).toEqual([]);
@@ -725,6 +747,33 @@ describe("a day or slot the customer ruled out is never read back (section 9.2, 
     const x = await world({ at: MONDAY_1030, llm: { read: async () => ({ ok: false, reason: "timeout" }) } });
     try {
       await play(x);
+    } finally {
+      await x.close();
+    }
+  });
+});
+
+// Hard-set B011 with the model out: a "no" to a read-back whose new day the rules can't settle ("wednesday" or the
+// "tmrw" of the reason) re-read the rejected slot back, and "yes" booked it.
+describe("a no to a read-back never gets the same read-back (section 9.5)", () => {
+  it("the model times out", async () => {
+    const x = await world({ at: MONDAY_1030, llm: { read: async () => ({ ok: false, reason: "timeout" }) } });
+    try {
+      const key = x.mock.addTenant();
+      const n = x.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE", courier_remark: "Phone switched off, no answer at door" });
+      const id = (await x.start(n.awb, key)).body.conversation_id as string;
+      const say = (text: string) => x.send(id, text);
+      const ship = () => x.mock.tenant(key).shipments.get(n.awb) as Shipment;
+      const row = async () => (await x.db.select().from(conversations).where(eq(conversations.id, id)))[0];
+      await say("tomorrow morning");
+      expect((await row())?.pendingProposal).not.toBeNull();
+      await say("actually no, make it wednesday evening, got a meeting tmrw");
+      expect((await row())?.pendingProposal).toBeNull();
+      await say("yes");
+      expect(ship().timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED")).toHaveLength(0);
+      await say("wednesday evening");
+      await say("yes");
+      expect(ship().next_attempt).toEqual({ date: "2026-12-23", slot: "evening" });
     } finally {
       await x.close();
     }

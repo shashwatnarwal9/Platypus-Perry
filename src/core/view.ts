@@ -129,13 +129,12 @@ export interface Step {
 }
 const LANDED = new Set(["done", "noop", "reconciled"]);
 const earliest = (xs: (string | undefined)[]) => xs.filter((x): x is string => Boolean(x)).sort()[0] ?? null;
-type TrackerInput = Pick<ConversationView, "failedAt" | "thread" | "timeline" | "ops" | "shipment" | "nextActionAt" | "phase">;
+type TrackerInput = Pick<ConversationView, "failedAt" | "thread" | "timeline" | "ops" | "shipment" | "nextActionAt" | "reminderSentAt" | "phase">;
 
 export function trackerSteps(v: TrackerInput): Step[] {
   const s = (key: StepKey, label: string, state: Step["state"], at: string | null = null, extra: Partial<Step> = {}): Step => ({ key, label, state, at, ...extra });
   const opener = v.thread.find((m) => m.author !== "customer");
   const reply = v.thread.find((m) => m.author === "customer");
-  const reminder = v.timeline.find((e) => e.kind === "reminder");
   const stopped = v.phase === "opted_out";
   const writes = v.ops.filter((o) => o.opType !== "opt-out");
   const landed = writes.filter((o) => LANDED.has(o.status));
@@ -150,8 +149,8 @@ export function trackerSteps(v: TrackerInput): Step[] {
   return [
     s("failed", "Failed", "done", v.failedAt),
     opener ? s("contacted", "Contacted", "done", opener.at) : s("contacted", "Contacted", "todo"),
-    reminder
-      ? s("reminder", "Reminder", "done", reminder.at)
+    v.reminderSentAt // this conversation's own: the timeline is the shipment's
+      ? s("reminder", "Reminder", "done", v.reminderSentAt)
       : reply || stopped
         ? s("reminder", "Reminder", "skipped")
         : opener && v.nextActionAt

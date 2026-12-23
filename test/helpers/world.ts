@@ -2,7 +2,7 @@
 // the hooks app, on one frozen clock that moves only when a test (or the TMS client's sleep) moves it.
 import { createApp, tenantFor, wire } from "../../src/server/app.js";
 import type { Db } from "../../src/server/db.js";
-import { type EngineCfg, runDue } from "../../src/server/engine.js";
+import { type EngineCfg, resumeProposal, runDue } from "../../src/server/engine.js";
 import type { LlmReader } from "../../src/server/llm.js";
 import { startMockTms } from "../mock-tms/server.js";
 import { testDb } from "./db.js";
@@ -79,6 +79,7 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
     start: (awb: string, key: string) => post("/api/eval/conversations", { awb, tms_api_key: key }),
     send: (id: string, text: string) => post(`/api/eval/conversations/${id}/messages`, { text }),
     due: () => runDue(engine),
+    resume: (proposalId: string, conversationId: string) => resumeProposal(engine, proposalId, conversationId),
     async close() {
       await drain();
       await mock.close();

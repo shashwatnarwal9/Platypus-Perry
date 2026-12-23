@@ -194,6 +194,20 @@ export type Started = { ok: true; conversationId: string; messages: Out } | { ok
 
 // Section 10 start: GET the NDR and the shipment in parallel (two calls), then the opener. Outreach passes the NDR
 // from the feed and the shipment it has just read (section 8), so it costs no more calls here.
+// Simulate and Try it make a sandbox NDR on the console's own account, where outreach works too. They claim it the
+// way outreach does, before anything else, so outreach never sends it a live opener and their turns never land in a
+// live conversation (section 12's source filter; Gate 6 review). False: someone claimed it first.
+export async function claimNdr(d: EngineDeps, tenant: Tenant, item: NdrItem): Promise<boolean> {
+  const at = d.now();
+  const phoneHash = hash("phone", item.customer.phone.replace(/\D/gu, "").slice(-10));
+  const won = await d.db
+    .insert(ndrs)
+    .values({ tenantId: tenant.id, ndrId: item.ndr_id, awb: item.awb, phoneHash, data: item, firstSeenAt: at, lastSeenAt: at, contactedAt: at })
+    .onConflictDoUpdate({ target: [ndrs.tenantId, ndrs.ndrId], set: { contactedAt: at }, setWhere: isNull(ndrs.contactedAt) })
+    .returning({ id: ndrs.ndrId });
+  return won.length > 0;
+}
+
 export async function startConversation(d: EngineDeps, tenant: Tenant, awb: string, source: "eval" | "live" | "demo" | "simulated", known?: { item: NdrItem; shipment: Shipment }): Promise<Started> {
   let item: NdrItem | undefined = known?.item;
   let shipment: Shipment | undefined = known?.shipment;
@@ -631,6 +645,44 @@ export async function simulateLoss(d: EngineDeps, conversationId: string, on: bo
 
 // ---- the due job (section 7: every 15 s) ----------------------------------------------------------------------
 
+// One stuck proposal: its pending writes finished with their stored keys, under the conversation's turn lease, then
+// the confirmation. True if it was sent. The stuck list is read before the lease, and a newer decision (the
+// customer's or the desk's) may have replaced rows meanwhile: a replaced row is no longer this proposal's, so it is
+// neither confirmed nor put in the facts, and a proposal with nothing left pending is skipped (Gate 6 review).
+export async function resumeProposal(d: EngineDeps, proposalId: string, cid: string): Promise<boolean> {
+  let resumed = false;
+  await withLease(d, cid, 0, async () => {
+    const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, cid));
+    if (!conv) return;
+    const live = await d.db.select({ id: tmsOperations.id }).from(tmsOperations).where(and(eq(tmsOperations.proposalId, proposalId), eq(tmsOperations.status, "pending")));
+    if (live.length === 0) return;
+    const ledger = await ledgerFor(d, conv);
+    const ex = await execute(ledger, proposalId, { priority: "background", deadline: d.now().getTime() + d.cfg.turnBudgetMs });
+    resumed = true;
+    if (ex.outcome === "pending") return;
+    const rows = await d.db.select().from(tmsOperations).where(eq(tmsOperations.proposalId, proposalId));
+    const ops = rows.filter((o) => o.status !== "superseded").map((o) => ({ op: o.opType, body: o.body }) as Op);
+    if (ops.some((o) => o.op === "opt-out") || !(await canMessage(d.db, conv))) return;
+    if (ex.ops.some((o) => o.code === "OPTED_OUT")) return tmsSaysOptedOut(d, conv, conv.ctx as Stored);
+    const code = ex.ops.find((o) => o.status === "failed")?.code ?? null;
+    const aw = afterWrite(conv.ctx as Ctx, ops, ex.outcome, await paymentLink(d, conv), code, d.now());
+    // The confirmation comes from whoever made the write, while they still hold the conversation: the desk's own
+    // "we'll confirm here shortly" is kept. A bot write that lands after a takeover is the desk's to tell (step 8).
+    const [cur] = await d.db.select({ control: conversations.control }).from(conversations).where(eq(conversations.id, cid));
+    const bot = cur?.control === "bot";
+    const desks = await d.db.select({ detail: timelineEvents.detail }).from(timelineEvents).where(and(eq(timelineEvents.conversationId, cid), eq(timelineEvents.kind, "desk_write")));
+    const deskMade = desks.some((e) => (e.detail as { proposal_id?: string }).proposal_id === proposalId);
+    const author = bot ? "bot" : deskMade ? "desk" : null;
+    await d.db
+      .update(conversations)
+      .set({ ctx: aw.ctx, phase: aw.phase, nextActionAt: aw.human || conv.needsHuman || !bot ? null : nextAction(d, aw.phase, aw.ctx, conv.reminderSentAt !== null), ...(aw.human ? { needsHuman: true, needsHumanReason: aw.human } : {}), updatedAt: d.now() })
+      .where(eq(conversations.id, cid));
+    await event(d, conv, "late_confirmation", { outcome: ex.outcome });
+    if (author) await say(d, conv, aw.ctx.lang, aw.pieces, { author });
+  });
+  return resumed;
+}
+
 // Pending writes are finished with their stored keys, under the conversation's turn lease, and the confirmation
 // follows. Then one reminder after REMINDER_AFTER_MIN; the desk after HANDOFF_AFTER_MIN more.
 export async function runDue(d: EngineDeps): Promise<{ resumed: number; reminded: number; handedOff: number }> {
@@ -640,36 +692,7 @@ export async function runDue(d: EngineDeps): Promise<{ resumed: number; reminded
     .selectDistinct({ proposalId: tmsOperations.proposalId, conversationId: tmsOperations.conversationId })
     .from(tmsOperations)
     .where(and(eq(tmsOperations.status, "pending"), lt(tmsOperations.updatedAt, quiet)));
-  for (const s of stuck) {
-    if (!s.conversationId) continue;
-    const cid = s.conversationId;
-    await withLease(d, cid, 0, async () => {
-      const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, cid));
-      if (!conv) return;
-      const ledger = await ledgerFor(d, conv);
-      const ex = await execute(ledger, s.proposalId, { priority: "background", deadline: d.now().getTime() + d.cfg.turnBudgetMs });
-      out.resumed++;
-      if (ex.outcome === "pending") return;
-      const ops = (await d.db.select().from(tmsOperations).where(eq(tmsOperations.proposalId, s.proposalId))).map((o) => ({ op: o.opType, body: o.body }) as Op);
-      if (ops.some((o) => o.op === "opt-out") || !(await canMessage(d.db, conv))) return;
-      if (ex.ops.some((o) => o.code === "OPTED_OUT")) return tmsSaysOptedOut(d, conv, conv.ctx as Stored);
-      const code = ex.ops.find((o) => o.status === "failed")?.code ?? null;
-      const aw = afterWrite(conv.ctx as Ctx, ops, ex.outcome, await paymentLink(d, conv), code, d.now());
-      // The confirmation comes from whoever made the write, while they still hold the conversation: the desk's own
-      // "we'll confirm here shortly" is kept. A bot write that lands after a takeover is the desk's to tell (step 8).
-      const [cur] = await d.db.select({ control: conversations.control }).from(conversations).where(eq(conversations.id, cid));
-      const bot = cur?.control === "bot";
-      const desks = await d.db.select({ detail: timelineEvents.detail }).from(timelineEvents).where(and(eq(timelineEvents.conversationId, cid), eq(timelineEvents.kind, "desk_write")));
-      const deskMade = desks.some((e) => (e.detail as { proposal_id?: string }).proposal_id === s.proposalId);
-      const author = bot ? "bot" : deskMade ? "desk" : null;
-      await d.db
-        .update(conversations)
-        .set({ ctx: aw.ctx, phase: aw.phase, nextActionAt: aw.human || conv.needsHuman || !bot ? null : nextAction(d, aw.phase, aw.ctx, conv.reminderSentAt !== null), ...(aw.human ? { needsHuman: true, needsHumanReason: aw.human } : {}), updatedAt: d.now() })
-        .where(eq(conversations.id, cid));
-      await event(d, conv, "late_confirmation", { outcome: ex.outcome });
-      if (author) await say(d, conv, aw.ctx.lang, aw.pieces, { author });
-    });
-  }
+  for (const s of stuck) if (s.conversationId && (await resumeProposal(d, s.proposalId, s.conversationId))) out.resumed++;
 
   const due = await d.db
     .select({ id: conversations.id })

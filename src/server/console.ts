@@ -17,7 +17,7 @@ import { type ConversationView, display, type QueueRow, RTO_REASONS, type Source
 import { BrandConfig, withDefaults } from "./brands.js";
 import { chatToken } from "./crypto.js";
 import type { OutreachMode } from "./feed.js";
-import { deskMessage, deskWrite, type EngineDeps, handBack, simulateLoss, skipAhead, startConversation, takeOver } from "./engine.js";
+import { claimNdr, deskMessage, deskWrite, type EngineDeps, handBack, simulateLoss, skipAhead, startConversation, takeOver } from "./engine.js";
 import { log, maskPhones } from "./log.js";
 import { auditLog, brandConfigs, conversations, llmCalls, messages, ndrs, shipments, tenants, timelineEvents, tmsOperations } from "./schema.js";
 
@@ -32,6 +32,7 @@ export interface ConsoleOpts {
   kickDue?: () => void; // run the due job now (Try it's "Skip ahead")
   goLiveAt?: Date | undefined; // NDRs that failed before this are the seeded backlog (metrics)
   outreachMode?: OutreachMode | undefined; // which live NDRs are eligible (metrics)
+  usdInr?: number | undefined; // USD_INR (section 17): the paid LLM figure's dollar rate
 }
 interface Session {
   email: string;
@@ -163,8 +164,10 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
              c.ctx ->> 'channel' as channel, m.author, m.text, m.understood ->> 'gloss_en' as gloss, m.at
       from ndrs n
       join tenants t on t.id = n.tenant_id
+      -- The newest conversation, superseded or not: a restart of this NDR is newer than what it replaced, and an NDR
+      -- whose conversation a later failed delivery replaced shows as closed, not as new (Gate 6 review).
       left join lateral (
-        select * from conversations c where c.tenant_id = n.tenant_id and c.ndr_id = n.ndr_id and coalesce(c.outcome, '') <> 'superseded'
+        select * from conversations c where c.tenant_id = n.tenant_id and c.ndr_id = n.ndr_id
         order by c.created_at desc limit 1
       ) c on true
       left join lateral (select author, text, understood, at from messages m where m.conversation_id = c.id order by m.seq desc limit 1) m on true
@@ -237,7 +240,9 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const f = ctx.facts;
     const [thread, timeline, ops, [ship]] = await Promise.all([
       db.select().from(messages).where(eq(messages.conversationId, conv.id)).orderBy(asc(messages.seq)),
-      db.select().from(timelineEvents).where(eq(timelineEvents.conversationId, conv.id)).orderBy(asc(timelineEvents.id)),
+      // The timeline is the shipment's (section 1): an earlier conversation on this AWB keeps its events here. The ops
+      // stay this conversation's: the Why panels and the tracker explain its own decisions.
+      db.select().from(timelineEvents).where(and(eq(timelineEvents.tenantId, conv.tenantId), eq(timelineEvents.awb, conv.awb))).orderBy(asc(timelineEvents.id)),
       db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, conv.id)).orderBy(asc(tmsOperations.createdAt)),
       db.select().from(shipments).where(and(eq(shipments.tenantId, conv.tenantId), eq(shipments.awb, conv.awb))),
     ]);
@@ -383,6 +388,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const { reason, language } = body.data;
     const made = await tms.sandboxNdr({ reason_code: reason, language, customer_name: TRY_NAME[language] }, { deadline });
     if (!made.ok) return err(503, "TMS_UNAVAILABLE", "The TMS didn't make a test parcel. Try again.");
+    if (!(await claimNdr(engine, tenant, made.body))) return err(503, "TMS_UNAVAILABLE", "The test parcel couldn't start. Try again.");
     const shipment = await tms.shipment(made.body.awb, { deadline });
     if (!shipment.ok) return err(503, "TMS_UNAVAILABLE", "The TMS didn't answer. Try again.");
     const s = await startConversation(engine, tenant, made.body.awb, "demo", { item: made.body, shipment: shipment.body });
@@ -480,7 +486,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       .select({ p: sql<number>`coalesce(sum(${llmCalls.promptTokens}), 0)`, c: sql<number>`coalesce(sum(${llmCalls.completionTokens}), 0)` })
       .from(llmCalls)
       .where(inArray(llmCalls.conversationId, rows.length > 0 ? rows.flatMap((r) => (r.id ? [r.id] : [])) : ["00000000-0000-0000-0000-000000000000"]));
-    return { sources, days, ...computeMetrics(rows, { goLive: goLive.toISOString(), now: now.toISOString(), mode: o.outreachMode ?? "fresh", promptTokens: Number(tokens[0]?.p ?? 0), completionTokens: Number(tokens[0]?.c ?? 0) }) };
+    return { sources, days, ...computeMetrics(rows, { goLive: goLive.toISOString(), now: now.toISOString(), mode: o.outreachMode ?? "fresh", promptTokens: Number(tokens[0]?.p ?? 0), completionTokens: Number(tokens[0]?.c ?? 0), usdInr: o.usdInr }) };
   }
   // One row per NDR in scope: when it failed, when we first wrote, the writes that landed, messages sent, desk time.
   async function metricRows(sources: Source[], since: Date): Promise<MetricRow[]> {

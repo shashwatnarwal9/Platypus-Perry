@@ -3,7 +3,10 @@
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tenantFor, wire } from "../../src/server/app.js";
+import type { Tenant } from "../../src/server/engine.js";
+import { outreach, poll } from "../../src/server/feed.js";
 import { takeBudget } from "../../src/server/rate.js";
+import type { CallOpts } from "../../src/server/tms.js";
 import { conversations, messages } from "../../src/server/schema.js";
 import { pick, simulate } from "../../src/server/simulate.js";
 import type { Shipment } from "../mock-tms/server.js";
@@ -58,6 +61,33 @@ describe("npm run simulate (section 12)", () => {
     for (let i = 0; i < 12; i++) await takeBudget(w.db, w.live.keyHash, 12, w.now());
     const r = await w.engine.tms(w.live).shipment(done[0]?.awb ?? "");
     expect([r.ok, w.now().toISOString()]).toEqual([true, "2026-12-21T05:40:05.000Z"]);
+  });
+
+  it("outreach on the same account never takes a sample's NDR: its turns stay in a simulated conversation", async () => {
+    const x = await world({ at: "2026-12-21T05:00:10Z" });
+    try {
+      const e = wire({ db: x.db, tmsUrl: x.mock.url, llm: null, cfg: CFG, owner: "simulate", now: x.now, sleep: async (ms) => x.advance(ms), priority: "background" });
+      // The race, made certain: the poll stores the new NDR and outreach runs while simulate waits on its shipment read.
+      const racing = {
+        ...e,
+        tms: (t: Tenant) => {
+          const c = e.tms(t);
+          return {
+            ...c,
+            shipment: async (awb: string, o?: CallOpts) => {
+              await poll({ db: x.db, tms: x.engine.tms(x.live), tenantId: x.live.id, now: x.now });
+              await outreach(x.engine, x.live, { mode: "fresh", max: 50 });
+              return c.shipment(awb, o);
+            },
+          };
+        },
+      };
+      const [d] = await simulate(racing, x.live, rows.slice(1, 2), { pauseMs: 0 });
+      const all = await x.db.select().from(conversations).where(eq(conversations.awb, d?.awb ?? ""));
+      expect(all.map((c) => [c.id, c.source])).toEqual([[d?.id, "simulated"]]); // and no live opener went to it
+    } finally {
+      await x.close();
+    }
   });
 
   it("never runs on an eval tenant (section 8)", async () => {

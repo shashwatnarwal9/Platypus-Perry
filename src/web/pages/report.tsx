@@ -32,7 +32,7 @@ export function summary(v: ConversationView) {
   const replied = v.thread.some((m) => m.author === "customer");
   if (v.thread.length > 0) parts.push(`We wrote to the customer in ${LANG_LABEL[v.language]}${replied ? ", and they replied" : ", with no reply yet"}.`);
   for (const o of landed) parts.push(`${byDesk(o) ? "The desk" : "After the customer's yes, the bot"} wrote it to the TMS, which confirmed: ${lcFirst(landedText(o))}.`);
-  if (v.timeline.some((e) => e.kind === "tms_attempt" && e.detail.replayed === true)) parts.push("The TMS replayed the first result for the same key, so there is one write, not two.");
+  if (v.timeline.some((e) => e.kind === "tms_attempt" && e.detail.replayed === true && v.ops.some((o) => o.id === e.detail.operation_id))) parts.push("The TMS replayed the first result for the same key, so there is one write, not two.");
   if (v.phase === "opted_out") parts.push("The customer opted out: no more messages about this parcel.");
   if (landed.length === 0 && v.phase !== "opted_out") parts.push(v.needsHuman ? "It is with the desk now." : "Nothing is written to the TMS yet.");
   return parts.join(" ");
