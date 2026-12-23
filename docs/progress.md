@@ -1,6 +1,6 @@
 # Progress
 
-Updated 24 December 2026: **deployed on Fly, and every gate up to 6 passed.** `https://dellivery-ndr-rescue.fly.dev` runs `c219413` on one Machine in Singapore with Managed Postgres. On the public URL, T31 passes and `smoke` passes 12 of 12 with section 2's exact shapes; the webhook is registered and its first payload is in `docs/tms-contract.md`; the proxy cut none of the silent requests (`docs/decisions.md`). The five demo steps were rehearsed on production in Chromium, twice. Two captures of the production logs, with Try it, the webhook, three model turns and two smoke runs, hold none of the names, phones, street lines, phrases or keys the scan looks for (Phase 7, below). Gate 6 passed earlier on 23 Dec after ten confirmation passes (below). The re-probe on 24 Dec measured the Sunday code: `422 SUNDAY`. Phase 7 is under way: `bb0df85` is on GitHub, the 12 commits after it and the tag `v1.0` are local, waiting for your yes to push, and the 24-hour run ends at 17:03 UTC on 24 Dec.
+Updated 24 December 2026: **deployed on Fly, and every gate up to 6 passed.** `https://dellivery-ndr-rescue.fly.dev` runs `c219413` on one Machine in Singapore with Managed Postgres. On the public URL, T31 passes and `smoke` passes 12 of 12 with section 2's exact shapes; the webhook is registered and its first payload is in `docs/tms-contract.md`; the proxy cut none of the silent requests (`docs/decisions.md`). The five demo steps were rehearsed on production in Chromium, twice. Two captures of the production logs, with Try it, the webhook, three model turns and two smoke runs, hold none of the names, phones, street lines, phrases or keys the scan looks for (Phase 7, below). Gate 6 passed earlier on 23 Dec after ten confirmation passes (below). The re-probe on 24 Dec measured the Sunday code: `422 SUNDAY`. Phase 7 is under way: `bb0df85` is on GitHub, the 13 commits after it and the tag `v1.0` are local, waiting for your yes to push, and the 24-hour run ends at 17:03 UTC on 24 Dec.
 
 ## Gates
 
@@ -30,7 +30,8 @@ On GitHub, public: everything up to `bb0df85` (Phases 0 to 6 and the repo hygien
 - `dda3d1e` fix: fly-uptime also counts the gap before the first call and after the last.
 - `49b4f90` test: scan-logs looks for the test parcels' names and fails on an empty group.
 - `5ecc77d` docs: the re-probe, the second log scan, and the tag v1.0.
-- The commit that adds this line: docs: what is on GitHub, and what isn't yet.
+- `a26e7f9` docs: what is on GitHub, and what isn't yet.
+- The commit that adds this line: docs: the test count, and the last verify.
 - The tag `v1.0`, on that commit.
 
 ## Owed by the user
@@ -542,6 +543,7 @@ Decisions: `docs/decisions.md`, "Live tracking (UI §7)".
 | Demo rehearsal | The README's five steps on production in Chromium (Playwright), 17:20 UTC. Try the demo; Tamil "நாளை மாலை", the read-back in Tamil script, "ஆம்", re-attempt booked; the pincode check (400001 refused, 400013, address updated); Lose the TMS response (attempt 1 lost, attempt 2 same key, Replayed, one booking); Queue, a conversation, Live tracking, Metrics, Brands. All passed. The first run's step 4 timed out on the rehearsal script's selector: the tracker's hidden phone layout holds the first Replayed chip. The screenshot shows both visible chips, and the rerun passed |
 | Again at 18:52 UTC | The rehearsal: all five steps passed. `smoke`: 12/12, hook latency p50 243 ms, max 4.5 s |
 | Re-probe | 24 Dec, 00:10 to 00:14 IST: 109 calls, 0 failed checks (Re-probe, below) |
+| `npm run verify` on the code tagged `v1.0` | exit 0 at 18:59 UTC: lint (155 files), 573 tests in 33 files, the build, 11 Playwright tests. Only docs changed after it |
 | 24-hour run | From 17:02:45 UTC; check from 17:03 UTC on 24 Dec (Next step, below). At 18:50 UTC: 1.80 hours up, a call in every minute since 17:02 (108 of 108), the last 1.7 minutes before |
 
 ## Re-probe
@@ -550,6 +552,6 @@ Done 24 December, 00:10 to 00:14 IST (18:40 UTC on the 23rd), when the window he
 
 ## Next step
 
-1. Your yes to push `main` and the tag `v1.0` (Ready to push, above): 12 commits after `bb0df85`. Then CI on GitHub. No deploys after the tag unless something is broken.
+1. Your yes to push `main` and the tag `v1.0` (Ready to push, above): 13 commits after `bb0df85`. Then CI on GitHub. No deploys after the tag unless something is broken.
 2. The 24-hour run (section 19): Machine `6834e12be47398` started at 17:02:45 UTC on 23 Dec. From 17:03 UTC on 24 Dec, `node scripts/fly-uptime.mjs 2026-12-23T17:02:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes, counting from the start time to the first call and from the last call to now (three minutes there, for a poll due). Each poll counts a call in `tms_rate`, whose rows are never deleted. Baseline at 17:32 UTC: 0.49 hours up, a call in 30 of 30 minutes.
 3. UI §13: Telegram if you send a bot token (Owed by the user, item 9). The cut Home pieces stay cut.
