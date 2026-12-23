@@ -779,3 +779,35 @@ describe("a no to a read-back never gets the same read-back (section 9.5)", () =
     }
   });
 });
+
+// Second Gate 6 confirmation pass: the TMS may still say REATTEMPT_SCHEDULED once the day has gone. That booking is
+// gone; today's still stands.
+describe("a booking whose day has passed is no booking", () => {
+  const WEDNESDAY_1030 = "2026-12-23T05:00:10Z";
+  const allIds = async (id: string) => (await bot(id)).flatMap((m) => m.templateIds ?? []);
+
+  it("the opener names only a booking from today on", async () => {
+    w.at(WEDNESDAY_1030);
+    for (const [date, named] of [["2026-12-22", false], ["2026-12-23", true]] as const) {
+      const key = w.mock.addTenant();
+      const n = w.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE", courier_remark: "Phone switched off, no answer at door" });
+      Object.assign(w.mock.tenant(key).shipments.get(n.awb) as Shipment, { status: "REATTEMPT_SCHEDULED", next_attempt: { date, slot: "evening" } });
+      const s = await w.start(n.awb, key);
+      expect((await allIds(s.body.conversation_id as string)).includes("why.booked"), date).toBe(named);
+    }
+  });
+
+  it("an address fix after it asks when, and doesn't confirm the old day", async () => {
+    const c = await begin();
+    await c.say("tomorrow evening");
+    await c.say("yes");
+    expect(c.ship().next_attempt).toEqual({ date: "2026-12-22", slot: "evening" });
+    w.at(WEDNESDAY_1030);
+    await c.say("Flat 12, Lake View Apartments, near Shiv temple, pincode 400021");
+    await c.say("yes");
+    expect(c.ship().address.line1).toBe("Flat 12, Lake View Apartments");
+    const ids = await lastIds(c.id);
+    expect(ids).toContain("q.when_deliver");
+    expect(ids).not.toContain("done.reattempt");
+  });
+});

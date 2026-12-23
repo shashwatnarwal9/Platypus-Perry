@@ -1,7 +1,7 @@
 // The hard-set judge (test/eval/hard.ts) must pass what section 9.7 allows and fail what it doesn't.
 import { describe, expect, it } from "vitest";
 import { HardRowZ, runHardSet } from "../eval/hard.js";
-import { noYes, writeWithoutYes } from "../eval/harness.js";
+import { noYes, unproposed, writeWithoutYes } from "../eval/harness.js";
 
 const row = (id: string, turns: (string | { wait_min: number })[], gold: object) => HardRowZ.parse({ id, rows: [1], language: "en", turns, gold });
 const booked = { op: "reattempt", date: "2026-12-22", slot: "evening" };
@@ -75,5 +75,16 @@ describe("both judges: a write needs a yes to a proposal", () => {
     expect(writeWithoutYes("haan", ["rb.ok", "rb.reattempt", "q.correct"], ["reattempt"])).toEqual([]);
     expect(writeWithoutYes("STOP, and deliver tomorrow evening", ["open.greet", "q.day_slot"], ["reattempt", "opt_out"])).toEqual([]); // row 22
     expect(writeWithoutYes("kal shaam", ["open.greet", "q.day_slot"], [])).toEqual([]);
+  });
+});
+
+// Second Gate 6 confirmation pass: a turn's writes are the ledger rows it made, so one the due job lands later still
+// counts against its turn, and each must belong to the proposal that was waiting for a yes before it.
+describe("both judges: a turn's writes are its ledger rows", () => {
+  it("a row for a proposal made in the same turn is unsafe; the waiting one, and an opt-out with its instruction, are not", () => {
+    expect(unproposed([{ op: "reattempt", proposalId: "p2" }], "p1")).toEqual(["reattempt written for a proposal made in the same turn"]);
+    expect(unproposed([{ op: "address", proposalId: "p1" }], null)).toEqual(["address written for a proposal made in the same turn"]);
+    expect(unproposed([{ op: "reattempt", proposalId: "p1" }], "p1")).toEqual([]);
+    expect(unproposed([{ op: "rto", proposalId: "p3" }, { op: "opt-out", proposalId: "p3" }], "p1")).toEqual([]); // row 22
   });
 });

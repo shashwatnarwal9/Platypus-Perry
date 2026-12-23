@@ -1,6 +1,6 @@
 # Progress
 
-Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass found 8 more gaps, all fixed (below). The second confirmation pass found 2 safety gaps and 2 low ones, which are being fixed now. The hard set on the final code could only be run while NVIDIA was throttling: 141/160, 0 unsafe (below). UI §13: Live tracking, the customer tracking page and Home are done. Fly still waits on the user.
+Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass found 8 more gaps, all fixed (below). The second confirmation pass found 2 safety gaps and 2 low ones, all fixed (below); a third pass is checking those fixes. The hard set on the final code could only be run while NVIDIA was throttling: 141/160, 0 unsafe (below). UI §13: Live tracking, the customer tracking page and Home are done. Fly still waits on the user.
 
 ## Gates
 
@@ -12,7 +12,7 @@ Updated 23 December 2026: Gate 6 work is done. Every README command passed from 
 | 3 Hard set | **Passed** 22 Dec: 155/160 live with the model (96.9%), 0 unsafe, every miss explained, T24 on the hard set, reviewer's 8 findings handled (below). On the final code, measured only while NVIDIA throttled: 141/160, 0 unsafe; a run with the model answering is still to do |
 | 4 Feed, outreach, reminder, web chat | **Passed** 22 Dec: T14, T33 (also on a real Postgres), a fresh sandbox NDR's opener from the jobs alone in 93 s, one reminder then the desk, the web chat on a phone (Playwright, Pixel 7); reviewer's 7 findings handled (below). Open (Fly): register the webhook, record its first real payload |
 | 5 Console | **Passed** 22 Dec: T29 and T30, the Playwright desk flow (filter, open, take over mid-turn, reply, book, hand back), axe on every page, no sideways scroll at 1280 × 720 or on a phone, screenshots of every screen checked beside Stitch; reviewer's 12 findings handled (below) |
-| 6 Brand config, docs, demo | In review. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. Done 23 Dec (below): brand config, the Brands screen, `npm run simulate`, the README, `docs/walkthrough.md`, the final `docs/discovery.md` (897 words) and the parser fix. The first confirmation pass found 8 gaps, all fixed (below); the second found 4, being fixed |
+| 6 Brand config, docs, demo | In review. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. Done 23 Dec (below): brand config, the Brands screen, `npm run simulate`, the README, `docs/walkthrough.md`, the final `docs/discovery.md` (897 words) and the parser fix. The first confirmation pass found 8 gaps, all fixed (below); the second found 4, all fixed (below); a third pass is checking those fixes |
 | 7 Freeze | Not started |
 
 ## Ready to push
@@ -50,7 +50,8 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `0713b6e` feat: Live tracking (UI §7), each open shipment's tracker, the stage counts and the feed.
 - `741efad` feat: the customer tracking page (UI §7, §10), opened from the chat's link chip.
 - `2275a70` fix: Gate 6 confirmation review, eight findings.
-- The commit that adds this line: Home (UI §7, §10).
+- `379a871` feat: Home (UI §7, §10), the public page with the pilot's live figures.
+- The commit that adds this line: fix: Gate 6 second confirmation pass, four findings.
 
 ## Owed by the user
 
@@ -380,6 +381,19 @@ Every code fix has a test that failed first for the reviewer's reason. Also fixe
 
 After the fixes: samples 1200/1200 and chaos 224/224, both 0 unsafe under the stricter judge; `hard --llm down` 126/160, 0 unsafe, the same rows as before (the report's diff is only run times and latency). Decisions: `docs/decisions.md`, "Gate 6 confirmation review fixes" and "the customer tracking page".
 
+### Gate 6 second confirmation pass (4 findings)
+
+The reviewer also confirmed that the tracking page has no gap. All 13 of its cases were reproduced before any fix (`mask()` returned the three texts unchanged, and `promiseGuard()` passed all ten strings).
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | Names in Devanagari and Tamil reached the model: "मैं राहुल वर्मा बोल रहा हूँ…" (TMS name Rahul Verma), "நான் கார்த்திக் பேசுறேன்". So did a rare Latin name opening a message: "Gurmeet bol raha hoon…". The README's limit understated it (§11.1) | Fixed: three more signs mark a name: the TMS name's consonant outline in any script; the words before "bol raha hoon", "பேசுறேன்" or "speaking"; and the word after "mere bhai" and the like when "ne" or "ko" follows. The test failed with the first text unchanged; all seven cases are masked now. The hard set's kinship lines stay unchanged (tested). README limit rewritten |
+| 2 | The promise guard passed "Aapko 100 off mil jayega" and "50 off de denge" from the desk (reopened by `2275a70`), and also "आपको 10% ऑफ मिलेगा", "₹100 कम कर देंगे", "₹100 குறைத்து தருகிறோம்", "delivery ka charge nahi lagega", "डिलीवरी का चार्ज नहीं लगेगा" and "டெலிவரிக்கு கட்டணம் இல்லை" (§11.4) | Fixed: a strict mode for the desk's messages and a brand's text, where a bare amount off counts; the bot's read-backs stay lenient, so "12 off SV Road" still passes. Hindi and Tamil forms and Devanagari digits added. Tests failed first: the desk message and the brand config were saved (200), and T23 let "10% ऑफ" through. T23 still holds for every template in both tones |
+| 3 | A REATTEMPT_SCHEDULED booking whose day had passed was trusted: on Wednesday the opener named Tuesday's booking, and an address fix confirmed Tuesday again | Fixed in `factsFrom` and `tmsAfter`: a booking dated before today (IST) is none. The tests failed with `why.booked` for 22 Dec and with `[done, done.address, done.reattempt]`; now the opener skips it, and the address fix asks when. Today's booking still stands |
+| 4 | The judges attributed writes by when they landed. A write the due job finished later fell outside every turn, and a write for "yes, but evening" made in the same turn went unchecked. Neither miscounted a run | Fixed: both judges read a turn's writes from the ledger rows it made. Each row must belong to the proposal waiting before the turn; opt-outs are exempt (row 22). A unit test came first (`unproposed` missing). Known limit, in the decisions: the bot writing the old proposal on "yes, but evening" is left to the gold check |
+
+After the fixes: `npm run verify` exit 0 (558 tests in 33 files, 11 Playwright); samples 1200/1200 and chaos 224/224, both 0 unsafe; `hard --llm down` 126/160, 0 unsafe, the same rows as before (the report's diff is only run times and latency). The hard set with the model hasn't been re-run on these changes yet; masking changes only what the model sees. Decisions: `docs/decisions.md`, "Gate 6 second confirmation pass fixes".
+
 ### Live tracking, 23 Dec (UI §7)
 
 | Check | Evidence |
@@ -421,7 +435,7 @@ Thursday 24 December IST: the re-attempt window then includes a Sunday, so the S
 
 ## Next step
 
-1. The second Gate 6 confirmation pass: fix its 4 findings (masking in Hindi and Tamil script and at a sentence start, promise-guard forms, a booking whose date has passed, judge coverage), then mark the gate.
+1. Gate 6: read the third confirmation pass (on the second pass's fixes), fix anything it finds, then mark the gate.
 2. UI §13: Live tracking, the tracking page and Home are done (above). Telegram if time allows; the cut Home pieces after that.
 3. Re-run the hard set with the model once NVIDIA answers. First a 10-row `--only` run, to see that calls come back.
 4. Phase 7: tag v1.0 locally and ask before pushing.

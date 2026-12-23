@@ -8,7 +8,7 @@ import { type Lang, openerLanguage, turnLanguage } from "../core/lang.js";
 import { mask, unmask } from "../core/mask.js";
 import { gloss, isExactStop, MAX_CHARS, type Parsed, parse, type Reading } from "../core/parse.js";
 import { type Ask, afterWrite, type Ctx, cityOf, type Facts, newCtx, type Op, opener, openQuestion, type Phase, type Plan, type Proposal, plan, recheck } from "../core/policy.js";
-import { type Slot, slotProblem } from "../core/slots.js";
+import { istDate, type Slot, slotProblem } from "../core/slots.js";
 import { type Piece, promiseGuard, render } from "../core/templates.js";
 import type { RtoReason } from "../core/view.js";
 import { brandRules } from "./brands.js";
@@ -170,7 +170,11 @@ const nextAction = (d: EngineDeps, phase: Phase, ctx: Ctx, reminded: boolean) =>
     ? new Date(d.now().getTime() + (reminded ? (ctx.brand?.handoffAfterMin ?? d.cfg.handoffAfterMin) : (ctx.brand?.reminderAfterMin ?? d.cfg.reminderAfterMin)) * 60_000)
     : null;
 
-function factsFrom(n: { customer: { name: string }; brand: string; items: { name: string }[]; cod_amount: number; reason_code: string; courier_remark: string }, s: Shipment): Facts {
+// The TMS may still say REATTEMPT_SCHEDULED once the day has gone (second Gate 6 confirmation pass): that booking is
+// no booking. Today's still stands.
+const upcoming = (na: { date: string; slot: string } | null | undefined, now: Date) => (na && na.date >= istDate(now) ? na : null);
+
+function factsFrom(n: { customer: { name: string }; brand: string; items: { name: string }[]; cod_amount: number; reason_code: string; courier_remark: string }, s: Shipment, now: Date): Facts {
   return {
     first: n.customer.name.trim().split(/\s+/u)[0] ?? "",
     name: n.customer.name.trim(),
@@ -183,7 +187,7 @@ function factsFrom(n: { customer: { name: string }; brand: string; items: { name
     paymentMode: s.payment_mode,
     paymentLink: s.payment_link ?? null,
     status: s.status,
-    nextAttempt: s.next_attempt,
+    nextAttempt: upcoming(s.next_attempt, now),
     rtoAt: s.timeline.findLast((e) => e.event === "RTO_CONFIRMED")?.at ?? null,
   };
 }
@@ -248,7 +252,7 @@ export async function startConversation(d: EngineDeps, tenant: Tenant, awb: stri
     .values({ tenantId: tenant.id, awb, state: shipment, updatedAt: at })
     .onConflictDoUpdate({ target: [shipments.tenantId, shipments.awb], set: { state: shipment, updatedAt: at } });
 
-  const facts = factsFrom(item, shipment);
+  const facts = factsFrom(item, shipment, at);
   // Section 13: the brand's config as it is now. Later edits apply to new conversations.
   const brand = await brandRules(d.db, tenant.id, item.brand, d.cfg);
   const lang = within(openerLanguage(item.customer.preferred_language, item.address.city), brand.languages);
@@ -463,7 +467,7 @@ async function apply(d: EngineDeps, conv: Conv, ledger: LedgerDeps, p0: Plan, pr
 async function tmsAfter(d: EngineDeps, conv: Conv): Promise<{ link: string | null; booked: { date: string; slot: string } | null }> {
   const [s] = await d.db.select().from(shipments).where(and(eq(shipments.tenantId, conv.tenantId), eq(shipments.awb, conv.awb)));
   const st = s?.state as { status?: string; payment_link?: string | null; next_attempt?: { date: string; slot: string } | null } | undefined;
-  return { link: st?.payment_link || null, booked: st?.status === "REATTEMPT_SCHEDULED" && st.next_attempt ? st.next_attempt : null };
+  return { link: st?.payment_link || null, booked: st?.status === "REATTEMPT_SCHEDULED" ? upcoming(st.next_attempt, d.now()) : null };
 }
 
 // Rows 20 and 22. Recorded on our side before the TMS is called (section 11.3), so a TMS failure can't lead to
@@ -550,7 +554,7 @@ export async function deskMessage(d: EngineDeps, conversationId: string, by: str
   if (no || !conv) return no ?? { ok: false, status: 404, code: "NOT_FOUND" };
   if (!(await canMessage(d.db, conv))) return { ok: false, status: 409, code: "OPTED_OUT" };
   // Section 11.4: the guard checks the desk too. Blocked, it tells the desk why; the text is never logged.
-  const g = promiseGuard(text);
+  const g = promiseGuard(text, { strict: true });
   if (!g.ok) {
     log("promise_guard_blocked", { conversation_id: conv.id, author: "desk" });
     return { ok: false, status: 422, code: "PROMISE", reason: g.reason };

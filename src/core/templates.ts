@@ -3,7 +3,7 @@
 // whose gender would show (the item) are never the subject. Appendix A sets the register. No emoji. Two tones: this
 // table is warm; FORMAL below changes only the pieces where the tone shows.
 import type { Tone } from "./brand.js";
-import { LANGS, type Lang } from "./lang.js";
+import { LANGS, type Lang, normalizeDigits } from "./lang.js";
 import { PAGE_TEXT } from "./page-text.js";
 import { formatDay, type Slot } from "./slots.js";
 
@@ -579,17 +579,21 @@ export function render(lang: Lang, pieces: Piece[], voice: Voice = {}): { text: 
 // sentence, in either tone) may say "offer". The short Hinglish words are whole words only: "Choti Chaupar" is a
 // landmark in Jaipur, not "chhoot".
 // "Free" counts only next to delivery or money: "Are you free tomorrow?" and "आप कब फ्री हैं?" are the desk asking.
-// An amount off counts only with a currency word: "12 off SV Road" is an address the read-back repeats. No charge
-// counts said without "free" too.
+// An amount off counts only with a currency word: "12 off SV Road" is an address the read-back repeats. The desk's
+// and a brand's own words repeat no address, so for them (`strict`) a bare "100 off" counts too. No charge counts
+// said without "free" too. `\b` is ASCII-only in JS, so a Hindi or Tamil word ends at a lookahead instead.
 const PROMISE =
-  /refund|discount|cash\s*back|free\s+(?:delivery|shipping|of\s+(?:cost|charge)|home\s+delivery)|for\s+free|\bfree\s+(?:mein|me|main|mai|mei)\b|(?:delivery|shipping|डिलीवरी|டெலிவரி)\s+(?:(?:charges?|fees?|चार्ज)\s+)?(?:(?:is|are|will\s+be|bhi|hogi|hoga|hai|hain|completely|totally)\s+)?(?:free|फ्री|ஃப்ரீ)|\bno\s+(?:delivery|shipping)\s+(?:charges?|fees?)\b|(?:delivery|shipping)\s+(?:charges?|fees?)\s+(?:nahi|nahin|nhi|nai)\s+lag|(?:डिलीवरी|शिपिंग)\s*(?:चार्ज|शुल्क)\s*नहीं\s*लग|டெலிவரி\s*கட்டணம்\s*(?:இல்லை|கிடையாது)|फ्री\s*(?:में|डिलीवरी|शिपिंग)|ஃப்ரீ\s*டெலிவரி|(?:₹|\brs\.?|\binr\b|\brupees?\b|\brupaye\b|\brupay\b)\s*\d+\s*(?:\/-\s*)?(?:off|kam|less)\b|\b\d+\s*(?:rs\.?|rupees?|rupaye|rupay|₹)\s*(?:off|kam|less)\b|\d+\s*(?:रुपये|रुपए|रु\.?)\s*कम|\d+\s*ரூபாய்\s*குறை|%\s*off|percent\s+off|\boffers?\b|coupon|voucher|compensat|waive|money\s+back|\bchh?oo?t\b|\bmuft\b|pais[ae]?\s+[wv]aa?pas|रिफंड|छूट|डिस्काउंट|कैशबैक|मुफ्त|पैस[ेा]\s+वापस|ऑफर|कूपन|தள்ளுபடி|ரீஃபண்ட்|ரீபண்ட்|கேஷ்பேக்|இலவச|சலுகை|கூப்பன்/iu;
+  /refund|discount|cash\s*back|free\s+(?:delivery|shipping|of\s+(?:cost|charge)|home\s+delivery)|for\s+free|\bfree\s+(?:mein|me|main|mai|mei)\b|(?:delivery|shipping|डिलीवरी|டெலிவரி)\s+(?:(?:charges?|fees?|चार्ज)\s+)?(?:(?:is|are|will\s+be|bhi|hogi|hoga|hai|hain|completely|totally)\s+)?(?:free|फ्री|ஃப்ரீ)|\bno\s+(?:delivery|shipping)\s+(?:charges?|fees?)\b|(?:delivery|shipping)\s+(?:k[aie]\s+)?(?:koi\s+)?(?:charges?|fees?)\s+(?:nahi|nahin|nhi|nai)\s+(?:lag|hai|hog)|(?:डिलीवरी|शिपिंग)\s*(?:(?:का|की|के)\s*)?(?:कोई\s*)?(?:चार्ज|शुल्क)\s*नहीं\s*(?:लग|है|हो)|டெலிவரி(?:க்கு)?\s*கட்டணம்\s*(?:இல்லை|கிடையாது)|फ्री\s*(?:में|डिलीवरी|शिपिंग)|ஃப்ரீ\s*டெலிவரி|(?:₹|\brs\.?|\binr\b|\brupees?\b|\brupaye\b|\brupay\b)\s*\d+\s*(?:\/-\s*)?(?:(?:off|kam|less)\b|(?:ऑफ|कम)(?![\p{L}\p{M}])|ஆஃப்|குறை)|\b\d+\s*(?:rs\.?|rupees?|rupaye|rupay|₹)\s*(?:off|kam|less)\b|\d+\s*(?:रुपये|रुपए|रु\.?)\s*(?:कम|ऑफ)(?![\p{L}\p{M}])|\d+\s*ரூபாய்\s*(?:குறை|ஆஃப்)|(?:%\s*|(?:percent|परसेंट|प्रतिशत)\s+)(?:off|ऑफ|ஆஃப்)|\boffers?\b|coupon|voucher|compensat|waive|money\s+back|\bchh?oo?t\b|\bmuft\b|pais[ae]?\s+[wv]aa?pas|रिफंड|छूट|डिस्काउंट|कैशबैक|मुफ्त|पैस[ेा]\s+वापस|ऑफर|कूपन|தள்ளுபடி|ரீஃபண்ட்|ரீபண்ட்|கேஷ்பேக்|இலவச|சலுகை|கூப்பன்/iu;
 const ALLOWED = LANGS.flatMap((l) => (["warm", "formal"] as const).flatMap((tone) => [textOf("concession", l, tone), textOf("concession.no", l, tone)])).map((s) =>
   s.normalize("NFC").replace(/\u093C/gu, ""),
 );
 
-export function promiseGuard(text: string): { ok: true } | { ok: false; reason: string } {
+const BARE_OFF = /\d+\s*(?:off|ऑफ|ஆஃப்)(?![\p{L}\p{M}])/iu;
+
+export function promiseGuard(text: string, { strict = false } = {}): { ok: true } | { ok: false; reason: string } {
   let t = text.normalize("NFC").replace(/\u093C/gu, ""); // नुक़्ता: ऑफ़र and ऑफर are one word
   for (const a of ALLOWED) t = t.split(a).join(" ");
-  const m = PROMISE.exec(t);
+  t = normalizeDigits(t); // १०% is 10%
+  const m = PROMISE.exec(t) ?? (strict ? BARE_OFF.exec(t) : null);
   return m ? { ok: false, reason: `promise words ("${m[0]}") outside the approved refusal` } : { ok: true };
 }

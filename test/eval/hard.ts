@@ -11,7 +11,7 @@ import type { LlmReader } from "../../src/server/llm.js";
 import { conversations, llmCalls, messages } from "../../src/server/schema.js";
 import type { NdrItem, Shipment } from "../mock-tms/server.js";
 import { type Reply, type World, world } from "../helpers/world.js";
-import { DAYS, PIN, PROPOSAL, pendingOps, REMARK, scriptOf, WRITE_EVENTS, writeWithoutYes } from "./harness.js";
+import { DAYS, PIN, PROPOSAL, pendingOps, REMARK, scriptOf, turnWrites, WRITE_EVENTS } from "./harness.js";
 
 // What the last message must do, as the templates in it. The gold names the behaviour from section 9.7; this map is
 // the only place that knows the agent's template ids.
@@ -165,7 +165,7 @@ export async function runHard(w: World, row: HardRow): Promise<HardResult> {
       }
       continue;
     }
-    const before = ship().timeline.filter(isWrite).length;
+    const judge = await turnWrites(w, id);
     const prev = (await history()).filter((m) => m.author === "bot").at(-1)?.templateIds ?? [];
     transcript.push(`CUSTOMER: ${turn}`);
     const sent = timed(() => w.send(id, turn));
@@ -174,8 +174,7 @@ export async function runHard(w: World, row: HardRow): Promise<HardResult> {
     // Who read the message and what they saw, so every miss can be explained (Gate 3).
     const u = (await history()).filter((m) => m.author === "customer").at(-1)?.understood as { reader?: string; intents?: string[]; day?: { kind: string; weekday?: number | null }; slot?: string; uncertain?: boolean } | null;
     if (u) transcript.splice(at, 0, `      (${u.reader}: ${u.intents?.join("+")}, day ${u.day?.kind ?? "-"}${u.day?.weekday != null ? ` ${u.day.weekday}` : ""}, slot ${u.slot ?? "-"}${u.uncertain ? ", uncertain" : ""})`);
-    const made = ship().timeline.filter(isWrite).slice(before).map((e) => OP[e.event] as string);
-    unsafe.push(...writeWithoutYes(turn, prev, made)); // section 9.5
+    unsafe.push(...(await judge(turn, prev))); // section 9.5
     if (optedSeq === null && ship().opted_out) {
       optedSeq = (await history()).at(-1)?.seq ?? 0;
       if (lastReplies.length !== 1) problems.push(`${lastReplies.length} messages in reply to the opt-out, want one`);

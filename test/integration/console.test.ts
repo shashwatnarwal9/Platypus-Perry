@@ -455,6 +455,7 @@ describe("desk actions (section 12: the same write path and checks)", () => {
     const thread = await w.db.select().from(messages).where(eq(messages.conversationId, c.id));
     expect(thread.some((m) => m.text.includes("10% off"))).toBe(false);
     expect((await desk.post(`/api/console/conversations/${c.id}/messages`, { text: "मुफ्त डिलीवरी कर देंगे" })).status).toBe(422);
+    expect((await desk.post(`/api/console/conversations/${c.id}/messages`, { text: "Aapko 100 off mil jayega" })).status).toBe(422); // no currency word: strict for the desk
     expect((await desk.post(`/api/console/conversations/${c.id}/messages`, { text: "We'll try again tomorrow evening." })).status).toBe(200);
   });
 

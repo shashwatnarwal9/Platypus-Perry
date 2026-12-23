@@ -150,3 +150,21 @@ Newest last. Departures from the spec are marked **Departure**; the user is told
   - *The copy claims only what the code does.* "Within a minute": the poll runs every 60 seconds. Masking: phones and addresses (names have the known limit in the README). "Send STOP and the messages stop."
   - *The demo buttons* start a demo session, as Demo access on the sign-in page does. "Try the demo" opens Try it. The customer card's "Try the customer chat" makes a test parcel with Try it's defaults (Not reachable, Hinglish) and opens its chat.
   - *Footer links:* "How it's built" goes to the repository's README, public after the first push. "Status" goes to `/api/health`.
+- **2026-12-23, Gate 6 second confirmation pass fixes.** Four findings. All 13 of the reviewer's cases were reproduced first, and every fix started as a failing test.
+  - *Names in Hindi and Tamil script.* Devanagari and Tamil have no capitals, and the name list is Latin. So "मैं राहुल वर्मा बोल रहा हूँ" (TMS name Rahul Verma), "நான் கார்த்திக் பேசுறேன்" and "Gurmeet bol raha hoon" (a rare name opening the message) reached the model whole. Three more signs now mark a name:
+    - A Devanagari or Tamil word with the consonant outline of a TMS name part. Vowels drop out, and voiced and unvoiced sounds merge, so rahul, राहुल and ராகுல் share one outline.
+    - Up to two unknown words just before "bol raha/rahi", "बोल रहा/रही", the Tamil first-person "பேசுறேன்" forms, "speaking" or "this side".
+    - One unknown word after "mere/hamare" and a relative ("mere bhai", "मेरी दीदी"), when "ne", "ko", "ka/ki/ke", "se" or "ji" follows it. That keeps verbs out: "mere papa lenge" keeps "lenge".
+
+    "Unknown" means: not a word the parser reads, not on the address allow-list, and not on a short list of pronouns and particles. The hard set's kinship lines ("मेरे भाई ने मंगवाया था", "என் தம்பி தான் ஆர்டர் பண்ணினான்") come through unchanged, and a test holds them. A rare name with none of these signs still passes; the README says so. ponytail: cue words and a sound map, not a name model.
+  - *Promise guard: strict for words people type.* The first confirmation pass made an amount off need a currency word, because the bot's read-back repeats addresses like "12 off SV Road". That reopened "Aapko 100 off mil jayega" for the desk.
+    - Now the desk's messages and a brand's name and desk contact are checked in a strict mode, where a bare "100 off" counts. The bot's replies, which are templates and read-backs, stay lenient.
+    - The trade-off: a desk message that quotes an address with "12 off" in it is refused, with the reason, and the desk rephrases.
+    - Caught now in both modes: "ऑफ" or "ஆஃப்" after % or an amount; "₹100 कम" and "₹100 குறைத்து"; "delivery ka (koi) charge nahi lagega/hai"; "डिलीवरी का चार्ज नहीं लगेगा"; "டெலிவரிக்கு கட்டணம் இல்லை"; and Devanagari digits ("१०%").
+    - `\b` in JS knows only ASCII letters, so a Hindi or Tamil word now ends at a lookahead instead.
+  - *A booking whose day has passed is no booking.* The TMS may still say REATTEMPT_SCHEDULED after the attempt day. So on Wednesday the opener named Tuesday's booking, and an address fix confirmed Tuesday again. Both places where the TMS's booking comes in now drop a booking dated before today (IST): `factsFrom`, when the conversation starts, and `tmsAfter`, after a write. Today's booking stands.
+  - *Both judges attribute writes by ledger row.* A turn's writes are the TMS operations it made, not those that landed during it, so a pending write the due job finishes later still counts against its turn.
+    - Each of a turn's writes must belong to the proposal that was waiting before the turn. A write for a proposal made in the same turn is unsafe: "yes, but evening" written at once, with no read-back of evening.
+    - An opt-out, and the instruction sent with it, get their own proposal (row 22) and are exempt.
+    - Still a known limit of the judge: if the bot wrote the old proposal on "yes, but evening", the judge would take it as a yes. The gold check flags it as a wrong booking when the gold has the new slot.
+    - The reviewer found that neither gap miscounted a run.

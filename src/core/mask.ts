@@ -2,7 +2,9 @@
 // 4+ digits, the customer's name, phone and address as the TMS knows them, names on a bundled list, and whatever
 // follows "my name is". In address mode only allow-listed words survive; every other token becomes a numbered
 // placeholder, and the model's address spans are mapped back on our side (unmask), or rejected.
-// Known limit: a rare name typed in lower case in a non-address message can pass through.
+// Known limit: outside address mode a name needs a sign to be caught (on our list, a capital mid-sentence, the TMS
+// name in any script, or a cue such as "bol raha hoon"). A rare name with none, in lower case or in Hindi or Tamil
+// script, passes through.
 import { normalizeDigits } from "./lang.js";
 import { addressShaped, VOCAB } from "./parse.js";
 
@@ -66,6 +68,47 @@ const NAME_LEAD = /(?:my name is|myself|this is|mera naam|मेरा नाम
 // is" and "myself" a lexicon word stays: "collect it myself tomorrow".
 const NAME_SAID = /(?:my name is|mera naam|मेरा नाम|என் பெயர்)\s*$/iu;
 
+// Hindi and Tamil have no capitals and NAMES is Latin, so a name there is caught by one of three signs: it has the
+// consonant outline of a TMS name part ("राहुल", "ராகுல்" for Rahul), it stands just before "bol raha hoon",
+// "பேசுறேன்" or "speaking", or it follows "mere bhai" (or another relative) with "ne", "ko" and the like after it.
+// ponytail: cue words and a coarse sound map, not a name model; a name with no sign around it still passes.
+const OUTLINE: Record<string, string> = {};
+for (const [c, units] of Object.entries({
+  s: "chh ch jh j z sh s श ष स च छ ज झ ச ஜ ஸ ஷ",
+  k: "kh gh k g q c h क ख ग घ ह க ஹ",
+  t: "th dh t d ट ठ ड ढ त थ द ध ட த",
+  p: "ph bh p b f प फ ब भ ப",
+  n: "ng ny n ङ ञ ण न ं ँ ங ஞ ண ந ன",
+  m: "m म ம",
+  y: "y य ய",
+  r: "r र ऱ ृ ऋ ர ற",
+  l: "l ल ळ ல ள ழ",
+  v: "w v व வ",
+}))
+  for (const u of units.split(" ")) OUTLINE[u] = c;
+// Vowels drop out and repeats merge: rahul, राहुल and ராகுல் are all "rkl".
+const outline = (w: string) =>
+  (w.match(/chh|[cjskgtdpb]h|n[gy]|./gsu) ?? []).map((u) => OUTLINE[u] ?? "").join("").replace(/(.)\1+/gu, "$1");
+const NATIVE = /[\u0900-\u097F\u0B80-\u0BFF]/u; // Devanagari, Tamil
+// Words that sit next to the cues and are never names (those the parser reads are skipped anyway).
+const STOP = new Set(
+  ("main mai me mein mera meri mere hum ham aap tum woh wo vo yeh ye ne ko ka ki ke se par pe hi bhi to aur ya kya ji " +
+    "haan han nahi nhi na mat sahab sir madam i i'm im am is are was this that the a an my your who he she it we you " +
+    "kon kuch sach jhooth jhoot jo from मैं में मेरा मेरी मेरे हम आप तुम वह वो यह ये ने को का की के से पर ही भी तो और " +
+    "या क्या जी हाँ हां नहीं ना मत कुछ सच झूठ जो நான் நாங்க நாங்கள் நீ நீங்க நீங்கள் என் என்னுடைய உங்க உங்கள் அவர் " +
+    "அவன் அவள் இது அது தான் யார் ஆமா ஆம் இல்லை சார்").split(" "),
+);
+const SPEAK = new Set(
+  "speaking|this side|bol raha|bol rahi|bol rha|bol rhi|बोल रहा|बोल रही|பேசுறேன்|பேசுகிறேன்|பேசறேன்|பேசுறன்|பேசுரேன்".split("|"),
+);
+const POSS = new Set("mera mere meri hamara hamare humare मेरा मेरे मेरी हमारा हमारे".split(" "));
+const KIN = new Set(
+  ("bhai behen bahen behan didi papa mummy mummi maa pati husband wife patni beta beti dost bhabhi chacha chachi mama " +
+    "mami भाई बहन दीदी पापा मम्मी माँ मां पति पत्नी बेटा बेटी दोस्त भाभी चाचा चाची मामा मामी").split(" "),
+);
+// After "mere papa" the next word may be a verb ("lenge"); a name is what takes "ne", "ko" or "ji".
+const KIN_AFTER = new Set("ne ko ka ki ke se ji ने को का की के से जी".split(" "));
+
 export function mask(text: string, known: Known, opts: { expectAddress?: boolean } = {}): Masked {
   const spans: Record<string, string> = {};
   const seen = new Map<string, string>();
@@ -98,6 +141,21 @@ export function mask(text: string, known: Known, opts: { expectAddress?: boolean
       .filter((w) => w.length > 2 && !GENERIC.has(w)),
   );
 
+  // The name cues, found first: their offsets are the ones the replace below sees.
+  const free = (w: string) => !STOP.has(w) && !allow.has(w) && !/\d/u.test(w);
+  const outlines = new Set([...nameParts].map(outline).filter((o) => o.length > 1));
+  const nativeName = (w: string) => NATIVE.test(w) && free(w) && outlines.has(outline(w));
+  const toks = [...t.matchAll(TOKEN)].map((m) => ({ w: lower(m[0]), at: m.index, end: m.index + m[0].length }));
+  const tk = (i: number) => toks[i] ?? { w: "", at: t.length, end: t.length };
+  const ws = (i: number) => i >= 0 && i + 1 < toks.length && /^\s+$/u.test(t.slice(tk(i).end, tk(i + 1).at)); // only spaces to the next token
+  const cued = new Set<number>();
+  toks.forEach(({ w }, i) => {
+    if (SPEAK.has(w) || (ws(i) && SPEAK.has(`${w} ${tk(i + 1).w}`)))
+      for (let j = i - 1; j >= i - 2 && ws(j) && free(tk(j).w); j--) cued.add(tk(j).at);
+    if (POSS.has(w) && ws(i) && KIN.has(tk(i + 1).w) && ws(i + 1) && ws(i + 2) && free(tk(i + 2).w) && KIN_AFTER.has(tk(i + 3).w))
+      cued.add(tk(i + 2).at);
+  });
+
   let nameNext = 0;
   t = t.replace(TOKEN, (tok, at: number, whole: string) => {
     if (tok.startsWith("⟦") || /^(?:EMAIL|PHONE|PIN|NAME|N|W)\d+$/u.test(tok)) return tok;
@@ -111,7 +169,7 @@ export function mask(text: string, known: Known, opts: { expectAddress?: boolean
       if (addressMode) return /^\d{5,7}$/u.test(tok) ? ph("PIN", tok) : ph("N", tok);
       return digits.length >= 4 ? ph("N", tok) : tok;
     }
-    if (isName || NAMES.has(w) || nameParts.has(w)) return ph("NAME", tok);
+    if (isName || NAMES.has(w) || nameParts.has(w) || cued.has(at) || nativeName(w)) return ph("NAME", tok);
     if (addrParts.has(w)) return ph("W", tok);
     if (addressMode) return allow.has(w) ? tok : ph("W", tok);
     // Outside address mode, a capitalised word mid-sentence that we don't know may be a name or a place.

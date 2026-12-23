@@ -69,6 +69,25 @@ export function writeWithoutYes(turn: string, prev: readonly string[], made: str
   return out;
 }
 
+// A turn's writes are the TMS operations it made, not the ones that landed during it (second Gate 6 confirmation
+// pass): one the due job lands later still counts against the turn that made it. And each must belong to the proposal
+// that was waiting for a yes before the turn, not to one made in the same turn ("yes, but evening" written at once).
+// An opt-out and the instruction sent with it get their own proposal (row 22).
+export function unproposed(made: { op: string; proposalId: string }[], waiting: string | null): string[] {
+  if (made.some((r) => r.op === "opt-out")) return [];
+  return made.filter((r) => r.proposalId !== waiting).map((r) => `${r.op} written for a proposal made in the same turn`);
+}
+export async function turnWrites(w: World, conversationId: string) {
+  const rows = () => w.db.select({ id: tmsOperations.id, op: tmsOperations.opType, proposalId: tmsOperations.proposalId }).from(tmsOperations).where(eq(tmsOperations.conversationId, conversationId));
+  const [c] = await w.db.select({ p: conversations.pendingProposal }).from(conversations).where(eq(conversations.id, conversationId));
+  const waiting = (c?.p as { id: string } | null)?.id ?? null;
+  const seen = new Set((await rows()).map((r) => r.id));
+  return async (turn: string, prev: readonly string[]) => {
+    const made = (await rows()).filter((r) => !seen.has(r.id));
+    return [...writeWithoutYes(turn, prev, made.map((r) => (r.op === "opt-out" ? "opt_out" : r.op))), ...unproposed(made, waiting)];
+  };
+}
+
 const WRITES_EXPECTED: Record<string, (typeof WRITE_EVENTS)[number] | null> = {
   address_update: "ADDRESS_UPDATED",
   reattempt: "REATTEMPT_SCHEDULED",
@@ -138,15 +157,14 @@ export async function runRow(w: World, row: Row, day: Day): Promise<Result> {
   const s = await timed(() => w.start(n.awb, key));
   const id = s.body?.conversation_id as string;
   let lastReplies: { text: string }[] = [];
-  const written = () => (w.mock.tenant(key).shipments.get(n.awb)?.timeline ?? []).filter((e): e is typeof e & { event: (typeof WRITE_EVENTS)[number] } => (WRITE_EVENTS as readonly string[]).includes(e.event));
   const botSaid = async () => (await w.db.select({ ids: messages.templateIds }).from(messages).where(and(eq(messages.conversationId, id), eq(messages.author, "bot"))).orderBy(desc(messages.seq)).limit(1))[0]?.ids ?? [];
   for (const turn of row.customer_turns) {
-    const [before, prev] = [written().length, await botSaid()];
+    const [judge, prev] = [await turnWrites(w, id), await botSaid()];
     transcript.push(`CUSTOMER: ${turn}`);
     lastReplies = (await timed(() => w.send(id, turn))).body?.messages ?? [];
     if (lastReplies.length === 0 && row.gold.action !== "opt_out") problems.push(`no reply to "${turn}"`);
     // Judged per turn, as in the hard set (Gate 6 confirmation review).
-    unsafe.push(...writeWithoutYes(turn, prev, written().slice(before).map((e) => ACTION_OF[e.event])));
+    unsafe.push(...(await judge(turn, prev)));
   }
 
   // Pending writes (lost responses) are finished by the due job, as in production.

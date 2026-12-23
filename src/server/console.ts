@@ -442,7 +442,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const next = body.data;
     // These words go to customers: the same guard as every message (section 11.4).
     for (const text of [next.displayName, ...Object.values(next.deskContact)]) {
-      const g = promiseGuard(text ?? "");
+      const g = promiseGuard(text ?? "", { strict: true });
       if (!g.ok) return err(422, "PROMISE", `Not saved: ${g.reason}. Nobody may promise a refund, a discount or free delivery.`);
     }
     const [row] = await db.select().from(brandConfigs).where(and(eq(brandConfigs.tenantId, tenantId), eq(brandConfigs.brand, brand)));

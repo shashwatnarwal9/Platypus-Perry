@@ -68,8 +68,24 @@ describe("templates (section 9.8)", () => {
       "No delivery charges this time",
       "डिलीवरी चार्ज नहीं लगेगा",
       "டெலிவரி கட்டணம் இல்லை",
+      // "Off" and "less" in Hindi and Tamil script, "ka" before "charge", Devanagari digits (second confirmation pass).
+      "आपको 10% ऑफ मिलेगा",
+      "आपको १०% ऑफ मिलेगा",
+      "₹100 ऑफ",
+      "10% ஆஃப் தருகிறோம்",
+      "₹100 कम कर देंगे",
+      "₹100 குறைத்து தருகிறோம்",
+      "delivery ka charge nahi lagega",
+      "Is baar delivery ka koi charge nahi hai",
+      "डिलीवरी का चार्ज नहीं लगेगा",
+      "डिलीवरी का कोई चार्ज नहीं है",
+      "டெலிவரிக்கு கட்டணம் இல்லை",
     ];
     for (const p of planted) expect(promiseGuard(p).ok, p).toBe(false);
+    // The desk's and a brand's own words repeat no address, so there a bare amount off counts too.
+    for (const p of [...planted, "Aapko 100 off mil jayega", "50 off de denge", "आपको 100 ऑफ मिलेगा", "100 ஆஃப் தருகிறோம்"])
+      expect(promiseGuard(p, { strict: true }).ok, p).toBe(false);
+    expect(promiseGuard("Are you free tomorrow evening? We'll come after 6.", { strict: true }).ok).toBe(true);
     // "Free" as in available, which the desk does say; "off" in an address, which the read-back repeats.
     for (const ok of [
       "Are you free tomorrow evening?",

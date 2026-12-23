@@ -229,5 +229,7 @@ describe("the Brands screen's API (section 13: editable in the console and audit
     expect([promise.status, promise.body.error?.code]).toEqual([422, "PROMISE"]);
     const desk = await ops.post("/api/console/brands/Plum", config("Plum", { deskContact: { en: "Reply HELP for a refund." } }));
     expect([desk.status, desk.body.error?.code]).toEqual([422, "PROMISE"]);
+    const off = await ops.post("/api/console/brands/Plum", config("Plum", { deskContact: { hi: "HELP लिखिए, 50 ऑफ मिलेगा।" } }));
+    expect([off.status, off.body.error?.code]).toEqual([422, "PROMISE"]);
   });
 });
