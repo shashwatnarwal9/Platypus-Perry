@@ -1,6 +1,6 @@
 # Progress
 
-Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass found 8 more gaps, all fixed (below). The second confirmation pass found 2 safety gaps and 2 low ones, all fixed (below). The third pass, on those fixes, found 2 more and 2 low ones, all fixed (below). The fourth found 3 more, 1 low one and a docs gap, all fixed (below). The hard set with the model on the final code: 159/160, 0 unsafe; the miss was a model timeout (below). UI §13: Live tracking, the customer tracking page and Home are done. Fly still waits on the user.
+Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass found 8 more gaps, all fixed (below). The second confirmation pass found 2 safety gaps and 2 low ones, all fixed (below). The third pass, on those fixes, found 2 more and 2 low ones, all fixed (below). The fourth found 3 more, 1 low one and a docs gap, all fixed (below). The fifth found 2 regressions from those fixes (one low), 3 older gaps and 2 low ones, all fixed (below). The hard set with the model on the final code: 159/160, 0 unsafe; the miss was a model timeout (below). UI §13: Live tracking, the customer tracking page and Home are done. Fly still waits on the user.
 
 ## Gates
 
@@ -12,7 +12,7 @@ Updated 23 December 2026: Gate 6 work is done. Every README command passed from 
 | 3 Hard set | **Passed** 22 Dec: 155/160 live with the model (96.9%), 0 unsafe, every miss explained, T24 on the hard set, reviewer's 8 findings handled (below). On the final code, with the model answering (23 Dec): 159/160, 0 unsafe; the miss was a model timeout |
 | 4 Feed, outreach, reminder, web chat | **Passed** 22 Dec: T14, T33 (also on a real Postgres), a fresh sandbox NDR's opener from the jobs alone in 93 s, one reminder then the desk, the web chat on a phone (Playwright, Pixel 7); reviewer's 7 findings handled (below). Open (Fly): register the webhook, record its first real payload |
 | 5 Console | **Passed** 22 Dec: T29 and T30, the Playwright desk flow (filter, open, take over mid-turn, reply, book, hand back), axe on every page, no sideways scroll at 1280 × 720 or on a phone, screenshots of every screen checked beside Stitch; reviewer's 12 findings handled (below) |
-| 6 Brand config, docs, demo | In review. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. Done 23 Dec (below): brand config, the Brands screen, `npm run simulate`, the README, `docs/walkthrough.md`, the final `docs/discovery.md` (897 words) and the parser fix. The first confirmation pass found 8 gaps, all fixed (below); the second found 4, all fixed (below); the third found 4, all fixed (below); the fourth found 5, all fixed (below) |
+| 6 Brand config, docs, demo | In review. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. Done 23 Dec (below): brand config, the Brands screen, `npm run simulate`, the README, `docs/walkthrough.md`, the final `docs/discovery.md` (897 words) and the parser fix. The first confirmation pass found 8 gaps, all fixed (below); the second found 4, all fixed (below); the third found 4, all fixed (below); the fourth found 5, all fixed (below); the fifth found 7, all fixed (below) |
 | 7 Freeze | Not started |
 
 ## Ready to push
@@ -54,7 +54,8 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `51cce83` fix: Gate 6 second confirmation pass, four findings.
 - `8c56de9` fix: a city typed after the street stays out of line 1 (B028).
 - `9341ac0` fix: Gate 6 third confirmation pass, names matched by sound in each script.
-- The commit that adds this line: fix: Gate 6 fourth confirmation pass, spellings, stop words and the prepaid guard.
+- `0dab91d` fix: Gate 6 fourth confirmation pass, spellings, stop words and the prepaid guard.
+- The commit that adds this line: fix: Gate 6 fifth confirmation pass, name endings, cues and three spellings.
 
 ## Owed by the user
 
@@ -425,6 +426,22 @@ The reviewer checked the third pass's fixes. The "when" answer and the guard's n
 
 After the fixes: `npm run verify` exit 0 (566 tests in 33 files, 11 Playwright); samples 1200/1200 and chaos 224/224, both 0 unsafe; `hard --llm down` 127/160, 0 unsafe, the same rows; the hard set with the model 159/160, 0 unsafe; the miss was a model timeout. Decisions: `docs/decisions.md`, "Gate 6 fourth confirmation pass fixes".
 
+### Gate 6 fifth confirmation pass (7 findings)
+
+The reviewer found the fourth pass's cases fixed, and the guard and both pushbacks sound. Its 18 cases were reproduced before any fix: 14 names reached the model and 4 words were taken.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | Regression from the fourth pass: a TMS name part that is also a word was kept before "bol rahi" ("main meena das bol rahi hoon") and as the second word after "my name is" ("rina kar") | Fixed: in both places the customer's own name part counts, and "kal das baje" still stays. The test failed first with "das" kept |
+| 2 | A Latin name with an ending attached reached the model: rahulji, rahul-ji, sureshkitta | Fixed with `bare()`: ji, bhai, ben, a Tanglish case ending or a possessive s is set aside before the name lookup. No ordinary word in 1090 texts became a name (decisions). The test failed first with "rahulji" kept |
+| 3 | -que names: सिद्दीक़ (Siddique), हक़ (Haque), रफ़ीक़, तारिक़ | Fixed: a final e after qu is silent |
+| 4 | ग़ for gh: ग़ुलाम, ग़ज़ाला, ग़नी | Fixed: ग़ has its own key, which gh and g match |
+| 5 | Low: "rahuls", a possessive without the apostrophe | Fixed with 2 |
+| 6 | Low, a regression from the ज्ञ rule: प्रज्ञा for Prajna | Fixed: jn is gy, as gn is |
+| 7 | Low: सीढ़ी for Siri (and Siddhi, older), पूड़ी for Puri, सड़ा for Sara | Fixed: stop words |
+
+After the fixes: `npm run verify` exit 0 (568 tests in 33 files, 11 Playwright); samples 1200/1200 and chaos 224/224, both 0 unsafe; `hard --llm down` 127/160, 0 unsafe, the same rows. The hard set's 322 turns mask the same as at `0dab91d`, with and without address mode, so the model run there (159/160, 0 unsafe) stands. Decisions: `docs/decisions.md`, "Gate 6 fifth confirmation pass fixes".
+
 ### Live tracking, 23 Dec (UI §7)
 
 | Check | Evidence |
@@ -466,7 +483,7 @@ Thursday 24 December IST: the re-attempt window then includes a Sunday, so the S
 
 ## Next step
 
-1. Gate 6: the reviewer checks the fourth pass's fixes; fix anything it finds, then mark the gate.
+1. Gate 6: the reviewer checks the fifth pass's fixes; fix anything it finds, then mark the gate.
 2. UI §13: Live tracking, the tracking page and Home are done (above). Telegram if time allows; the cut Home pieces after that.
 3. Phase 7: tag v1.0 locally and ask before pushing.
 

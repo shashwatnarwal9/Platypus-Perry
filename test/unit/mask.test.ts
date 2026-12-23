@@ -124,6 +124,29 @@ describe("PII masking before the LLM (section 11.1)", () => {
     expect(mask("mary's brother will take it", { line1: "Mary's Church Road" }).masked).toBe("⟦W1⟧ brother will take it");
   });
 
+  // Fifth confirmation pass.
+  it("a name with ji, a Tanglish ending or a bare possessive s on it, and -que, ग़ and jn spellings, are masked", () => {
+    for (const [t, name, w] of [
+      ["rahulji ko de dena", "Rahul Verma", "rahul"],
+      ["rahul-ji ko de dena", "Rahul Verma", "rahul"],
+      ["naalaiku sureshkitta kudunga", "Suresh Kumar", "suresh"],
+      ["rahuls brother will take it tomorrow", "Rahul Verma", "rahul"],
+      ["सिद्दीक़ साहब का पार्सल कल भेज दो", "Imran Siddique", "सिद्दीक़"], // the e after qu is silent
+      ["हक़ साहब घर पर नहीं हैं", "Anwarul Haque", "हक़"],
+      ["ग़ुलाम साहब घर पर नहीं हैं", "Ghulam Nabi", "ग़ुलाम"], // ग़ is written gh
+      ["ग़नी साहब घर पर नहीं हैं", "Abdul Ghani", "ग़नी"],
+      ["प्रज्ञा घर पर नहीं है", "Prajna Rao", "प्रज्ञा"], // ज्ञ is written jn too
+    ] as const)
+      expect(mask(t, { name }).masked, `${w} for ${name}`).not.toContain(w);
+    expect(mask("naalaiku sureshkitta kudunga", { name: "Suresh Kumar" }).masked).toBe("naalaiku ⟦NAME1⟧ kudunga");
+  });
+
+  it("a name part that is also a common word is still masked before \"bol raha\" and after \"my name is\"", () => {
+    expect(mask("main meena das bol rahi hoon, kal bhej do", { name: "Meena Das" }).masked).toBe("main ⟦NAME1⟧ ⟦NAME2⟧ bol rahi hoon, kal bhej do");
+    expect(mask("my name is rina kar, kal bhej do", { name: "Rina Kar" }).masked).toBe("my name is ⟦NAME1⟧ ⟦NAME2⟧, kal bhej do");
+    expect(mask("kal das baje ke baad aana", { name: "Meena Das" }).masked).toBe("kal das baje ke baad aana");
+  });
+
   it("ready, ten, reason, SIM, sir and all stay when the customer's name sounds like them", () => {
     for (const [t, name] of [
       ["कल पैसे रेडी रखूँगा", "Suresh Reddy"],
@@ -134,6 +157,9 @@ describe("PII masking before the LLM (section 11.1)", () => {
       ["सिम बंद था, कल भेज दो", "Seema Gupta"],
       ["सर, कल भेज दो", "Sara Khan"],
       ["सब ठीक है, कल भेज दो", "Saba Ali"],
+      ["पार्सल सीढ़ी पर रख देना", "Siri Reddy"], // ड़ and ढ़ are r for Arora, so stairs sounds like Siri
+      ["कल पूड़ी लेकर आना", "Ravi Puri"],
+      ["सामान सड़ा हुआ था", "Sara Khan"],
     ] as const)
       expect(mask(t, { name }).masked, t).toBe(t);
     expect(mask("parcel Meena Das ke naam pe hai", { name: "Meena Das" }).masked).toBe("parcel ⟦NAME1⟧ ⟦NAME2⟧ ke naam pe hai");
