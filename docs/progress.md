@@ -70,8 +70,9 @@ Only `c000559` (the user's Initial commit, 22 Dec) is on GitHub. Everything afte
 - `80972aa` test: scan production logs for personal data (scripts/scan-logs.mjs).
 - `2d75c75` test: smoke checks the hooks' exact shapes from outside.
 - `c646e12` chore: register the webhook from inside the Machine; --ha=false in the deploy line.
-- The commit that adds this line: docs: deployed on Fly; Gate 0 passed; T31, smoke, the webhook and the demo on production.
-- The tag `v1.0`, on that commit.
+- `e7c41b2` docs: deployed on Fly; Gate 0 passed; T31, smoke, the webhook and the demo on production.
+- The commit that adds this line: test: section 19's 24-hour check (scripts/fly-uptime.mjs).
+- The tag `v1.0`, on the last commit.
 
 ## Owed by the user
 
@@ -589,6 +590,6 @@ Thursday 24 December IST: the re-attempt window then includes a Sunday, so the S
 ## Next step
 
 1. Phase 7 (freeze): the final smoke test on production with a scan of its logs, then tag `v1.0` locally and ask before pushing it, then rehearse the demo. No deploys after the tag unless something is broken.
-2. The 24-hour run (section 19): Machine `6834e12be47398` started at 17:02:45 UTC on 23 Dec. From 17:03 UTC on 24 Dec, check that `/api/health` shows `uptime_s` of at least 86,400, and that the live key's `tms_rate` rows show no gap of more than two minutes (each poll counts a call there, and the rows are never deleted).
+2. The 24-hour run (section 19): Machine `6834e12be47398` started at 17:02:45 UTC on 23 Dec. From 17:03 UTC on 24 Dec, `node scripts/fly-uptime.mjs 2026-12-23T17:02:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes (each poll counts a call in `tms_rate`, whose rows are never deleted). Baseline at 17:32 UTC: 0.49 hours up, a call in 30 of 30 minutes.
 3. The Thursday re-probe, from 18:30 UTC on 23 Dec: the Sunday code.
 4. UI §13: Telegram if you send a bot token (Owed by the user, item 9). The cut Home pieces stay cut.
