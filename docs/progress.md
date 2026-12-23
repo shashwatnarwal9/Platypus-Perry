@@ -1,6 +1,6 @@
 # Progress
 
-Updated 24 December 2026: **deployed on Fly, and every gate up to 6 passed.** `https://dellivery-ndr-rescue.fly.dev` runs `c219413` on one Machine in Singapore with Managed Postgres. On the public URL, T31 passes and `smoke` passes 12 of 12 with section 2's exact shapes; the webhook is registered and its first payload is in `docs/tms-contract.md`; the proxy cut none of the silent requests (`docs/decisions.md`). The five demo steps were rehearsed on production in Chromium, twice. Two captures of the production logs, with Try it, the webhook, three model turns and two smoke runs, hold none of the names, phones, street lines, phrases or keys the scan looks for (Phase 7, below). Gate 6 passed earlier on 23 Dec after ten confirmation passes (below). The re-probe on 24 Dec measured the Sunday code: `422 SUNDAY`. Phase 7 is under way: the tag `v1.0` is local, waiting for your yes to push, and the 24-hour run ends at 17:03 UTC on 24 Dec.
+Updated 24 December 2026: **deployed on Fly, and every gate up to 6 passed.** `https://dellivery-ndr-rescue.fly.dev` runs `c219413` on one Machine in Singapore with Managed Postgres. On the public URL, T31 passes and `smoke` passes 12 of 12 with section 2's exact shapes; the webhook is registered and its first payload is in `docs/tms-contract.md`; the proxy cut none of the silent requests (`docs/decisions.md`). The five demo steps were rehearsed on production in Chromium, twice. Two captures of the production logs, with Try it, the webhook, three model turns and two smoke runs, hold none of the names, phones, street lines, phrases or keys the scan looks for (Phase 7, below). Gate 6 passed earlier on 23 Dec after ten confirmation passes (below). The re-probe on 24 Dec measured the Sunday code: `422 SUNDAY`. Phase 7 is under way: `bb0df85` is on GitHub, the 12 commits after it and the tag `v1.0` are local, waiting for your yes to push, and the 24-hour run ends at 17:03 UTC on 24 Dec.
 
 ## Gates
 
@@ -17,54 +17,8 @@ Updated 24 December 2026: **deployed on Fly, and every gate up to 6 passed.** `h
 
 ## Ready to push
 
-Only `c000559` (the user's Initial commit, 22 Dec) is on GitHub. Everything after it is on the local `main`, waiting for the user's yes; the push is a fast-forward onto it:
+On GitHub, public: everything up to `bb0df85` (Phases 0 to 6 and the repo hygiene; see `git log`), pushed by you from GitHub Desktop on 23 Dec at 21:59 IST, and GitHub's CI passed on it (16:29 UTC). Waiting for your yes, a fast-forward from there:
 
-- `c000559` .. `cb4d4fe`: Phase 0 and Phase 1 (see `git log`).
-- `c0f0e7b` fix: Gate 1 review findings.
-- `863b13d`, `313b00a`: Phase 2 (parser, engine, hooks, harness).
-- `0cea43c` fix: Gate 2 review findings; hard-set harness; smoke and secrets scripts.
-- `b05cea3` feat: hard set (160 rows), model bake-off, fixes the hard set found.
-- `d475560` fix: hard-set misses with the model in the loop.
-- `76ba1b6` fix: Gate 3 review, no write without a yes.
-- `c943641` fix: rules lexicon gaps from the live hard run, with the Gate 3 docs.
-- `656f042` feat: outreach, poll job, sweep and webhook doorbell (Phase 4); T33.
-- `3ae8e84` feat: web chat on a signed link, phone layout, Playwright e2e.
-- `00bb8cd` fix: openers get their own rate tier, so a sweep can't starve them.
-- `6f83fea` fix: row 22 writes without a yes only what the rules read too.
-- `818bfdd` fix: Gate 4 review, the due job and outreach claims.
-- `87bad4c` docs: Gate 4 passed; force-llm samples figure; review table.
-- `78ccb14` docs: Stitch reference renders.
-- `32e236d` feat: Phase 5, the ops console.
-- `0f1a28d` chore: CI, the runbook, and the settings a deploy needs.
-- `cb6b521` fix: Gate 5 review, control during a turn, metrics, the desk's writes, the chat's words.
-- `a4a13ec` docs: Gate 5 passed; review table and decisions.
-- `265a3a1` feat: brand config and the Brands screen (section 13, G2).
-- `4c027dc` feat: npm run simulate (section 12).
-- `934fc98` fix: the rules' best reading leaves out what the customer ruled out.
-- `05fd812` fix: a blank SESSION_SECRET signs in; test timeouts survive a busy machine.
-- `65e2306` fix(eval): a wrong write is unsafe, as section 14.3 counts it.
-- `c0ca183` fix: the promise guard catches free delivery and amounts off in four languages.
-- `8aa1c08` fix: metrics show their definitions; the eval report prices conversations.
-- `9bc1b06` fix: a rejected or replaced decision is never confirmed; the timeline is the shipment's.
-- `55d7198` docs: Gate 6, the README, walkthrough, final discovery note and the 23 Dec evals.
-- `0713b6e` feat: Live tracking (UI §7), each open shipment's tracker, the stage counts and the feed.
-- `741efad` feat: the customer tracking page (UI §7, §10), opened from the chat's link chip.
-- `2275a70` fix: Gate 6 confirmation review, eight findings.
-- `379a871` feat: Home (UI §7, §10), the public page with the pilot's live figures.
-- `51cce83` fix: Gate 6 second confirmation pass, four findings.
-- `8c56de9` fix: a city typed after the street stays out of line 1 (B028).
-- `9341ac0` fix: Gate 6 third confirmation pass, names matched by sound in each script.
-- `0dab91d` fix: Gate 6 fourth confirmation pass, spellings, stop words and the prepaid guard.
-- `c3cf5c8` fix: Gate 6 fifth confirmation pass, name endings, cues and three spellings.
-- `de2b23d` fix: Gate 6 sixth confirmation pass, every Tanglish split and k-final Tamil names.
-- `0734ae2` fix: Gate 6 seventh confirmation pass, Tanglish endings and Tamil clock words.
-- `02b5929` fix: Gate 6 eighth confirmation pass, the cues see common words again.
-- `599055c` fix: Gate 6 ninth confirmation pass, names joined by a slash or hyphen.
-- `4de50ab` docs: Gate 6 passed, the tenth confirmation pass.
-- `e4b0bc4` chore: no sandbox phone number in our own files before the first push.
-- `8144970` docs: what the first push needs.
-- `2d7052b` docs: the first push is a fast-forward onto the Initial commit.
-- `bb0df85` chore: ignore local notes, dot-folders and OS files; the runbook names llm-ping.
 - `35316f0` test: T31 on the public URL (scripts/t31.mjs).
 - `c219413` chore: remove the Gate 0 timing route.
 - `80972aa` test: scan production logs for personal data (scripts/scan-logs.mjs).
@@ -75,7 +29,8 @@ Only `c000559` (the user's Initial commit, 22 Dec) is on GitHub. Everything afte
 - `1ac0bec` test: the 24 Dec re-probe: a Sunday is 422 SUNDAY, the window follows IST.
 - `dda3d1e` fix: fly-uptime also counts the gap before the first call and after the last.
 - `49b4f90` test: scan-logs looks for the test parcels' names and fails on an empty group.
-- The commit that adds this line: docs: the re-probe, the second log scan, and the tag v1.0.
+- `5ecc77d` docs: the re-probe, the second log scan, and the tag v1.0.
+- The commit that adds this line: docs: what is on GitHub, and what isn't yet.
 - The tag `v1.0`, on that commit.
 
 ## Owed by the user
@@ -85,7 +40,7 @@ Blocking, now done:
 2. ~~NVIDIA key~~ Done: `LLM_API_KEY` is in the git-ignored `.env` (never read; scripts load it with `node --env-file=.env`). The ping answered 200, so there was no 401 or 403. The key was also pasted into the chat twice, so it sits in this session's local transcript. Worth regenerating after the submission.
 
 Not blocking:
-3. For the first push: the repo `shashwatnarwal9/Platypus-Perry` is already on GitHub with the Initial commit, pushed from this machine on 22 Dec, so the push is a plain fast-forward. Make the repo public before submitting, if it isn't already. Also open question 1 below (the repo's name).
+3. ~~The first push~~ Done by you on 23 Dec, up to `bb0df85`, and the repo `shashwatnarwal9/Platypus-Perry` is public (GitHub's API, 24 Dec). The rest goes as a plain fast-forward. Also open question 1 below (the repo's name).
 4. Native Hindi and Tamil readers for `docs/templates-review.md`.
 5. Desk contact text. It can now be typed per brand and per language on the Brands page. Until then the default: "reply HELP and our team will talk to you here".
 6. Comments on `docs/discovery.md` (not waiting for them).
@@ -595,6 +550,6 @@ Done 24 December, 00:10 to 00:14 IST (18:40 UTC on the 23rd), when the window he
 
 ## Next step
 
-1. Your yes to push `main` and the tag `v1.0` (Ready to push, above). Then CI on GitHub, and the repo public (Owed by the user, item 3). No deploys after the tag unless something is broken.
+1. Your yes to push `main` and the tag `v1.0` (Ready to push, above): 12 commits after `bb0df85`. Then CI on GitHub. No deploys after the tag unless something is broken.
 2. The 24-hour run (section 19): Machine `6834e12be47398` started at 17:02:45 UTC on 23 Dec. From 17:03 UTC on 24 Dec, `node scripts/fly-uptime.mjs 2026-12-23T17:02:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes, counting from the start time to the first call and from the last call to now (three minutes there, for a poll due). Each poll counts a call in `tms_rate`, whose rows are never deleted. Baseline at 17:32 UTC: 0.49 hours up, a call in 30 of 30 minutes.
 3. UI §13: Telegram if you send a bot token (Owed by the user, item 9). The cut Home pieces stay cut.
