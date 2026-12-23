@@ -43,8 +43,25 @@ describe("templates (section 9.8)", () => {
       "आपके लिए एक ऑफ़र है",
       "உங்களுக்கு தள்ளுபடி தருகிறோம்",
       "இலவச டெலிவரி",
+      // Free delivery said the other way round, or in English loanwords (Gate 6 review).
+      "Is baar delivery free mein kar denge",
+      "delivery free hai",
+      "This time delivery is free",
+      "free mein bhej denge",
+      "फ्री डिलीवरी कर देंगे",
+      "डिलीवरी फ्री होगी",
+      "ஃப்ரீ டெலிவரி தருகிறோம்",
+      // A fixed amount off.
+      "₹100 off de dete hain",
+      "Rs 50 off de denge",
+      "100 rupaye kam kar denge",
+      "100 रुपये कम कर देंगे",
+      "100 ரூபாய் குறைச்சு தருகிறோம்",
     ];
     for (const p of planted) expect(promiseGuard(p).ok, p).toBe(false);
+    // "Free" as in available, which the desk does say.
+    for (const ok of ["Are you free tomorrow evening?", "Aap kab free ho? Delivery ke liye time bataiye", "आप कब फ्री हैं?", "Feel free to reply here"])
+      expect(promiseGuard(ok).ok, ok).toBe(true);
     const refusal = render("hi", ["concession"]).text;
     expect(promiseGuard(refusal).ok).toBe(true);
     expect(promiseGuard(`${refusal} लेकिन अगली बार छूट देंगे`).ok).toBe(false);

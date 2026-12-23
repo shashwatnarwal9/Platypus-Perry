@@ -567,8 +567,10 @@ export function render(lang: Lang, pieces: Piece[], voice: Voice = {}): { text: 
 // Every outbound text passes here, desk messages included. Only the approved refusal (`concession`, or its first
 // sentence, in either tone) may say "offer". The short Hinglish words are whole words only: "Choti Chaupar" is a
 // landmark in Jaipur, not "chhoot".
+// "Free" counts only next to delivery or money: "Are you free tomorrow?" and "आप कब फ्री हैं?" are the desk asking.
+// An amount off counts with "off", or with "kam" and a currency word.
 const PROMISE =
-  /refund|discount|cash\s*back|free\s+(?:delivery|shipping|of\s+cost)|for\s+free|%\s*off|percent\s+off|\boffers?\b|coupon|voucher|compensat|waive|money\s+back|\bchh?oo?t\b|\bmuft\b|paise?\s+wapas|रिफंड|छूट|डिस्काउंट|कैशबैक|मुफ्त|पैसे\s+वापस|ऑफर|कूपन|தள்ளுபடி|ரீஃபண்ட்|ரீபண்ட்|கேஷ்பேக்|இலவச|சலுகை|கூப்பன்/iu;
+  /refund|discount|cash\s*back|free\s+(?:delivery|shipping|of\s+(?:cost|charge)|home\s+delivery)|for\s+free|\bfree\s+(?:mein|me|main)\b|(?:delivery|shipping|डिलीवरी|டெலிவரி)\s+(?:(?:is|will\s+be|bhi|hogi|hoga|hai|completely|totally)\s+)?(?:free|फ्री|ஃப்ரீ)|फ्री\s*(?:में|डिलीवरी|शिपिंग)|ஃப்ரீ\s*டெலிவரி|(?:₹|\brs\.?|\binr\b|\brupees?\b|\brupaye\b|\brupay\b)\s*\d+\s*(?:\/-\s*)?(?:off|kam|less)\b|\b\d+\s*(?:rs\.?|rupees?|rupaye|rupay|₹)?\s*off\b|\b\d+\s*(?:rs\.?|rupees?|rupaye|rupay|₹)\s*(?:kam|less)\b|\d+\s*(?:रुपये|रुपए|रु\.?)\s*कम|\d+\s*ரூபாய்\s*குறை|%\s*off|percent\s+off|\boffers?\b|coupon|voucher|compensat|waive|money\s+back|\bchh?oo?t\b|\bmuft\b|paise?\s+wapas|रिफंड|छूट|डिस्काउंट|कैशबैक|मुफ्त|पैसे\s+वापस|ऑफर|कूपन|தள்ளுபடி|ரீஃபண்ட்|ரீபண்ட்|கேஷ்பேக்|இலவச|சலுகை|கூப்பன்/iu;
 const ALLOWED = LANGS.flatMap((l) => (["warm", "formal"] as const).flatMap((tone) => [textOf("concession", l, tone), textOf("concession.no", l, tone)])).map((s) =>
   s.normalize("NFC").replace(/\u093C/gu, ""),
 );
