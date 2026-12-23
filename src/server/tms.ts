@@ -61,6 +61,7 @@ export interface TmsDeps {
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
   attemptTimeoutMs?: number;
+  priority?: CallOpts["priority"]; // for calls that don't name one: `npm run simulate` makes all of its calls background work
 }
 export interface Attempt {
   status: number | "timeout" | "network" | "lost"; // lost: Try it's simulated network loss, the TMS answered and we dropped it
@@ -92,7 +93,8 @@ export function tmsClient(deps: TmsDeps) {
   const d = { now: () => new Date(), sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), attemptTimeoutMs: 5_000, ...deps };
 
   async function request<T>(method: "GET" | "POST", path: string, schema: z.ZodType<T>, opts: CallOpts, body?: object, idempotencyKey?: string): Promise<TmsResult<T>> {
-    const limit = opts.priority === "background" ? BACKGROUND : opts.priority === "outreach" ? OUTREACH : INTERACTIVE;
+    const priority = opts.priority ?? d.priority;
+    const limit = priority === "background" ? BACKGROUND : priority === "outreach" ? OUTREACH : INTERACTIVE;
     const deadline = opts.deadline ?? d.now().getTime() + 55_000;
     let attempts = 0;
     for (;;) {

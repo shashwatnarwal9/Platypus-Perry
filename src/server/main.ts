@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { hostname } from "node:os";
-import { createApp, type Job, serveApp, tenantFor, wire } from "./app.js";
+import { createApp, fromEnv, type Job, serveApp, tenantFor, wire } from "./app.js";
 import { db, sql } from "./db.js";
 import { runDue } from "./engine.js";
 import { type OutreachMode, outreach, pollJob, sweep } from "./feed.js";
@@ -14,18 +14,7 @@ if (!db) {
 }
 const env = process.env;
 const owner = `${env.FLY_MACHINE_ID ?? hostname()}:${process.pid}`;
-const engine = wire({
-  db,
-  tmsUrl: env.TMS_BASE_URL ?? "https://d2fx6o52qv8n2b.cloudfront.net",
-  llm: llmFromEnv(db),
-  owner,
-  cfg: {
-    reminderAfterMin: Number(env.REMINDER_AFTER_MIN ?? 60),
-    handoffAfterMin: Number(env.HANDOFF_AFTER_MIN ?? 60),
-    rtoUndoMin: Number(env.RTO_UNDO_MIN ?? 30),
-    turnBudgetMs: Number(env.TURN_BUDGET_MS ?? 55_000),
-  },
-});
+const engine = wire({ db, ...fromEnv(env), llm: llmFromEnv(db), owner });
 // The live demo tenant (TMS_API_KEY) gets the feed and outreach. A key the eval hook registered first stays an eval
 // tenant, and an eval tenant never gets either (section 8).
 const live = env.TMS_API_KEY ? await tenantFor(db, env.TMS_API_KEY, "live") : null;

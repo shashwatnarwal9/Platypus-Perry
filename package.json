@@ -22,6 +22,7 @@
     "bakeoff": "tsx --env-file=.env test/eval/bakeoff.ts",
     "smoke": "node scripts/smoke.mjs",
     "templates-review": "tsx scripts/templates-review.ts",
+    "simulate": "tsx --env-file-if-exists=.env src/simulate.ts",
     "test:e2e": "vite build && playwright test",
     "dev:web": "vite"
   },

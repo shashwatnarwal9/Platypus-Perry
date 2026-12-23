@@ -18,6 +18,8 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 # Migrations for the release command (dist/migrate.js reads ../drizzle).
 COPY drizzle ./drizzle
+# The pilot pack's sample conversations (no names, no phones) for `node dist/simulate.js`.
+COPY test/fixtures/sample_conversations.jsonl ./test/fixtures/
 EXPOSE 8080
 # Node directly, not npm, so SIGTERM reaches the process.
 CMD ["node", "dist/server/main.js"]

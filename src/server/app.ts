@@ -24,10 +24,21 @@ import { jsonKeepAlive } from "./keepalive.js";
 import type { LlmReader } from "./llm.js";
 import { log } from "./log.js";
 import { conversations, jobLeases, messages, shipments, tenants, timelineEvents } from "./schema.js";
-import { tmsClient } from "./tms.js";
+import { type CallOpts, tmsClient } from "./tms.js";
 
 // The engine's dependencies from a database and a TMS URL. `now` and `sleep` are for tests.
-export function wire(o: { db: Db; tmsUrl: string; llm: LlmReader | null; cfg: EngineCfg; owner: string; now?: () => Date; sleep?: (ms: number) => Promise<void> }): EngineDeps {
+// The engine's settings from the environment (section 17's fly.toml), shared by the app and `npm run simulate`.
+export const fromEnv = (e: NodeJS.ProcessEnv): { tmsUrl: string; cfg: EngineCfg } => ({
+  tmsUrl: e.TMS_BASE_URL ?? "https://d2fx6o52qv8n2b.cloudfront.net",
+  cfg: {
+    reminderAfterMin: Number(e.REMINDER_AFTER_MIN ?? 60),
+    handoffAfterMin: Number(e.HANDOFF_AFTER_MIN ?? 60),
+    rtoUndoMin: Number(e.RTO_UNDO_MIN ?? 30),
+    turnBudgetMs: Number(e.TURN_BUDGET_MS ?? 55_000),
+  },
+});
+
+export function wire(o: { db: Db; tmsUrl: string; llm: LlmReader | null; cfg: EngineCfg; owner: string; now?: () => Date; sleep?: (ms: number) => Promise<void>; priority?: CallOpts["priority"] }): EngineDeps {
   const now = o.now ?? (() => new Date());
   return {
     db: o.db,
@@ -35,7 +46,7 @@ export function wire(o: { db: Db; tmsUrl: string; llm: LlmReader | null; cfg: En
     llm: o.llm,
     cfg: o.cfg,
     owner: o.owner,
-    tms: (t) => tmsClient({ baseUrl: o.tmsUrl, apiKey: unseal(t.keyEnc), keyHash: t.keyHash, db: o.db, now, ...(o.sleep ? { sleep: o.sleep } : {}) }),
+    tms: (t) => tmsClient({ baseUrl: o.tmsUrl, apiKey: unseal(t.keyEnc), keyHash: t.keyHash, db: o.db, now, ...(o.sleep ? { sleep: o.sleep } : {}), ...(o.priority ? { priority: o.priority } : {}) }),
     tenant: async (id) => (await o.db.select().from(tenants).where(eq(tenants.id, id)))[0],
   };
 }
