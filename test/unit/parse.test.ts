@@ -124,6 +124,13 @@ describe("address splitting (rows 5 to 8)", () => {
   it("finds a landmark that isn't set off by a comma", () => {
     expect(a("flat 3 rose apartments 2nd cross jayanagar near ganesha temple 560041")).toEqual({ line1: "flat 3 rose apartments 2nd cross jayanagar", landmark: "ganesha temple", pincode: "560041" });
   });
+  // B028: the city is its own field, filled from the pincode; typed after the street, it doubled in the read-back.
+  it("leaves out a part that is only the city, in any script; a street named after one stays", () => {
+    expect(a("Flat 12, Shiv Apartments, Boring Road, Patna, near water tank, 800001")).toEqual({ line1: "Flat 12, Shiv Apartments, Boring Road", landmark: "water tank", pincode: "800001" });
+    expect(a("फ्लैट 12, शिव अपार्टमेंट, बोरिंग रोड, पटना, पानी टंकी के पास, 80001").line1).toBe("फ्लैट 12, शिव अपार्टमेंट, बोरिंग रोड");
+    expect(a("வீடு 12, காந்தி தெரு, சென்னை, 600020").line1).toBe("வீடு 12, காந்தி தெரு");
+    expect(a("Flat 4, Old Delhi Road, Gurugram, 122001").line1).toBe("Flat 4, Old Delhi Road, Gurugram");
+  });
   it("reads the Tanglish \"pakkathula\" as a landmark cue", () => {
     expect(a("no 9, 4th street, anna nagar, ration kadai pakkathula, 600040").landmark).toBe("ration kadai");
   });

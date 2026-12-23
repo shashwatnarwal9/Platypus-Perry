@@ -237,6 +237,10 @@ const LEAD_IN =
 // A landmark that follows the address in the same part, with no comma: "... 2nd cross jayanagar near ganesha temple".
 const LANDMARK_INSIDE = /^(.*?\S)\s+((?:landmark|near|nr\.?|opp\.?|opposite|behind|beside|next\s+to)\s+\S.*)$/iu;
 const looksLikeAddress = (s: string) => ADDRESS_WORD.test(s) || numbered(s);
+// A part that is only a pilot city stays out of line1: the city is its own field, filled from the pincode, and typed
+// after the street it doubled in the read-back (B028). "Old Delhi Road" is a street and stays.
+const CITY =
+  /^(?:new\s+)?(?:delhi|mumbai|bombay|pune|bengaluru|bangalore|chennai|madras|coimbatore|hyderabad|lucknow|patna|jaipur|(?:नई\s+)?दिल्ली|मुंबई|पुणे|बेंगलुरु|बैंगलोर|चेन्नई|कोयंबटूर|हैदराबाद|लखनऊ|पटना|जयपुर|டெல்லி|மும்பை|புனே|பெங்களூரு|சென்னை|கோயம்புத்தூர்|கோவை|ஹைதராபாத்)$/iu;
 // Reuses the lexicon's own regexes: copies would each compile again on first use (about a second for 1,500 of them).
 // They are global, so lastIndex is reset around the test.
 const explainsNothing = (s: string) => {
@@ -287,7 +291,8 @@ function takeAddress(text: string) {
     else if (inside && looksLikeAddress(inside[1] as string)) {
       line1.push(inside[1] as string);
       landmark = (LANDMARK_BEFORE.exec(inside[2] as string)?.[1] ?? (inside[2] as string)).trim();
-    } else if (landmark === null && (looksLikeAddress(s) || (line1.length > 0 && explainsNothing(s)))) line1.push(s);
+    } else if (CITY.test(s)) return; // understood, and not sent back to the lexicon: it would leave the reading incomplete
+    else if (landmark === null && (looksLikeAddress(s) || (line1.length > 0 && explainsNothing(s)))) line1.push(s);
     else rest.push(s);
   });
   return { rest: rest.join(" "), line1: line1.length > 0 ? line1.join(", ") : null, landmark };
