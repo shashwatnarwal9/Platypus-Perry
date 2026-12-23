@@ -1,6 +1,6 @@
 # Dellivery NDR Rescue: discovery note
 
-For Ritu Malhotra, Head of Last-Mile Operations. Draft, 22 December 2026. Findings are marked **Fact** (measured) or **Assumption** (please confirm).
+For Ritu Malhotra, Head of Last-Mile Operations. 23 December 2026. Findings are marked **Fact** (measured) or **Assumption** (please confirm).
 
 ## The problem
 
@@ -15,9 +15,9 @@ About 18% of cash-on-delivery shipments fail on the first attempt. The 40-person
 
 ## What the pilot does
 
-- Opens a chat for every new NDR with a question that fits the failure reason. Older NDRs are worked newest first and reported separately.
+- Opens a chat for every new NDR with a question that fits the failure reason. Older NDRs stay with the desk, counted separately.
 - Understands English, Hinglish, Hindi and Tamil, and answers in the customer's language and script.
-- Collects one outcome and reads it back for a yes: a new slot (today to 3 days ahead, no Sundays), a corrected address with the pincode checked first, a switch to prepaid (the TMS sends the payment link), or a return when the customer insists.
+- Collects one outcome and reads it back for a yes: a new slot (today to 3 days ahead, no Sundays), a corrected address with the pincode checked first, a switch to prepaid, or a return when the customer insists.
 - Writes it to the TMS once, even when the TMS fails or loses its reply.
 - Sends one reminder, then hands silent chats to the desk. Ends politely on abuse. Stops for good on STOP.
 
@@ -40,14 +40,14 @@ About 18% of cash-on-delivery shipments fail on the first attempt. The 40-person
 1. **Fact.** Half the NDRs (1,015 of 2,000) are already on their second failed attempt.
 2. **Fact.** The TMS allows 30 calls a minute per key: 1,800 an hour. An NDR needs 2 to 4 calls, so one key handles roughly 450 to 900 NDRs an hour. Enough for the pilot; a national rollout needs a higher limit or a key per brand.
 3. **Assumption.** A 31% RTO rate cannot be a share of all COD orders if about 18% fail the first attempt, unless pilot brands fail far more often. We read it as returns ÷ shipments with an NDR.
-4. **Arithmetic.** Going from 31% to 24% on 2,000 NDRs avoids about 140 returns: ₹21,000 to ₹28,000.
+4. **Assumption.** Going from 31% to 24% on 2,000 NDRs avoids about 140 returns: ₹21,000 to ₹28,000.
 5. **Fact.** Fixing an address or switching to prepaid does not bring the courier back: the TMS leaves no next attempt. The chat then asks for a day and time.
 6. **Fact.** The TMS accepts a slot that is already over, a second return and a city that doesn't match the pincode. We check these ourselves before writing.
-7. **Assumption.** Cost per rescued shipment stays well below ₹10. A message costs about ₹0.14 with GST; the AI is free on the trial key and about ₹0.03 a conversation at paid prices; desk time at ₹2 a minute dominates. If half of those contacted are rescued, the desk can spend 4 minutes on half the chats and stay under ₹10. We will report the measured figure, with and without desk time, beside the ₹150 to ₹200 cost of a return.
+7. **Assumption.** Cost per rescued shipment stays well below ₹10. A message costs about ₹0.14 with GST; the AI is free on the trial key and about ₹0.03 a conversation at paid prices; desk time at ₹2 a minute dominates. If half of those contacted are rescued, the desk can spend 4 minutes on half the chats and stay under ₹10. We will report the measured figure, with and without desk time.
 
 ## Risks and how we handle them
 
-- **Wrong booking:** every booking is read back with weekday, date and slot, and only a yes books it. The console shows why each booking was made.
+- **Wrong booking:** every booking is read back with weekday, date and slot, and only a yes books it. Unsure readings get a question, never a guess. The console shows why each booking was made. In week 1, the desk reads 50 conversations a day.
 - **Double booking:** each confirmed decision carries its own key, so a retried call cannot book twice.
 - **Customer data reaching an AI company:** names, phones and addresses are removed first; the AI only interprets, never replies or writes to the TMS.
 - **False promises:** the bot speaks only from reviewed templates, and a filter blocks refund or discount wording, from the desk too.
@@ -66,4 +66,4 @@ About 18% of cash-on-delivery shipments fail on the first attempt. The 40-person
 ## Path to production
 
 - WhatsApp needs approved templates for the first message and for anything sent more than 24 hours after the customer's last reply.
-- The AI uses a free trial key meant for evaluation only. A rollout needs a paid endpoint (a configuration change).
+- The AI uses a free trial key meant for evaluation only. A rollout needs a paid endpoint.

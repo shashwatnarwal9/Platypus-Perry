@@ -1,0 +1,185 @@
+# Dellivery NDR Rescue
+
+When a courier can't deliver a parcel, the TMS raises a non-delivery report (NDR). This service messages the customer within minutes, in their own language, finds out what went wrong, writes the fix to the TMS once the customer says yes, and hands the hard cases to the desk. It was built for Dellivery's pilot: 2,000 NDRs a day, a 31% return rate, and a 40-person desk that can't call everyone.
+
+**Live:** `https://dellivery-ndr-rescue.fly.dev`. Not deployed yet: the Fly account is still to be set up (`docs/progress.md`). On the console's sign-in page, **Demo access** needs no password.
+
+## What it does
+
+- **Finds every new NDR.** It polls the TMS every minute, the TMS webhook rings for an extra poll, and an hourly sweep of every page catches anything missed. Openers go out every 30 seconds; the goal is every customer contacted within 30 minutes of the failed attempt.
+- **Talks in English, Hinglish, Hindi and Tamil.** Replies come back in Latin, Devanagari or Tamil script, matching how the customer wrote. Rules read each message first. An LLM reads the messages the rules can't, and it only sees them masked: no phone, no address, no name.
+- **Code decides, not the model.** One question at a time, a read-back of the booking, and a TMS write only after the customer says yes. A bare "yes" never books anything that wasn't read back.
+- **Writes exactly once.** Every decision has its own idempotency key and goes through a write ledger. That holds through retries, a dropped response, a restart or two Machines.
+- **Checks the pincode first.** The TMS confirms a new pincode is valid and serviceable before any address is proposed (bonus).
+- **Replies in Hindi and Tamil script.** All the customer-facing templates exist in Devanagari and Tamil script, not only in transliteration (bonus).
+- **Keeps the desk in charge.** A live queue, each conversation with a **Why** panel for every write, takeover, metrics, and per-brand settings.
+- **Stays safe.** It never promises refunds, discounts or free delivery (a guard checks every outgoing message). `STOP` silences the customer, not just the parcel: an opt-out is keyed on their phone number within the TMS account, so none of their parcels gets another message, from the bot or the desk. Sandbox NDRs (AWBs like `DLVS1A2B3C4D`) all share one phone number, so there an opt-out covers only that AWB; otherwise one test's STOP would silence every later test.
+
+## Demo, in five minutes
+
+1. Open `/signin` and choose **Demo access**.
+2. **Try it.** Pick *Not reachable* and *Tamil*, then **Create a fresh sandbox NDR**. In the phone, reply `நாளை மாலை` ("tomorrow evening"). The bot reads the day and slot back in Tamil. Reply `ஆம்` ("yes"), and the timeline shows the re-attempt booked and confirmed by the TMS. The same works in Hindi: `कल शाम को भेज दीजिए`, then `हाँ`.
+3. **The pincode check.** Make a new test with *Address issue* and *English*. Reply `Flat 12, Lake View Apartments, near Shiv temple, 400001`. The TMS says it doesn't deliver to 400001, so the bot keeps the rest and asks for the pincode. Reply `400013`, then `yes`: the address is updated in the TMS.
+4. **Exactly once.** On a new test, turn on **Lose the TMS response** and book a day. The timeline shows the first attempt's response lost, the second sent with the same key and marked **Replayed** by the TMS, and one booking.
+5. **The desk.** **Queue** lists the conversations, most urgent first; open one to see the Why panel behind each write. **Metrics** shows each figure with its count. **Brands** shows each brand's settings, with opener previews in four languages.
+
+Demo access sees only test and simulated conversations. You can take one over, type to the customer, and book or fix things through the bot's own write path, but you can't reveal a customer's details or change a brand's settings. The ops password opens everything, live conversations included.
+
+| Queue | Conversation, desk in control |
+|---|---|
+| ![Queue](docs/design/app/queue-1440.png) | ![Conversation](docs/design/app/conversation-desk-1440.png) |
+| **Try it** | **Brands** |
+| ![Try it](docs/design/app/try-1440.png) | ![Brands](docs/design/app/brands-1440.png) |
+| **Metrics** | **The customer's chat** |
+| ![Metrics](docs/design/app/metrics-1440.png) | ![Customer chat](docs/design/app/chat-360.png) |
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  TMS[(Dellivery TMS)] -->|"poll 60 s, webhook, hourly sweep"| Feed[Feed and outreach]
+  Feed -->|opener| Engine
+  Customer([Customer, web chat]) <--> Engine
+  Hooks([Eval hooks]) <--> Engine
+  Engine -->|masked text only| LLM[LLM reads]
+  Engine --> Policy[Policy code decides]
+  Policy --> Ledger[Write ledger: one key per decision]
+  Ledger -->|"retries, 30 calls a minute"| TMS
+  Engine --> PG[(Postgres)]
+  Ledger --> PG
+  PG -->|LISTEN/NOTIFY| Console[Ops console]
+  Console -->|desk actions, same checks| Ledger
+```
+
+- **One engine for every channel.** `startConversation()` and `handleInbound()` in `src/server/engine.ts` are the only ways in. The eval hooks, the web chat, Try it and `npm run simulate` all use them.
+- **A turn:** lease the conversation, read the message (rules, then the LLM), check control again, check the pincode, plan, then apply. Applying means one reply, or a proposal. A write happens only after a yes.
+- **Postgres holds the state.** It keeps the conversations, the ledger, the audit log, the TMS and LLM rate budgets (shared by every process), and the console's live feed (`LISTEN/NOTIFY`).
+- **Stack:** Node 24, TypeScript, Hono, postgres.js and Drizzle on Postgres; React 19, Vite and Tailwind for the console. Set up for one Fly Machine in Singapore with Fly Managed Postgres (`fly.toml`, `Dockerfile`).
+
+## Run it
+
+Tests and the build need nothing but Node 24: the tests use PGlite and a mock TMS, so no database, key or account.
+
+```sh
+git clone https://github.com/shashwatnarwal9/platypus-perry.git && cd platypus-perry
+npm ci
+npx playwright install chromium   # once, for the browser tests
+npm run verify                    # lint, typechecks, every test, the build, the browser tests
+```
+
+To run the app, you need a Postgres database and a sandbox TMS key:
+
+```sh
+cp .env.example .env    # then fill in DATABASE_URL, APP_ENCRYPTION_KEY, TMS_API_KEY, SESSION_SECRET, OPS_PASSWORD
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"    # a random value for each secret
+curl -s -X POST https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants \
+  -H 'content-type: application/json' -d '{"name":"my-dellivery"}'    # a sandbox TMS key: "api_key"
+npm run migrate         # the database tables
+npm run build           # the console's pages, served by the app
+npm run dev             # http://localhost:8080
+npm run simulate        # optional: 10 sample conversations, so the console has something to show
+```
+
+Other commands:
+
+| Command | What it does |
+|---|---|
+| `npm run verify:fast` | Typechecks, unit and component tests (seconds) |
+| `npm run eval -- samples` | The pack's 300 sample conversations on four weekdays, in process; writes `docs/eval-report.md`. Also `chaos` and `hard`. With `LLM_API_KEY` set, the model reads too |
+| `npm run simulate -- --count 4` | Sample conversations through the real pipeline, tagged `simulated`, at background priority |
+| `npm run test:contract -- --live` | The TMS contract suite against the live sandbox (the same suite runs on the mock in CI) |
+| `npm run probe` | Re-measures the live TMS (`docs/tms-contract.md`). Makes 2 sandbox tenants, about 5 minutes |
+| `npm run fetch-pack` | Downloads the pilot pack into git-ignored `data/pack/` |
+| `npm run templates-review` | Writes `docs/templates-review.md`, every customer message in every language, for native readers |
+
+Deploying: `docs/runbook.md` and `fly.toml`. Secrets go in with `node --env-file=.env scripts/fly-secrets.mjs`.
+
+## Settings
+
+| Variable | Needed | What it does |
+|---|---|---|
+| `DATABASE_URL` | Yes | Postgres. On Fly, `fly mpg attach` sets it |
+| `APP_ENCRYPTION_KEY` | Yes | 32 or more random characters. Encrypts TMS keys at rest and keys the hashes of phones, AWBs and TMS keys |
+| `TMS_API_KEY` | For the console | The console's own sandbox TMS account: the feed, outreach, Try it, Brands, `npm run simulate` |
+| `SESSION_SECRET` | For the console | 32 or more random characters that sign the session cookie. Without it, sign-ins end at each restart |
+| `OPS_PASSWORD` | For the desk | The ops sign-in, with any work email. Without it, only Demo access works |
+| `EVAL_HOOKS_ENABLED` | For the hooks | `true` turns on the two eval hooks (on in `fly.toml`) |
+| `WEBHOOK_SECRET` | No | The TMS webhook's secret path segment: `/api/tms/webhook/<secret>`. Without it, polling alone finds NDRs |
+| `OUTREACH_MODE` | No | `fresh` (default: NDRs that failed in the last 24 hours), `all` or `off` |
+| `GO_LIVE_AT` | No | ISO time. "Contacted within 30 min" counts only NDRs that failed after it |
+| `USD_INR` | No | Rupees per dollar for the paid LLM figure in "Cost per rescued" and the eval report. Default 92.35 |
+| `LLM_API_KEY`, `LLM_MODEL` | No | The model that reads what the rules can't. Without them, the rules carry every conversation |
+| `LLM_BASE_URL` | No | Default: NVIDIA's OpenAI-compatible endpoint |
+| `LLM_JSON_MODE`, `LLM_EXTRA`, `LLM_FALLBACK_MODEL`, `LLM_FALLBACK_JSON_MODE`, `LLM_FALLBACK_EXTRA` | No | Set in `fly.toml` from the bake-off (`docs/bakeoff.md`) |
+| `LLM_RPM` | No | Model calls a minute, counted in Postgres across every process. Default 36 (the free key allows 40 for the whole account) |
+| `LLM_TIMEOUT_MS` | No | Default 12000 |
+| `REMINDER_AFTER_MIN`, `HANDOFF_AFTER_MIN` | No | No reply: one reminder after 60 min, then the desk 60 min later. Each brand can set its own |
+| `RTO_UNDO_MIN` | No | How long a customer can undo a return. Default 30 |
+| `TURN_BUDGET_MS` | No | One turn's time limit, TMS retries included. Default 55000 |
+| `TMS_BASE_URL` | No | Default: `https://d2fx6o52qv8n2b.cloudfront.net` |
+| `PORT`, `LOG` | No | Default 8080. `LOG=off` silences the JSON logs |
+
+## The eval hooks
+
+On when `EVAL_HOOKS_ENABLED=true`. Each call reads the TMS with the key it's given, so every evaluator works in their own tenant.
+
+```sh
+BASE=https://dellivery-ndr-rescue.fly.dev    # or http://localhost:8080
+KEY=...    # a sandbox TMS key: POST https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants {"name": "..."}
+AWB=$(curl -s "https://d2fx6o52qv8n2b.cloudfront.net/v1/ndr?status=open&page=1" -H "authorization: Bearer $KEY" \
+  | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).data[0].awb))')
+
+curl -s -X POST "$BASE/api/eval/conversations" -H 'content-type: application/json' \
+  -d "{\"awb\":\"$AWB\",\"tms_api_key\":\"$KEY\"}"
+# {"conversation_id":"...","messages":[{"text":"Hi ..., this is about your ... order ..."}]}
+
+curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'content-type: application/json' \
+  -d '{"text":"kal shaam ko bhej do"}'
+# {"messages":[{"text":"Theek hai. Delivery ... ko ... mein hogi. Sahi hai?"}]}
+```
+
+## Tests and evals
+
+- **544 tests in 32 files**, plus **10 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, the console's components, the desk flow in Chromium, axe on every screen, and no sideways scrolling at 1280 × 720 or on a phone. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
+- **The mock TMS** (`test/mock-tms/server.ts`) reproduces the measured contract: last-page appends, shifting pages, the 50 cap, clock-minute limits, tenant-wide keys that silently replay an old body, 409 after an opt-out. It can also fail reads with 500s and make writes that commit and then return 500, hang or drop. One contract suite runs on it in CI and against the live sandbox.
+
+| Eval (`docs/eval-report.md`) | Result |
+|---|---|
+| The pack's 300 sample conversations on four weekdays, rules only | **1200 of 1200**, 0 unsafe |
+| Chaos: 20% of reads fail, 30% of writes lose their response | **224 of 224**, 0 unsafe, exactly one TMS event per write |
+| Hard set: 160 conversations written from the brief's hard cases, half of them by a writer who never saw the code | With the model answering: **155 of 160**, 0 unsafe (22 Dec). On the final code, NVIDIA's free tier answered only 57 of 164 calls: **141 of 160**, 0 unsafe. Every one of those misses also misses with the model off (126 of 160, 0 unsafe). Each miss has its transcript in the report |
+| Samples with the model reading every turn | 279 of 300; the one unsafe case was fixed (`6f83fea`) |
+
+**₹ per rescue.** The Metrics page divides the cost (LLM, messages, desk time) by rescued shipments, with and without desk time, next to the ₹10 line and an RTO's ₹150 to ₹200. The LLM is ₹0 on the free key, so it also shows the cost at a paid price worked out from logged tokens. Formulas are in `src/core/metrics.ts`.
+
+## Where to look
+
+| Scoring area | What shows it |
+|---|---|
+| Conversation agent (20) | Rules reader `src/core/parse.ts`, model reader `src/server/llm.ts`, policy `src/core/policy.ts`, templates `src/core/templates.ts`, turn `src/server/engine.ts`. Tests: `test/integration/agent.test.ts`, `test/integration/samples.test.ts`, `test/eval/hard.ts`; results in `docs/eval-report.md` |
+| TMS integration (15) | `src/server/tms.ts` (retries, `Retry-After`, deadlines), `src/server/rate.ts` (Postgres rate tiers), `src/server/feed.ts` (pagination that survives appends and shifts, webhook, sweep). `test/integration/tms-client.test.ts` (T01, T07, T08), `rate.test.ts` (the rate tiers), `feed.test.ts` (T13, T14), `test/contract/tms.contract.test.ts`, `docs/tms-contract.md` |
+| Write-back (15) | `src/server/ledger.ts`: one key per confirmed decision (`{awb}:{op}:{operation_id}`), replay detection, reconciliation, the due job. Timeline and Why panel: `src/core/view.ts`, page `/c/:id`. `test/integration/ledger.test.ts` (T02 to T05, T09 to T12), T06 in `test/integration/agent.test.ts`, the "Lose the TMS response" switch on `/try` |
+| Ops console (15) | `/queue`, `/c/:id`, `/c/:id/report`, `/metrics`, `/brands`, `/try`; API `src/server/console.ts`. `test/integration/console.test.ts` (T29 takeover mid-turn), `test/integration/metrics.test.ts` (T30), `test/e2e/console.e2e.ts` |
+| Engineering (15) | This README, `docs/runbook.md`, `docs/decisions.md`, CI `.github/workflows/ci.yml`, `fly.toml`, `Dockerfile`, `src/server/main.ts` (graceful shutdown, jobs, health) |
+| Discovery (10) | `docs/discovery.md`, held to 900 words by `test/unit/discovery.test.ts` |
+| Safety (10) | Masking `src/core/mask.ts`, promise guard `promiseGuard` in `src/core/templates.ts`, exact `STOP` in `src/core/parse.ts`, opt-outs in `src/server/engine.ts`, log redaction `src/server/log.ts`. `test/unit/mask.test.ts`, `test/integration/logs.test.ts`, `test/unit/templates.test.ts`, T20 to T23 in `test/integration/agent.test.ts` |
+| Bonus: pincode check | The turn checks the pincode before proposing (`src/server/engine.ts`, step 7), cached for 24 h (`src/server/tms.ts`). T18 and T19 in `test/integration/agent.test.ts`. Demo step 3 |
+| Bonus: Hindi and Tamil script | Every template in Devanagari and Tamil script (`src/core/templates.ts`, all of them in `docs/templates-review.md`), the reply follows the customer's script (`src/core/lang.ts`). T22 in `test/integration/agent.test.ts`. Demo step 2 |
+| G1: eval harness, ₹ per rescue | `npm run eval`, `test/eval/`, `docs/eval-report.md`; the Metrics page's cost per rescued (`src/core/metrics.ts`) |
+| G2: config per brand | `/brands`; `src/core/brand.ts`, `src/server/brands.ts`, enforced in `src/core/policy.ts` and the desk's write path. `test/integration/brands.test.ts` |
+
+## Known limits
+
+- **Not deployed yet.** The Fly account is pending, so the public URL, the webhook registration and the smoke run against it are still to come.
+- **Web chat only.** Customers get a signed chat link. WhatsApp needs approved templates for the opener and for anything sent more than 24 hours after the customer's last message.
+- **The LLM is on a free evaluation key.** 40 calls a minute for the whole account and evaluation use only, so production needs a paid endpoint. Without the model, the rules still read most messages; the rest get a clarifying question or go to the desk.
+- **The quota caps the rollout.** At 30 TMS calls a minute per key and 2 to 4 calls an NDR, one key handles about 450 to 900 NDRs an hour. National rollout needs a higher limit or a key per brand (`docs/discovery.md`).
+- **Delivery results don't come back from the TMS.** We can count re-attempts booked, but not re-attempts delivered.
+- **The Hindi and Tamil wording** still needs native readers (`docs/templates-review.md`).
+- **One reminder only.** The bot sends one reminder after an hour of silence. A morning-of-delivery reminder is an open question for the client.
+- **Sandbox NDRs share one phone number,** so their opt-outs are scoped by AWB.
+- **No voice call** for customers who don't reply: it needs a telephony account.
+
+## Docs
+
+`docs/discovery.md` (for Ritu) · `docs/tms-contract.md` (the TMS as measured) · `docs/decisions.md` (choices and departures) · `docs/eval-report.md` · `docs/runbook.md` · `docs/walkthrough.md` · `docs/templates-review.md` · `docs/bakeoff.md` (choosing the model) · `docs/progress.md`

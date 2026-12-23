@@ -54,7 +54,8 @@ function cached(make: (db: Db) => LlmReader | null): (db: Db) => LlmReader | nul
 }
 const llm = llmMode === "env" ? (values.cache ? cached(llmFromEnv) : llmFromEnv) : llmMode === "none" ? null : failing(llmMode === "down" ? "timeout" : llmMode);
 
-const section = `${suite}${values["force-llm"] ? " --force-llm" : ""}`;
+// A run with the LLM failing is its own section: it sits beside the live run instead of replacing it.
+const section = `${suite}${values["force-llm"] ? " --force-llm" : ""}${llm && llmMode !== "env" ? ` --llm ${llmMode}` : ""}`;
 const started = Date.now();
 let done = 0;
 // One shape for both runners, so the report below serves every suite.

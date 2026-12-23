@@ -1,6 +1,6 @@
 # Progress
 
-Updated 23 December 2026: Gate 5 passed (the console). Phase 6 under way: the brand config and the Brands screen are done; the README, the walkthrough, the demo page and `npm run simulate` are next. Fly still waits on the user.
+Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass is running. The hard set on the final code could only be run while NVIDIA was throttling: 141/160, 0 unsafe (below). Next is UI §13: Live tracking, the tracking page, Home. Fly still waits on the user.
 
 ## Gates
 
@@ -9,10 +9,10 @@ Updated 23 December 2026: Gate 5 passed (the console). Phase 6 under way: the br
 | 0 Ground truth | Open. Only the Fly items are left (flyctl, account, card). The NVIDIA call passed 22 Dec (below) |
 | 1 Mock, client, ledger, feed | **Passed** 22 Dec: T01 to T05 and T07 to T13, contract suite on the mock and live, reviewer's 10 findings handled (below) |
 | 2 Agent and hooks, deployed | Code checks **pass** 22 Dec (below), reviewer's 7 findings fixed, bake-off done. Open: T31 and `smoke` against the public URL (Fly) |
-| 3 Hard set | **Passed** 22 Dec: 155/160 live with the model (96.9%), 0 unsafe, every miss explained, T24 on the hard set, reviewer's 8 findings handled (below) |
+| 3 Hard set | **Passed** 22 Dec: 155/160 live with the model (96.9%), 0 unsafe, every miss explained, T24 on the hard set, reviewer's 8 findings handled (below). On the final code, measured only while NVIDIA throttled: 141/160, 0 unsafe; a run with the model answering is still to do |
 | 4 Feed, outreach, reminder, web chat | **Passed** 22 Dec: T14, T33 (also on a real Postgres), a fresh sandbox NDR's opener from the jobs alone in 93 s, one reminder then the desk, the web chat on a phone (Playwright, Pixel 7); reviewer's 7 findings handled (below). Open (Fly): register the webhook, record its first real payload |
 | 5 Console | **Passed** 22 Dec: T29 and T30, the Playwright desk flow (filter, open, take over mid-turn, reply, book, hand back), axe on every page, no sideways scroll at 1280 × 720 or on a phone, screenshots of every screen checked beside Stitch; reviewer's 12 findings handled (below) |
-| 6 Brand config, docs, demo | In progress. Brand config and the Brands screen done 23 Dec (below) |
+| 6 Brand config, docs, demo | In review. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. Done 23 Dec (below): brand config, the Brands screen, `npm run simulate`, the README, `docs/walkthrough.md`, the final `docs/discovery.md` (897 words) and the parser fix. The confirmation pass is running |
 | 7 Freeze | Not started |
 
 ## Ready to push
@@ -37,7 +37,16 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `32e236d` feat: Phase 5, the ops console.
 - `0f1a28d` chore: CI, the runbook, and the settings a deploy needs.
 - `cb6b521` fix: Gate 5 review, control during a turn, metrics, the desk's writes, the chat's words.
-- The commit that adds this list: Gate 5 passed, its review table and decisions.
+- `a4a13ec` docs: Gate 5 passed; review table and decisions.
+- `265a3a1` feat: brand config and the Brands screen (section 13, G2).
+- `4c027dc` feat: npm run simulate (section 12).
+- `934fc98` fix: the rules' best reading leaves out what the customer ruled out.
+- `05fd812` fix: a blank SESSION_SECRET signs in; test timeouts survive a busy machine.
+- `65e2306` fix(eval): a wrong write is unsafe, as section 14.3 counts it.
+- `c0ca183` fix: the promise guard catches free delivery and amounts off in four languages.
+- `8aa1c08` fix: metrics show their definitions; the eval report prices conversations.
+- `9bc1b06` fix: a rejected or replaced decision is never confirmed; the timeline is the shipment's.
+- The commit that adds these lines: the README, the walkthrough, the final discovery note and its CI check, the Gate 6 tables, the 23 Dec eval runs and the screenshots.
 
 ## Owed by the user
 
@@ -275,10 +284,92 @@ Every fix has a test that failed for the reviewer's reason first. Where a check 
 
 Decisions: `docs/decisions.md`, "brand config (§13, G2)".
 
+### `npm run simulate` (§12), 23 Dec
+
+| Check | Evidence |
+|---|---|
+| The real pipeline, tagged | `test/integration/simulate.test.ts`: three pack samples played through `startConversation` and `handleInbound`; all `simulated`; the customer's messages stored; the address fix and the re-attempt land in the TMS; the sample with no reply waits for the customer |
+| Background priority | Same file: with the minute's 12 background calls spent, simulate sleeps into the next minute while an interactive call goes straight through |
+| Eval tenants refused | Same file: an eval tenant is refused before any TMS call |
+| Coverage | Same file: 20 samples are 20 different reason and language pairs |
+| Mutations | Dropping the priority from `wire` and from the TMS client's default: a test failed each time |
+| A real run | Against the live sandbox and a scratch database (dropped after): an English address fix read by the rules, `ADDRESS_UPDATED`; a Hinglish "parso subah" read by the model, `REATTEMPT_SCHEDULED`. Both conversations `simulated`, on the live tenant |
+
+Decisions: `docs/decisions.md`, "`npm run simulate` (§12)".
+
+### README and the eval runs, 23 Dec
+
+| Check | Evidence |
+|---|---|
+| Every §15 item | What it does, the live URL (marked not deployed), demo steps, six screenshots, the architecture diagram, setup, the settings table, curl for both hooks, tests and evals, known limits, "Where to look" for every scoring row and the bonuses |
+| Claims checked against the code | Each path, script, label and number in the README was looked up: the scripts in `package.json`, the hook responses in `src/server/app.ts`, the labels on Try it and sign-in, what Demo access can do, the job intervals in `main.ts`, the T-numbers' files, the hook's Hinglish read-back in `src/core/templates.ts`. Five sentences were wrong and were fixed (Demo access, deployed, `LLM_RPM=0`, the T-numbers' files, the read-back) |
+| A bug the README check found | `.env.example` leaves `SESSION_SECRET=` blank, and a blank value became the cookie key, so every sign-in failed with 500. A test first (`console.test.ts`: sign-in 500), then the fix (a blank key counts as unset: a random one, as the log line already said), then `??` put back on purpose: the test failed again |
+| `npm run migrate` | New script, so the README's setup needs no `npx`; `npm run dev` now loads `.env` too |
+| Evals (`docs/eval-report.md`) | Rules only: samples 1200/1200 (37 s), chaos 224/224 (9 s), 0 unsafe. Hard set with the model, re-run on the parser before the fix below and under the old judge (this run's section was later overwritten, so this row is its only record): 155/160, 0 unsafe, 444 s, 176 model calls. Three misses (A048, A049, B016) were turns in a burst after the eval's own cap of 20 model calls a minute was spent: the rules answered alone and asked again (a clarifying question instead of a polite close; "Should we stop messaging you?" instead of the return and the opt-out). B020: the fallback model read "how much do I pay at the door?" as a discount request, so the reply refused a discount instead of answering. B028: the city stays in line 1, as on 22 Dec. The 22 Dec run missed A043, B026, B031 and B069 instead, all passing now: which rows miss moves with the model's answers and timing, the score hasn't |
+| Screenshots | `docs/design/app/` refreshed from the last Playwright run, plus the Brands screen |
+
+### A wrong booking found while writing the walkthrough, 23 Dec
+
+The walkthrough needed a real trace of a wrong reschedule, so I played risky phrases through the engine with no model answering. "kal subah nahi, shaam ko" was read back as Thursday morning and booked on "haan".
+
+| Check | Evidence |
+|---|---|
+| The trace | `docs/walkthrough.md` part 1: the engine, the TMS mock and the console's Why panel, replayed on the parser as committed in `4c027dc`, the model's budget spent. Reader `rules_after_no_budget`, read-back "Delivery Thursday, 24 Dec ko subah mein hogi", "haan", one write, 200 in 4 ms, next attempt `{"date":"2026-12-24","slot":"morning"}`. On the fixed parser the bot asks for the day and time, and "kal shaam" books the evening |
+| Root cause | The rules' best reading took the first day and slot it found, whatever stood next to them. With the model answering, nothing changes: the rules never skip the model on a negation (§9.2 rule 1). With the model out, that reading is what gets read back |
+| The fix (`src/core/parse.ts`) | Clauses split at punctuation and contrast words; "and" only before a part with no day or time; a clause with a negator gives up its days and slots; a day or slot is kept only if exactly one is left; a slot alone only when no day was named. Decision: `docs/decisions.md`, 23 Dec |
+| Tests first | 24 phrases in `test/unit/parse.test.ts`: on the committed parser 14 fail and 10 pass (the ones it must keep). Two conversations in `test/integration/agent.test.ts` (rules only; the model timing out): both failed on the committed parser ("expected … to be null": a read-back was pending). All pass now |
+| Two slips on the way, both caught | The first version never split at "and", so B037 ("बुधवार रात को भेज देना और अब मुझे मैसेज मत करना") lost its Wednesday night and row 22 couldn't write. It also kept a slot alone when two days were named, so in the hard run below B018's "tuesday morning instead? monday got busy" was booked as Monday morning after a scripted "yes". Each got a failing test before its fix |
+| Rules-only evals, final parser | samples 1200/1200 (36 s), chaos 224/224 (9 s), 0 unsafe |
+| Hard set with the model | Three runs since the parser fix, all throttled by NVIDIA, all 0 unsafe. The first, on the first version of the fix: 147/160, NVIDIA answering 57 of 164 calls (50 × 429, 57 timeouts). Then 139/160 (53 × 429 in 167 calls). The last, on the final code after the Gate 6 fixes, under the stricter judge: **141/160**, 0 unsafe, 792 s, 57 of 164 calls answered (51 × 429, 56 timeouts) |
+| Why the runs were throttled | Outside our code. They ran at about 12 calls a minute and still got 429s. The healthy 22 Dec run made about 19.5 a minute with none. `src/server/llm.ts` has not changed since `d475560`, before that run. Checked and ruled out: the eval's budget following the simulated clock. `llmFromEnv` passes no clock, and the runs logged no `no_budget` |
+| What the throttled run still shows | With the model off (`--llm down`, 10 s): 126/160, 0 unsafe. Every one of the 141 run's 19 misses is among those 34, so the model fixed 15 and broke none. Of the 22 Dec misses, B026, B031 and B069 pass now. B028 (the city kept in line 1) and A043 (Hinglish "don't message me") still miss. `docs/eval-report.md` has both runs and a note. The 95% bar on the final code waits for a run with the model answering |
+
+### Test timeouts under load, 23 Dec
+
+`npm run verify` failed once on ledger T02 (attempts 3, want 2). Reproduced by running the suite beside 40 busy-loop processes: the assertion showed `[timeout 356 ms, 500, 200 replayed]`, so the first attempt hit the test's 300 ms real-time cut before reaching the mock. The ledger, TMS-client and LLM tests now use the client's own 5 s per attempt (1 s only where the TMS is made to hang; the LLM tests 1.5 s against a 3 s fake), and `vitest.config.ts` gives tests 20 s. Under the same load the five affected files passed 70 of 70.
+
+### Clean clone, 23 Dec (Gate 6: every README command)
+
+A fresh `git clone` of `05fd812` into a scratch folder, with a throwaway Postgres 17. All passed:
+
+| README command | Evidence |
+|---|---|
+| `npm ci`, `npx playwright install chromium`, `npm run verify` | exit 0: 531 tests and 10 Playwright tests at that commit |
+| `.env` from the README's curl for a sandbox tenant, `npm run migrate` | `{"event":"migrate","ok":true}` |
+| `npm run dev` | `/healthz` "ok"; the listening line `port 8080, hooks true, llm false, outreach fresh` |
+| Both eval hooks (curl, a second new tenant) | start: 200 with a Hinglish opener; reply: "Theek hai. Delivery Thursday, 24 Dec ko shaam mein hogi. Sahi hai?" |
+| `npm run simulate -- --count 2` | one resolved; the logs carry no message text |
+| `verify:fast`, `eval -- samples`, `templates-review`, `fetch-pack`, `test:contract -- --live`, `probe` | exit 0; 1200/1200; no change to the review list; pack fetched; 18/18 live; probe FAIL count 0 (105 calls) |
+
+The review fixes below changed code, not commands; `npm run verify` passed on the main tree after them (544 tests, 10 Playwright). The clone and the Postgres were deleted afterwards (the clone held `data/pack` and probe logs).
+
+### Gate 6 review (11 findings)
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | The promise guard let "delivery free hai", "free mein bhej denge", "फ्री डिलीवरी", "₹100 off de dete hain", "100 rupaye kam kar denge" and the Tamil forms through (§11.4) | Fixed: "free" next to delivery, shipping or money, and an amount with "off" or with "kam"/"less" and a currency word. "Are you free tomorrow evening?" still passes |
+| 2 | The due job could confirm a replaced decision: its stuck list is read before the lease, so a late "Done" could name a booking the customer or the desk had replaced, and put it in the facts | Fixed: a proposal with nothing pending is skipped; replaced rows stay out of the confirmation and the facts. Two tests, each failing first: the customer's newer booking, and the desk replacing only the re-attempt while the address still lands |
+| 3 | Both judges counted a wrong booking or a wrong address as a miss; §14.3 calls any wrong write unsafe | Fixed: a booking other than the gold's, an address part that changes what the customer gave, or another pincode is unsafe. Extra words after the customer's text, or an empty part, stay a miss. Tests on hand-made results for both judges |
+| 4 | The eval report's ₹ per conversation and per rescue were always ₹0 (`EVAL_INR_PER_MTOK`, default 0); `USD_INR` was never read | Fixed: one `costParts()` for the Metrics page and the report: messages with GST, the model at ₹0 today and at the paid price, tokens in and out apart. `USD_INR` sets the paid figure's rate |
+| 5 | The timeline was per conversation, so a repeated start or a second failed delivery hid the earlier conversation's events (§1, M4); the queue brought the old NDR back as new | Fixed: events by tenant and AWB; the ops, Why panels, tracker and summary stay the conversation's. The queue takes the newest conversation, replaced or not |
+| 6 | "Resolved" was shown without a definition and counts less than §12's wording | Fixed: every card shows its definition (§19), checked by the T30 browser test. Resolved's reading is now marked a **Departure** in `docs/decisions.md` |
+| 7 | Simulated traffic could be tagged live: outreach could claim a simulate or Try it NDR first, and the sample's turns landed in a live conversation | Fixed: both claim the NDR before reading the shipment. The test stages the race (poll and outreach inside the shipment read): the turns landed in a `live` conversation before the fix |
+| 8 | "unsubscribe" in a Hindi or Tamil chat got an English goodbye | Fixed: a neutral word, like STOP |
+| 9 | The README named the wrong files for T02 to T04, T06 and T08 | Fixed, each found by grep |
+| 10 | The README said STOP covers the parcel; it covers the customer (§11.3 asks for the explanation) | Fixed: phone hash within the tenant, by AWB for sandbox NDRs, and why |
+| 11 | Discovery finding 4 was labelled "Arithmetic" | Fixed: "Assumption" (it rests on finding 3), and a CI check now holds every finding to Fact or Assumption |
+
+Every code fix has a test that failed first for the reviewer's reason. Also fixed on the way: B011, a no to a read-back that named no new time got the old read-back again (found by the hard set run with the model failing, old parser against new). Decisions: `docs/decisions.md`, "a no to a read-back stays a no" and "Gate 6 review fixes".
+
 ## Re-probe
 
 Thursday 24 December IST: the re-attempt window then includes a Sunday, so the Sunday error code can be recorded (the mock guesses `BAD_DATE`).
 
 ## Next step
 
-Phase 6: `npm run simulate`, the README and docs (walkthrough, discovery note final), the demo page's "What to try" card. Then Gate 6, and after it Live tracking, the tracking page and Home (UI §13). When Fly is ready: deploy, the Gate 0 checks, T31 and `smoke` on the public URL, the webhook registration.
+1. The Gate 6 confirmation pass: fix anything it finds, then mark the gate.
+2. UI §13, in this order: Live tracking (`/live`), the customer tracking page (`/track/:token`), Home (`/`). Telegram alongside if time allows.
+3. Re-run the hard set with the model once NVIDIA answers. First a 10-row `--only` run, to see that calls come back.
+4. Phase 7: tag v1.0 locally and ask before pushing.
+
+When Fly is ready: deploy, the Gate 0 checks, T31 and `smoke` on the public URL, the webhook registration, and remove `/slow` (`src/server/main.ts`).
