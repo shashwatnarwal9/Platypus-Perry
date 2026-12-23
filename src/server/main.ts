@@ -3,7 +3,6 @@ import { createApp, fromEnv, type Job, serveApp, tenantFor, wire } from "./app.j
 import { db, sql } from "./db.js";
 import { runDue } from "./engine.js";
 import { type OutreachMode, outreach, pollJob, sweep } from "./feed.js";
-import { jsonKeepAlive } from "./keepalive.js";
 import { llmFromEnv } from "./llm.js";
 import { log } from "./log.js";
 
@@ -53,13 +52,6 @@ const app = createApp({
     outreachMode,
     usdInr: Number(env.USD_INR) || undefined,
   },
-});
-
-// TEMPORARY, Gate 0 only: measures what Fly's proxy does to a request that stays silent. Remove after.
-app.app.get("/slow", (c) => {
-  const seconds = Math.min(Number(c.req.query("s") ?? 55) || 0, 120);
-  const work = new Promise((resolve) => setTimeout(() => resolve({ slept_s: seconds }), seconds * 1000));
-  return c.req.query("keepalive") === "1" ? jsonKeepAlive(work) : work.then((v) => c.json(v as object));
 });
 
 const running = serveApp(app, Number(env.PORT ?? 8080), db, jobs, owner, (port) => {
