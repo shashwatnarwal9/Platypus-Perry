@@ -56,7 +56,7 @@ Every successful write: 200 `{awb, status, next_attempt, address, payment_mode, 
 | `rto {reason}` | `RTO_CONFIRMED`, earlier `next_attempt` kept | closed | `RTO_CONFIRMED` |
 | `opt-out {}` | `opted_out: true`, status and booking unchanged | open | `CUSTOMER_OPTED_OUT` |
 
-An address fix or a prepaid switch does not bring the courier back. Only a re-attempt sets `next_attempt`.
+An address fix or a prepaid switch does not bring the courier back. Only a re-attempt sets `next_attempt`. After a re-attempt, an address write keeps the booking: its answer still shows `REATTEMPT_SCHEDULED` and the same `next_attempt` (probe, 23 Dec, 15:32 UTC).
 
 Payment link format: `https://pay.dellivery.example/<AWB>`.
 
