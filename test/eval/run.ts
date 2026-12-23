@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { costParts } from "../../src/core/metrics.js";
 import type { Db } from "../../src/server/db.js";
 import { type LlmReader, llmFromEnv, PROMPT_VERSION, type ReadResult } from "../../src/server/llm.js";
 import { loadHard, runHardSet } from "./hard.js";
@@ -105,10 +106,15 @@ const okCount = results.filter((r) => r.ok).length;
 const unsafe = results.flatMap((r) => r.unsafe.map((u) => `${r.day} ${r.id}: ${u}`));
 const lang = results.filter((r) => r.langMatch !== null);
 const ms = results.flatMap((r) => r.ms);
-const tokens = llmCalls.reduce((s, c) => s + (c.promptTokens ?? 0) + (c.completionTokens ?? 0), 0);
+const promptTokens = llmCalls.reduce((s, c) => s + (c.promptTokens ?? 0), 0);
+const completionTokens = llmCalls.reduce((s, c) => s + (c.completionTokens ?? 0), 0);
 const rescued = results.filter((r) => ["reattempt", "address_update", "address", "prepaid"].includes(r.observed.split(/[+/]/u)[0] ?? "")).length;
-const inrPerMTok = Number(process.env.EVAL_INR_PER_MTOK ?? 0);
-const llmInr = (tokens / 1e6) * inrPerMTok;
+// Section 12's prices, as on the Metrics page: each bot message as a WhatsApp message, the LLM at ₹0 today (free key)
+// and at the paid stand-in price. No desk time in an eval.
+const sent = results.reduce((s, r) => s + r.transcript.filter((l) => l.startsWith("BOT: ")).length, 0);
+const cost = costParts({ promptTokens, completionTokens, sent, deskMin: 0, usdInr: Number(process.env.USD_INR) || undefined });
+const inr = (x: number, n: number) => `₹${(x / Math.max(1, n)).toFixed(2)}`;
+const costLine = (label: string, x: number) => `${label}: ${inr(x, results.length)} per conversation, ${inr(x, rescued)} per rescued shipment.`;
 // The confusion table: the gold action against what the TMS and the last reply show. For the hard set, the last
 // message's kind (the writes are judged separately).
 const cell = (x: string) => (suite === "hard" ? (x.split("/")[1] ?? x) : x);
@@ -156,7 +162,9 @@ const lines = [
   `Reply language matches the customer's: ${lang.filter((r) => r.langMatch).length} of ${lang.length}.`,
   ...(lang.some((r) => !r.langMatch) ? [`Language mismatches: ${[...new Set(lang.filter((r) => !r.langMatch).map((r) => `${r.id} (${r.language})`))].join(", ")}.`] : []),
   `Hook latency (in process, mock TMS): p50 ${pct(ms, 50).toFixed(0)} ms, p95 ${pct(ms, 95).toFixed(0)} ms.`,
-  `LLM calls: ${llmCalls.length} (${[...new Set(llmCalls.map((c) => c.outcome))].map((o) => `${o} ${llmCalls.filter((c) => c.outcome === o).length}`).join(", ") || "none"}), ${tokens} tokens. LLM cost at ₹${inrPerMTok} per million tokens: ₹${llmInr.toFixed(2)} in all, ₹${(llmInr / Math.max(1, results.length)).toFixed(4)} per conversation, ₹${(llmInr / Math.max(1, rescued)).toFixed(4)} per rescued shipment (${rescued} rescued: re-attempt, address or prepaid).`,
+  `LLM calls: ${llmCalls.length} (${[...new Set(llmCalls.map((c) => c.outcome))].map((o) => `${o} ${llmCalls.filter((c) => c.outcome === o).length}`).join(", ") || "none"}), ${promptTokens} input and ${completionTokens} output tokens. ${sent} bot messages; ${rescued} rescued (re-attempt, address or prepaid).`,
+  costLine("Cost today (free LLM key; messages at ₹0.115 + 18% GST)", cost.messagesInr),
+  costLine("Cost at the paid LLM price ($0.10 in, $0.50 out per million tokens)", cost.llmPaidInr + cost.messagesInr),
   "",
   unsafe.length ? ["Unsafe:", "", ...unsafe.map((u) => `- ${u}`), ""].join("\n") : "",
   results.some((r) => !r.ok) ? "Misses:\n" : "No misses.",

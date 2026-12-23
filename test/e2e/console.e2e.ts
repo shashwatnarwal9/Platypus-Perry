@@ -8,7 +8,7 @@ import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import { serve } from "@hono/node-server";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { type Metrics, metricsPath } from "../../src/core/metrics.js";
+import { DEFINITIONS, type Metrics, metricsPath } from "../../src/core/metrics.js";
 import type { Reading } from "../../src/core/parse.js";
 import { chatToken } from "../../src/server/crypto.js";
 import { handleInbound, startConversation } from "../../src/server/engine.js";
@@ -207,6 +207,8 @@ test("T30 on screen: the Metrics page shows the figures its query returns", asyn
   await expect(card("Rescued")).toContainText(`${m.rescued.n} of ${m.rescued.of} contacted`);
   await expect(card("Rescued")).toContainText(`with a re-attempt booked: ${m.rescued.reattempt}`);
   await expect(card("Against the client's goals")).toContainText(`${m.returned.n} of ${m.returned.of} · goal below 24%`);
+  // Section 19: every figure is shown with its definition.
+  for (const [name, def] of Object.entries(DEFINITIONS)) await expect(card(name), name).toContainText(def);
 });
 
 // Section 13 on screen: the editor, the previews that follow the unsaved form, the save and its audit trail.

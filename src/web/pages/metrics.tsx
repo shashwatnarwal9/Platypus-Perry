@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlarmClock, CircleCheck, Clock, IndianRupee, Package, Phone } from "lucide-react";
 import * as React from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, XAxis, YAxis, type YAxisTickContentProps } from "recharts";
-import { type Metrics as M, metricsPath, PRICES } from "../../core/metrics";
+import { DEFINITIONS, type Metrics as M, metricsPath, PRICES } from "../../core/metrics";
 import { REASON_LABEL } from "../../core/view";
 import { ErrorState, Loading } from "../components/states";
 import { NativeSelect, NativeSelectOption } from "../components/ui/native-select";
@@ -58,6 +58,7 @@ function Stat({ icon: Icon, tone, title, value, children }: { icon: typeof Phone
       <h2 className="font-label font-semibold">{title}</h2>
       <p className="font-number text-number-lg">{value}</p>
       <div className="text-body-sm text-muted">{children}</div>
+      {title in DEFINITIONS && <p className="mt-3 w-full border-t border-dashed border-ink/30 pt-3 text-body-sm text-ink">{DEFINITIONS[title as keyof typeof DEFINITIONS]}</p>}
     </section>
   );
 }

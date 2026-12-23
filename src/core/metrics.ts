@@ -33,6 +33,15 @@ export interface MetricRow {
   desk: { action: string; at: string }[]; // takeover and handback, in order
 }
 export const PRICES = { usdInr: 92.35, inPerM: 0.1, outPerM: 0.5, message: 0.115, gst: 0.18, deskPerMin: 2, limit: 10, rto: [150, 200] } as const;
+// Section 12's cost parts in ₹: the LLM at the paid stand-in price (₹0 today on the free key), messages with GST, desk
+// time. The Metrics page and the eval report both use it. usdInr: the deployment's USD_INR (section 17).
+export function costParts(o: { promptTokens: number; completionTokens: number; sent: number; deskMin: number; usdInr?: number | undefined }) {
+  return {
+    llmPaidInr: ((o.promptTokens / 1e6) * PRICES.inPerM + (o.completionTokens / 1e6) * PRICES.outPerM) * (o.usdInr ?? PRICES.usdInr),
+    messagesInr: o.sent * PRICES.message * (1 + PRICES.gst),
+    deskInr: o.deskMin * PRICES.deskPerMin,
+  };
+}
 // What the Metrics page asks for: one source, and a period in days (0: all time). T30 calls the same path.
 export const metricsPath = (source: string, days: number) => `/api/console/metrics?source=${source}&days=${days}`;
 
@@ -48,7 +57,7 @@ export function median(xs: number[]): number | null {
 }
 const istHour = (at: string) => new Date(Date.parse(at) + 330 * MIN).getUTCHours();
 
-export function computeMetrics(all: MetricRow[], o: { goLive: string; now: string; mode: "off" | "fresh" | "all"; promptTokens: number; completionTokens: number }) {
+export function computeMetrics(all: MetricRow[], o: { goLive: string; now: string; mode: "off" | "fresh" | "all"; promptTokens: number; completionTokens: number; usdInr?: number | undefined }) {
   const landed = (r: MetricRow, ...ops: string[]) => r.ops.filter((x) => LANDED.has(x.status) && ops.includes(x.op)); // in time order
   const resolving = (r: MetricRow) => landed(r, "reattempt", "rto").at(-1) ?? null; // the outcome that stands
   const lastRto = (r: MetricRow) => landed(r, "rto").at(-1)?.at ?? "";
@@ -86,9 +95,7 @@ export function computeMetrics(all: MetricRow[], o: { goLive: string; now: strin
     }
     if (from !== null) deskMin += (Date.parse(o.now) - from) / MIN; // still holding it
   }
-  const messagesInr = sent * PRICES.message * (1 + PRICES.gst);
-  const deskInr = deskMin * PRICES.deskPerMin;
-  const llmPaidInr = ((o.promptTokens / 1e6) * PRICES.inPerM + (o.completionTokens / 1e6) * PRICES.outPerM) * PRICES.usdInr;
+  const { llmPaidInr, messagesInr, deskInr } = costParts({ promptTokens: o.promptTokens, completionTokens: o.completionTokens, sent, deskMin, usdInr: o.usdInr });
   const per = (inr: number) => (rescued.length > 0 ? Math.round((inr / rescued.length) * 100) / 100 : null);
 
   const reasons = [...new Set(rows.map((r) => r.reason))].sort();
@@ -128,3 +135,14 @@ export function computeMetrics(all: MetricRow[], o: { goLive: string; now: strin
   };
 }
 export type Metrics = ReturnType<typeof computeMetrics>;
+
+// Section 19: each figure is shown with its definition, keyed by its card's title. "Resolved" is our reading of
+// section 12's "reached an outcome": the NDR closed in the TMS (docs/decisions.md, a departure).
+export const DEFINITIONS = {
+  Contacted: "Openers sent ÷ eligible NDRs.",
+  "Contacted within 30 min": "Opener within 30 min of the failed attempt.",
+  Resolved: "The NDR closed in the TMS: a re-attempt booked or a return confirmed. An address or prepaid fix alone leaves it open.",
+  Rescued: "At least one fix the TMS confirmed (slot, address or prepaid), with no return after it.",
+  "Median time to resolve": "Up to the booking or return that closed the NDR.",
+  "Cost per rescued": "(LLM + messages + desk time) ÷ rescued.",
+} as const;
