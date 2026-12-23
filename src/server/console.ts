@@ -1,7 +1,7 @@
 // Section 12's console API, behind a sign-in (section 11.5): the ops password, or "Demo access" limited to demo and
 // simulated data. The queue, one conversation, takeover and the desk's actions, reveal, Try it, metrics, and the
 // live feed. Reads use stored records only; the desk's writes and Try it are the only TMS calls made from here.
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
@@ -24,7 +24,7 @@ import { auditLog, brandConfigs, conversations, llmCalls, messages, ndrs, shipme
 // Hears the "console" NOTIFY channel (migration 0004) and calls back with a conversation id; resolves to unlisten.
 export type Listen = (onId: (id: string) => void) => Promise<() => Promise<void>>;
 export interface ConsoleOpts {
-  sessionSecret: string;
+  sessionSecret?: string | undefined; // SESSION_SECRET: blank or unset, a random key and sign-ins end at each restart
   opsPassword?: string | undefined; // OPS_PASSWORD: without it only Demo access signs in
   liveTenantId?: string | undefined; // the TMS_API_KEY tenant: Try it makes its sandbox NDRs there
   secure: boolean; // Secure cookies (production)
@@ -77,17 +77,18 @@ const TRY_NAME: Record<Lang, string> = { en: "Asha Verma", hi: "Ravi Sharma", hi
 export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   const { db } = engine;
   const app = new Hono<{ Variables: { who: Session } }>();
+  const secret = o.sessionSecret || randomBytes(32).toString("hex");
   const audit = (actor: string, action: string, conversationId: string | null, detail: Record<string, unknown> = {}) =>
     db.insert(auditLog).values({ actor, action, conversationId, detail, at: engine.now() });
 
   // ---- sign-in -----------------------------------------------------------------------------------------------
   const startSession = async (c: Context, s: Omit<Session, "exp">) => {
     const value = JSON.stringify({ ...s, exp: Date.now() + SESSION_MS });
-    await setSignedCookie(c, COOKIE, value, o.sessionSecret, { httpOnly: true, secure: o.secure, sameSite: "Lax", path: "/", maxAge: SESSION_MS / 1000 });
+    await setSignedCookie(c, COOKIE, value, secret, { httpOnly: true, secure: o.secure, sameSite: "Lax", path: "/", maxAge: SESSION_MS / 1000 });
     return c.json({ email: s.email, demo: s.demo });
   };
   const sessionOf = async (c: Context): Promise<Session | null> => {
-    const raw = await getSignedCookie(c, o.sessionSecret, COOKIE);
+    const raw = await getSignedCookie(c, secret, COOKIE);
     if (!raw) return null;
     try {
       const s = JSON.parse(raw) as Session;

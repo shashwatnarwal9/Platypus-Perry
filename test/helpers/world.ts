@@ -13,7 +13,7 @@ const json = (body: unknown): RequestInit => ({ method: "POST", headers: { "cont
 export const CFG: EngineCfg = { reminderAfterMin: 60, handoffAfterMin: 60, rtoUndoMin: 30, turnBudgetMs: 55_000 };
 export type Reply = { status: number; body: { conversation_id?: string; messages?: { text: string }[]; error?: { code: string } } };
 
-export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm?: LlmReader | null | ((db: Db, now: () => Date) => LlmReader | null); cfg?: Partial<EngineCfg>; webRoot?: string }) {
+export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm?: LlmReader | null | ((db: Db, now: () => Date) => LlmReader | null); cfg?: Partial<EngineCfg>; webRoot?: string; sessionSecret?: string }) {
   let clock = Date.parse(o.at);
   const now = () => new Date(clock);
   const t = await testDb();
@@ -38,7 +38,7 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
     doorbell: () => {
       rung++;
     },
-    console: { sessionSecret: "test-session-secret-0123456789abcdef", opsPassword: OPS_PASSWORD, liveTenantId: live.id, secure: false, listen: t.listen, goLiveAt: new Date(o.at), outreachMode: "fresh" },
+    console: { sessionSecret: o.sessionSecret ?? "test-session-secret-0123456789abcdef", opsPassword: OPS_PASSWORD, liveTenantId: live.id, secure: false, listen: t.listen, goLiveAt: new Date(o.at), outreachMode: "fresh" },
   });
   // A signed-in browser: its session cookie on every request.
   const signIn = async (kind: "ops" | "demo" = "ops", email = "desk@example.com") => {

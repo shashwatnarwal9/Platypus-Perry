@@ -26,8 +26,8 @@ beforeEach(() => {
   key = mock.addTenant(); // a fresh key: fresh quota on both sides
   mock.fail = { reads: 0, writes: 0, writeMode: "500" };
 });
-const client = (extra: Partial<TmsDeps> = {}) =>
-  tmsClient({ baseUrl: mock.url, apiKey: key, keyHash: hash("tms-key", key), db: t.db, now, sleep, attemptTimeoutMs: 300, ...extra });
+// The client's own 5 s per attempt: these tests are about retries and budgets, and a busy machine must not time one out.
+const client = (extra: Partial<TmsDeps> = {}) => tmsClient({ baseUrl: mock.url, apiKey: key, keyHash: hash("tms-key", key), db: t.db, now, sleep, ...extra });
 const awb = (i: number) => mock.tenant(key).ndrs[i]?.awb as string;
 const seen = () => mock.requests.filter((q) => q.key === key);
 const fillMinute = () => Object.assign(mock.tenant(key), { minute: Math.floor(clock / 60_000), used: 30 });
@@ -72,7 +72,7 @@ describe("TMS client (section 8)", () => {
   it("T07: a 429 just after our minute rolls over, with the TMS clock behind ours, waits Retry-After and not a minute", async () => {
     const behind = await startMockTms({ now: () => new Date(clock - 1_700), ndrs: 3 }); // measured: the TMS ran 1.7 s behind
     const k = behind.addTenant();
-    const c = tmsClient({ baseUrl: behind.url, apiKey: k, keyHash: hash("tms-key", k), db: t.db, now, sleep, attemptTimeoutMs: 300 });
+    const c = tmsClient({ baseUrl: behind.url, apiKey: k, keyHash: hash("tms-key", k), db: t.db, now, sleep });
     const a = behind.tenant(k).ndrs[0]?.awb as string;
     clock = Date.parse("2026-12-21T05:10:58Z");
     for (let i = 0; i < 30; i++) expect((await c.shipment(a)).ok).toBe(true); // fills our :10 and the TMS's :10
@@ -104,7 +104,7 @@ describe("TMS client (section 8)", () => {
 
   it(`T08: two app processes share one minute and never exceed 30${REAL_POSTGRES ? "" : " (PGlite: serialised, run with TEST_DATABASE_URL for real locks)"}`, async () => {
     clock = Date.parse("2026-12-21T05:05:05Z");
-    const [a, b] = [client({ attemptTimeoutMs: 5_000 }), client({ db: t.second(), attemptTimeoutMs: 5_000 })]; // budget, not timeouts: a slow box must not fail it
+    const [a, b] = [client(), client({ db: t.second() })];
     const all = await Promise.all(Array.from({ length: 25 }, (_, i) => [a.shipment(awb(i), { deadline: clock + 5_000 }), b.shipment(awb(i), { deadline: clock + 5_000 })]).flat());
     expect(all.filter((r) => r.ok)).toHaveLength(30);
     expect(seen()).toHaveLength(30);

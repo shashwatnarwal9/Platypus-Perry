@@ -69,6 +69,16 @@ describe("sign-in (section 11.5)", () => {
     const s = await w.signIn("demo");
     expect((await s.get("/api/console/me")).body).toEqual({ email: "demo", demo: true, llm: "degraded" });
   });
+
+  it("SESSION_SECRET left blank, as .env.example has it, still signs people in", async () => {
+    const x = await world({ at: "2026-12-21T05:00:10Z", sessionSecret: "" });
+    try {
+      const s = await x.signIn("demo");
+      expect((await s.get("/api/console/me")).status).toBe(200);
+    } finally {
+      await x.close();
+    }
+  });
 });
 
 describe("what each session sees", () => {

@@ -36,8 +36,10 @@ beforeEach(async () => {
   tenantId = row?.id as string;
 });
 
-const client = (db: Db = t.db) => tmsClient({ baseUrl: mock.url, apiKey: key, keyHash: hash("tms-key", key), db, now, sleep, attemptTimeoutMs: 300 });
-const deps = (db: Db = t.db): LedgerDeps => ({ db, tms: client(db), tenantId, now });
+// Attempts time out in real time, so a busy machine could cut one that isn't meant to hang and add an attempt (seen
+// under load): the client's own 5 s, and 1 s only where the TMS is made to hang.
+const client = (db: Db = t.db, attemptTimeoutMs = 5_000) => tmsClient({ baseUrl: mock.url, apiKey: key, keyHash: hash("tms-key", key), db, now, sleep, attemptTimeoutMs });
+const deps = (db: Db = t.db, attemptTimeoutMs?: number): LedgerDeps => ({ db, tms: client(db, attemptTimeoutMs), tenantId, now });
 const awb = (i: number) => mock.tenant(key).ndrs[i]?.awb as string;
 const tmsEvents = (a: string, event: string) => mock.tenant(key).shipments.get(a)?.timeline.filter((e) => e.event === event) ?? [];
 const opsOf = (proposalId: string) => t.db.select().from(tmsOperations).where(eq(tmsOperations.proposalId, proposalId));
@@ -66,7 +68,7 @@ describe("write ledger (section 8)", () => {
       const a = awb(i);
       const { proposalId } = await confirmed(a, [reattempt("evening")]);
       mock.fail = { reads: 0, writes: 1, writeMode: mode };
-      expect((await execute(deps(), proposalId)).outcome).toBe("done");
+      expect((await execute(deps(t.db, mode === "hang" ? 1_000 : undefined), proposalId)).outcome).toBe("done");
       expect(tmsEvents(a, "REATTEMPT_SCHEDULED")).toHaveLength(1);
       expect(await opsOf(proposalId)).toMatchObject([{ status: "done", attempts: 2 }]);
     });

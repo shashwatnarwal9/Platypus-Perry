@@ -24,20 +24,21 @@ beforeEach(async () => {
 });
 
 // Model names tell the fake what to do: good, bad (not JSON), busy (429), gone (410), down (500), slow (past the timeout).
+// The timeout is real time: 1.5 s, so a busy machine can't make a good answer late (seen at 300 ms).
 const behave: FakeLlm["answer"] = (model) => {
   if (model === "good") return { status: 200, content: `Here you go:\n\`\`\`json\n${reading({ intents: ["reschedule"], day: { kind: "tomorrow" }, slot: "evening" })}\n\`\`\`` };
   if (model === "bad") return { status: 200, content: '{"intents": ["reschedule"], "day": "tomorrow"}' };
   if (model === "busy") return { status: 429 };
   if (model === "gone") return { status: 410 };
   if (model === "down") return { status: 500 };
-  return { delayMs: 1_000, content: reading() };
+  return { delayMs: 3_000, content: reading() };
 };
 const cfg = (primary: string, fallback: string | null, over: Partial<LlmCfg> = {}): LlmCfg => ({
   baseURL: fake.url,
   apiKey: "test",
   primary: { model: primary, jsonMode: "json_object" },
   fallback: fallback ? { model: fallback, jsonMode: "json_object" } : null,
-  timeoutMs: 300,
+  timeoutMs: 1_500,
   rpm: 36,
   budgetWaitMs: 0,
   ...over,

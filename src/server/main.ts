@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { hostname } from "node:os";
 import { createApp, fromEnv, type Job, serveApp, tenantFor, wire } from "./app.js";
 import { db, sql } from "./db.js";
@@ -44,7 +43,7 @@ const app = createApp({
   webhookSecret: env.WEBHOOK_SECRET,
   doorbell: () => void kick("poll"),
   console: {
-    sessionSecret: env.SESSION_SECRET ?? randomBytes(32).toString("hex"),
+    sessionSecret: env.SESSION_SECRET,
     opsPassword: env.OPS_PASSWORD,
     liveTenantId: live?.kind === "live" ? live.id : undefined,
     secure: env.NODE_ENV === "production",
