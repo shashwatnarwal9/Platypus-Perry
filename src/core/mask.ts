@@ -1,7 +1,7 @@
 // Section 11.1: nothing that identifies a customer reaches the LLM. Always masked: phones, emails, UPI ids, runs of
-// 4+ digits, the customer's name, phone and address as the TMS knows them, names on a bundled list, and whatever
-// follows "my name is". In address mode only allow-listed words survive; every other token becomes a numbered
-// placeholder, and the model's address spans are mapped back on our side (unmask), or rejected.
+// 4+ digits, the customer's name, phone and address as the TMS knows them, Latin names on a bundled list, and the name
+// after "my name is" (up to two words). In address mode only allow-listed words survive; every other token becomes a
+// numbered placeholder, and the model's address spans are mapped back on our side (unmask), or rejected.
 // Known limit: outside address mode a name needs a sign to be caught: on our list, a capital mid-sentence, a cue such
 // as "bol raha hoon", or the TMS name written in Hindi or Tamil script, which is matched by sound. That match leaves
 // out names of one consonant (Asha, Uma, Sai) and misses a spelling whose sounds differ from the Latin one: Tamil ட்ச
@@ -64,9 +64,15 @@ export const NAMES = new Set(
 for (const w of VOCAB) NAMES.delete(w);
 
 const lower = (s: string) => s.toLowerCase().replace(/\u093C/gu, "").replace(/['’]s$/u, ""); // rahul's is rahul
-// A Latin name with ji, bhai or ben, a Tanglish case ending or a possessive s on it: rahulji, sureshkitta, rahuls. Only
-// a name in what is left counts.
-const bare = (w: string) => w.replace(/(?:-?(?:ji|bhai|ben)|kitta|kita|ukku|kku|ku|idam|oda|odu|s)$/u, "");
+// A Latin name with ji, bhai or ben, a Tanglish case ending or a possessive s on it: rahulji, sureshkitta, rahuls. Every
+// split is tried, since the name may end in the ending's first letter (madhukku, karthikku), and a glide may come before
+// an ending that starts with a vowel (meenavukku, raviyoda). Only a name in what is left counts.
+const ENDINGS = ["ji", "bhai", "ben", "kitta", "kitte", "kita", "ukku", "uku", "kku", "ku", "idam", "oda", "odu", "s"];
+const stems = (w: string) =>
+  ENDINGS.filter((e) => w.length > e.length + 1 && w.endsWith(e)).flatMap((e) => {
+    const s = w.slice(0, -e.length).replace(/-$/u, ""); // rahul-ji
+    return /^[aeiou]/u.test(e) ? [s, s.replace(/[vy]$/u, "")] : [s];
+  });
 const TOKEN = /[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}'’/-]*/gu;
 const NAME_LEAD = /(?:my name is|myself|this is|mera naam|मेरा नाम|என் பெயர்)\s*$/iu;
 // Right after these, a word is a name even when it is also a lexicon word ("velli" is Friday in Tamil). After "this
@@ -83,11 +89,12 @@ const NAME_SAID = /(?:my name is|mera naam|मेरा नाम|என் ப�
 // ponytail: cue words and a sound key, not a name model; a name with no sign around it still passes.
 const VOWEL = /^[aeiou]/u;
 // Latin units map to a pattern, script letters to the key letter that pattern matches. ड़ and ढ़ (key R) are written r
-// in Latin (Arora, अरोड़ा) or d (Hegde, हेगड़े); ग़ (key X) is gh or g (Ghulam, ग़ुलाम); x is क्ष or क्स (Laxmi, Saxena).
+// in Latin (Arora, अरोड़ा) or d (Hegde, हेगड़े); ग़ (key X) is gh or g (Ghulam, ग़ुलाम), and gh is ग too, since the nukta
+// is often left out (गुलाम); x is क्ष or क्स (Laxmi, Saxena).
 const DEVA: Record<string, string> = {};
 const TAML: Record<string, string> = {};
 for (const [map, table] of [
-  [DEVA, { k: "k q c क", K: "kh ख", "[gX]": "g", g: "ग", "[GX]": "gh", G: "घ", X: "\u095A", h: "h ह", c: "ch chh च छ", j: "j jh z ज झ", s: "s स",
+  [DEVA, { k: "k q c क", K: "kh ख", "[gX]": "g", g: "ग", "[gGX]": "gh", G: "घ", X: "\u095A", h: "h ह", c: "ch chh च छ", j: "j jh z ज झ", s: "s स",
     S: "sh श ष", t: "t th ट ठ त थ", "[dR]": "d dh", d: "ड ढ द ध", R: "\u095C", p: "p प", F: "ph f फ", b: "b ब",
     B: "bh भ", n: "n ण न ं ँ ङ ञ", m: "m म", y: "y य", "[rR]": "r", r: "र ऱ", l: "l zh ल ळ", v: "v w व", "k[sS]": "x",
     rI: "ृ ऋ", a: "अ", "[aA]?": "a", A: "aa आ ा", I: "i ee ii इ ई ि ी", U: "u oo uu उ ऊ ु ू", E: "e ए ऐ े ै ॅ",
@@ -131,8 +138,10 @@ const pattern = (us: string[], map: Record<string, string>, gap: string, tail: s
   return consonants > 1 ? new RegExp(`^${re.replace(/(\[IU\]\?r)I/gu, "$1[IU]")}${tail}$`, "u") : null;
 };
 // Tamil also drops a final h (சிங், ஷா) and puts case endings on the name itself: ராமனுக்கு ("to Raman"), ராமன்கிட்ட,
-// சுகன்யாவிடம், ராமனோட. Not the object ending ை: Dev with it is தேவை ("need"), Vel is வேலை ("work").
+// சுகன்யாவிடம், ராமனோட. Not the object ending ை: Dev with it is தேவை ("need"), Vel is வேலை ("work"). After a name
+// ending in k, the ending's k is the name's (கார்த்திக்கு, கார்த்திக்கிட்ட).
 const CASE = "(?:(?:[vy]?U)?kU|kIt[AE]|[vy]?ItAm|[vy]?OtA)?";
+const CASE_K = "(?:(?:[vy]?U)?k?U|k?It[AE]|[vy]?ItAm|[vy]?OtA)?";
 const DEVANAGARI = /[\u0900-\u097F]/u;
 const TAMIL = /[\u0B80-\u0BFF]/u;
 // A script word's key: a consonant carries the inherent a unless a vowel sign or the virama (pulli) follows it, and
@@ -207,7 +216,10 @@ export function mask(text: string, known: Known, opts: { expectAddress?: boolean
   const nameable = (w: string) => free(w) || nameParts.has(w); // the customer's own name, even when it is a word too
   const spelt = [...nameParts].flatMap(spell);
   const devaRes = spelt.map((us) => pattern(us, DEVA, "a?", "")).filter((re) => re !== null);
-  const tamilRes = spelt.map((us) => pattern(us.at(-1) === "h" ? us.slice(0, -1) : us, TAML, "[IU]?", CASE)).filter((re) => re !== null);
+  const tamilRes = spelt
+    .map((us) => (us.at(-1) === "h" ? us.slice(0, -1) : us))
+    .map((us) => pattern(us, TAML, "[IU]?", TAML[us.at(-1) ?? ""] === "k" ? CASE_K : CASE))
+    .filter((re) => re !== null);
   const nativeName = (tok: string) => {
     const w = lower(tok);
     if (!free(w)) return false;
@@ -239,9 +251,9 @@ export function mask(text: string, known: Known, opts: { expectAddress?: boolean
       return digits.length >= 4 ? ph("N", tok) : tok;
     }
     // A TMS name part that is also a common word ("das" is ten) counts only with a capital, a cue or an ending.
-    const b = bare(w);
-    const namePart = (nameParts.has(w) && (free(w) || /^\p{Lu}/u.test(tok))) || (b !== w && nameParts.has(b));
-    if (isName || NAMES.has(w) || NAMES.has(b) || namePart || cued.has(at) || nativeName(tok)) return ph("NAME", tok);
+    const bs = stems(w);
+    const namePart = (nameParts.has(w) && (free(w) || /^\p{Lu}/u.test(tok))) || bs.some((s) => nameParts.has(s));
+    if (isName || NAMES.has(w) || bs.some((s) => NAMES.has(s)) || namePart || cued.has(at) || nativeName(tok)) return ph("NAME", tok);
     if (addrParts.has(w)) return ph("W", tok);
     if (addressMode) return allow.has(w) ? tok : ph("W", tok);
     // Outside address mode, a capitalised word mid-sentence that we don't know may be a name or a place.

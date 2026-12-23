@@ -141,6 +141,24 @@ describe("PII masking before the LLM (section 11.1)", () => {
     expect(mask("naalaiku sureshkitta kudunga", { name: "Suresh Kumar" }).masked).toBe("naalaiku ⟦NAME1⟧ kudunga");
   });
 
+  // Sixth confirmation pass.
+  it("a Tanglish ending after a glide or the name's own u or k, a k-final name in Tamil script, and ग for gh are masked", () => {
+    for (const [t, name, w] of [
+      ["meenavukku kudunga", "Meena Das", "meena"], // the glide before an ending that starts with a vowel
+      ["raviyoda parcel", "Ravi Kumar", "ravi"],
+      ["madhukku kudunga", "Madhu Sharma", "madhu"], // the name's own u, then kku
+      ["karthikku kudunga", "Karthik Raman", "karthik"], // the name's own k, then ku
+      ["sureshuku kudunga", "Suresh Kumar", "suresh"],
+      ["sureshkitte kudunga", "Suresh Kumar", "suresh"],
+      ["கார்த்திக்கு கொடுங்க", "Karthik Raman", "கார்த்திக்கு"], // the name's k and the ending's are one letter
+      ["கார்த்திக்கிட்ட கொடுங்க", "Karthik Raman", "கார்த்திக்கிட்ட"],
+      ["அசோக்கு கொடுங்க", "Ashok Kumar", "அசோக்கு"],
+      ["गुलाम साहब घर पर नहीं हैं", "Ghulam Nabi", "गुलाम"], // ग़ typed without its nukta
+    ] as const)
+      expect(mask(t, { name }).masked, `${w} for ${name}`).not.toContain(w);
+    for (const t of ["ammavukku kudunga, naalaikku enakku theriyum", "கார்த்திகை மாதம் வரை"]) expect(mask(t, { name: "Karthik Raman" }).masked, t).toBe(t);
+  });
+
   it("a name part that is also a common word is still masked before \"bol raha\" and after \"my name is\"", () => {
     expect(mask("main meena das bol rahi hoon, kal bhej do", { name: "Meena Das" }).masked).toBe("main ⟦NAME1⟧ ⟦NAME2⟧ bol rahi hoon, kal bhej do");
     expect(mask("my name is rina kar, kal bhej do", { name: "Rina Kar" }).masked).toBe("my name is ⟦NAME1⟧ ⟦NAME2⟧, kal bhej do");
