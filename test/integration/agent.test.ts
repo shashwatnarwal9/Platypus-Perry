@@ -694,3 +694,39 @@ describe("Gate 4 review: reminders", () => {
     expect((await bot(c.id)).length).toBe(before);
   });
 });
+
+// docs/walkthrough.md's incident. With no model to read the "nahi" (none configured, or a timeout, or the minute's
+// budget spent), the rules read "kal subah nahi, shaam ko" back as tomorrow morning, and a careless "haan" booked it.
+// Now no day or slot the customer ruled out is read back: the bot asks, and what the customer says next is booked.
+describe("a day or slot the customer ruled out is never read back (section 9.2, rule 3)", () => {
+  async function play(x: World) {
+    x.at(MONDAY_1030);
+    const key = x.mock.addTenant();
+    const n = x.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE", courier_remark: "Phone switched off, no answer at door" });
+    const id = (await x.start(n.awb, key)).body.conversation_id as string;
+    const say = (text: string) => x.send(id, text);
+    const ship = () => x.mock.tenant(key).shipments.get(n.awb) as Shipment;
+    const row = async () => (await x.db.select().from(conversations).where(eq(conversations.id, id)))[0];
+    await say("kal subah nahi, shaam ko");
+    expect((await row())?.pendingProposal).toBeNull(); // nothing read back to say yes to
+    await say("haan");
+    expect(ship().timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED")).toHaveLength(0);
+    await say("kal shaam");
+    await say("haan");
+    expect(ship().timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED")).toHaveLength(1);
+    expect(ship().next_attempt).toEqual({ date: "2026-12-22", slot: "evening" });
+  }
+
+  it("rules only", async () => {
+    await play(w);
+  });
+
+  it("the model times out", async () => {
+    const x = await world({ at: MONDAY_1030, llm: { read: async () => ({ ok: false, reason: "timeout" }) } });
+    try {
+      await play(x);
+    } finally {
+      await x.close();
+    }
+  });
+});

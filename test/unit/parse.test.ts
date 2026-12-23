@@ -227,3 +227,52 @@ describe("hard set coverage, live run after the review (rows 4, 9, 21)", () => {
     expect(parse("திங்கள்கிழமை வாங்க")).toMatchObject({ intents: ["reschedule"], day: { kind: "weekday", weekday: 1 }, slot: "none", complete: true });
   });
 });
+
+// The rules' best reading is what the bot reads back when no model answers (section 9.2, rule 3). A day or slot in the
+// same clause as a "not" may be the one the customer ruled out, and of two different days or slots the rules can't
+// tell which is meant: neither is read back, so a careless yes can't book it. Found by playing "kal subah nahi,
+// shaam ko" with no model: it was read back as tomorrow morning and booked on "haan" (docs/walkthrough.md).
+describe("days and slots the customer ruled out (section 9.2, rule 3)", () => {
+  it.each([
+    // A slot alone gets the nearest day, so with tomorrow ruled out "shaam ko" alone would be this evening: neither.
+    ["kal subah nahi, shaam ko", { kind: "none" }, "none"],
+    ["कल सुबह नहीं, शाम को", { kind: "none" }, "none"],
+    ["நாளை காலை வேண்டாம், மாலை", { kind: "none" }, "none"],
+    ["kal, subah nahi", { kind: "tomorrow" }, "none"],
+    ["evening not morning", { kind: "none" }, "none"],
+    ["kal shaam ko nahi", { kind: "none" }, "none"],
+    ["tomorrow, but not in the evening", { kind: "tomorrow" }, "none"],
+    ["not tomorrow morning, day after evening", { kind: "day_after_tomorrow" }, "evening"],
+    ["any day except monday", { kind: "none" }, "none"],
+    ["koi aaya hi nahi aaj, main ghar pe hi thi. kal 2 baje bhejo", { kind: "tomorrow" }, "afternoon"],
+    // "and" doesn't end a clause: the "nahi" rules out both days.
+    ["kal aur parso nahi", { kind: "none" }, "none"],
+  ])("%s", (text, day, slot) => {
+    expect(parse(text)).toMatchObject({ day, slot, negation: true });
+  });
+
+  // A slot alone gets the nearest day, so with two days named it would be read back as today: the slot goes too.
+  it.each([
+    ["morning is bad, evening ok", { kind: "none" }, "none"],
+    ["can you change it to tuesday morning instead? monday got busy", { kind: "none" }, "none"],
+    ["thursday or friday evening", { kind: "none" }, "none"],
+  ])("two different days or slots are neither: %s", (text, day, slot) => {
+    expect(parse(text)).toMatchObject({ day, slot });
+  });
+
+  it.each([
+    ["Main ghar pe nahi tha, parso subah theek hai", { kind: "day_after_tomorrow" }, "morning"],
+    ["மன்னிக்கவும், போன் எடுக்கவில்லை. நாளை மாலை அனுப்புங்கள்.", { kind: "tomorrow" }, "evening"],
+    ["nahi, kal shaam ko", { kind: "tomorrow" }, "evening"],
+    ["Main ghar pe nahi tha, shaam ko bhej do", { kind: "none" }, "evening"],
+    ["नहीं, गुरुवार दोपहर कर दीजिए", { kind: "weekday", weekday: 4 }, "afternoon"],
+    ["Can you make it Wednesday afternoon instead?", { kind: "weekday", weekday: 3 }, "afternoon"],
+    ["haan... nahi ruko, kal shaam kar do", { kind: "tomorrow" }, "evening"],
+    // After "and", a "not" with no day or time of its own is about something else, such as the messages (B037).
+    ["बुधवार रात को भेज देना और अब मुझे मैसेज मत करना", { kind: "weekday", weekday: 3 }, "evening"],
+    ["kal shaam bhej do aur message mat karna", { kind: "tomorrow" }, "evening"],
+    ["tomorrow evening and don't call me again", { kind: "tomorrow" }, "evening"],
+  ])("a not in another clause leaves the time alone: %s", (text, day, slot) => {
+    expect(parse(text)).toMatchObject({ day, slot });
+  });
+});

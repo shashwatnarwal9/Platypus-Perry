@@ -363,22 +363,27 @@ const NEGATION = wordRe(
 const TAMIL_NEGATIVE = /(?:வில்லை|ாதீர்கள்|ாதீங்க|ாதே)(?![\p{L}\p{M}])/u;
 // "House no", "no. 14": a number. "pata nahi" is "don't know"; "nahi liya" tells what happened at the door.
 const NOT_NEGATION = /(?:house|flat|plot|h|room|shop|ghar ka)\s+no\b|\bno\s*\.?\s*\d|pata nahi|पता नहीं|nahi liya|नहीं लिया/giu;
+// What rules a day or slot out: a negator in its clause ("kal subah nahi", "not in the evening", "except monday").
+// Contrast words only end a clause: "Wednesday afternoon instead" is still Wednesday afternoon. "And" doesn't end one:
+// in "kal aur parso nahi" the "nahi" rules out both days.
+const NEGATOR = wordRe(
+  "not|no|never|don't|dont|do not|doesn't|doesnt|didn't|didnt|did not|won't|wont|can't|cant|cannot|isn't|isnt|wasn't|wasnt|nothing|nobody|neither|nor|without|except|nahi|nahin|nhi|nai|mat|नहीं|नही|मत|வேண்டாம்|இல்லை|இல்ல",
+);
+const CLAUSE = /[,;!?।॥|…\n]+|[.:](?=\s|$)|\s(?:but|however|though|although|instead|rather|otherwise|then|lekin|magar|balki|warna|varna|phir|लेकिन|मगर|बल्कि|वरना|फिर|ஆனால்|ஆனா)(?![\p{L}\p{M}])/giu;
+const negates = (clause: string) => {
+  const t = prep(clause).replace(NOT_NEGATION, " ");
+  NEGATOR.lastIndex = 0;
+  return NEGATOR.test(t) || TAMIL_NEGATIVE.test(t);
+};
 
 // ---- the parser ------------------------------------------------------------------------------------------------
 const STOP_WORDS = new Set(["stop", "unsubscribe", "stop karo", "बंद करो", "நிறுத்து"]);
 // Row 20's no-LLM fast path: after trimming punctuation and case, the message IS a stop word.
 export const isExactStop = (text: string) => STOP_WORDS.has(prep(text));
 
-export function parse(input: string, opts: { expectAddress?: boolean } = {}): Parsed {
-  const text = normalizeDigits(input.slice(0, MAX_CHARS)).normalize("NFC");
-  const f: Found = { day: [], slot: [], intents: [], q: null, hedge: false };
-  if (isExactStop(text)) f.intents.push("opt_out"); // "stop" alone is not in the lexicon: "stop the delivery" isn't one
-
-  const pin = takePincode(text);
-  const shaped = addressGiven(text, opts.expectAddress);
-  const addr = shaped ? takeAddress(pin.text) : { rest: pin.text, line1: null, landmark: null };
-  if (f.intents.length > 0) addr.rest = "";
-  let rest = prep(takeDatesAndTimes(addr.rest, f));
+// The lexicon over one text: what it finds goes into f; the words it can't explain come back.
+function scan(s: string, f: Found): string {
+  let rest = prep(takeDatesAndTimes(s, f));
   for (const { re, m } of COMPILED) {
     rest = rest.replace(re, () => {
       if (m.i) f.intents.push(m.i);
@@ -389,20 +394,60 @@ export function parse(input: string, opts: { expectAddress?: boolean } = {}): Pa
       return " ";
     });
   }
+  return rest;
+}
+const found = (): Found => ({ day: [], slot: [], intents: [], q: null, hedge: false });
+const uniqueDays = (ds: DayRef[]) => [...new Map(ds.map((d) => [JSON.stringify(d), d])).values()];
+const one = <T>(xs: T[]) => (xs.length === 1 ? xs[0] : undefined);
+// "And" ends a clause only before a part with no day or time of its own: in "kal shaam bhej do aur message mat karna"
+// the "mat" is about the messages, while in "kal aur parso nahi" the "nahi" rules out both days.
+const AND = /\s(?:and|aur|और|மற்றும்)(?![\p{L}\p{M}])/iu;
+const timeless = (part: string) => {
+  const g = found();
+  scan(part, g);
+  return g.day.length === 0 && g.slot.length === 0;
+};
+const byAnd = (clause: string) => {
+  const parts = clause.split(AND);
+  return [parts.filter((p) => !timeless(p)).join(" "), ...parts.filter(timeless)];
+};
+
+export function parse(input: string, opts: { expectAddress?: boolean } = {}): Parsed {
+  const text = normalizeDigits(input.slice(0, MAX_CHARS)).normalize("NFC");
+  const f = found();
+  if (isExactStop(text)) f.intents.push("opt_out"); // "stop" alone is not in the lexicon: "stop the delivery" isn't one
+
+  const pin = takePincode(text);
+  const shaped = addressGiven(text, opts.expectAddress);
+  const addr = shaped ? takeAddress(pin.text) : { rest: pin.text, line1: null, landmark: null };
+  if (f.intents.length > 0) addr.rest = "";
+  const rest = scan(addr.rest, f);
   const unexplained = rest.match(/[\p{L}\p{N}]+/gu) ?? [];
-  const days = [...new Map(f.day.map((d) => [JSON.stringify(d), d])).values()];
+  const days = uniqueDays(f.day);
   const slots = [...new Set(f.slot)];
   const intents = new Set(f.intents);
   if (addr.line1 || addr.landmark) intents.add("fix_address");
   if ((days.length > 0 || slots.length > 0) && !intents.has("off_topic")) intents.add("reschedule");
   if (intents.size === 0 && !pin.raw) intents.add("unclear");
 
+  // The best reading is what the bot reads back when no model answers (section 9.2, rule 3), so it holds only a day
+  // and a slot the rules are sure of: one of each, from clauses without a negator. A slot alone gets the nearest day,
+  // so once a day is named and not kept ("kal subah nahi, shaam ko", "thursday or friday evening") the bot asks.
+  let [day, slot] = [one(days), one(slots)];
+  const clauses = addr.rest.split(CLAUSE).flatMap(byAnd).filter((c) => /[\p{L}\p{N}]/u.test(c));
+  if (clauses.some(negates)) {
+    const [kept, out] = [found(), found()];
+    for (const c of clauses) scan(c, negates(c) ? out : kept);
+    day = one(uniqueDays(kept.day));
+    slot = one([...new Set(kept.slot)]);
+  }
+  if (!day && days.length > 0) slot = undefined;
   const negText = prep(text).replace(NOT_NEGATION, " ");
   const result: Parsed = {
     language: TAMIL.test(text) ? "ta" : DEVANAGARI.test(text) ? "hi" : /[a-z]/iu.test(text) ? "en" : "unclear",
     intents: [...intents],
-    day: days[0] ?? { kind: "none" },
-    slot: slots[0] ?? "none",
+    day: day ?? { kind: "none" },
+    slot: slot ?? "none",
     address: { line1: addr.line1, landmark: addr.landmark },
     info_question: f.q,
     gloss_en: "",
