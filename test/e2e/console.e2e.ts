@@ -209,12 +209,50 @@ test("T30 on screen: the Metrics page shows the figures its query returns", asyn
   await expect(card("Against the client's goals")).toContainText(`${m.returned.n} of ${m.returned.of} · goal below 24%`);
 });
 
+// Section 13 on screen: the editor, the previews that follow the unsaved form, the save and its audit trail.
+test("Brands: the preview follows the form; saving applies it and the change is in the history", async ({ page }) => {
+  await signedIn(page);
+  await page.goto(`${base}/brands`);
+  const first = page.getByRole("navigation", { name: "Brands" }).getByRole("link").first();
+  await expect(first).toHaveAttribute("aria-current", "page");
+  const brand = (await first.textContent())?.trim() ?? "";
+  await expect(page.getByRole("heading", { level: 2, name: brand })).toBeVisible();
+  await expect(page.getByText("This brand uses the defaults.")).toBeVisible();
+  const english = page.locator('[data-preview="en"]');
+  await expect(english).toHaveText(/^Hi Asha, this is about your .+ order \(Wireless earbuds\)\./);
+
+  await page.getByRole("radio", { name: "Formal" }).click();
+  await expect(english).toHaveText(/^Hello Asha, this message is about your .+ order/);
+  await page.getByRole("combobox", { name: "Reason for the preview" }).selectOption("CUSTOMER_REFUSED");
+  await expect(english).toContainText("Should we deliver it again, or return it to the seller?");
+  await page.getByRole("switch", { name: /Send it back/ }).click();
+  await expect(english).not.toContainText("return it to the seller");
+  await expect(english).toContainText("Which day and time suits you?");
+  await page.getByRole("button", { name: "தமிழ்" }).click(); // the brand stops using Tamil: a Tamil customer gets English
+  await expect(page.locator('[data-preview="ta"]')).toHaveText((await english.textContent()) ?? "");
+
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  const saved = (await (await page.request.get(`${base}/api/console/brands`)).json()) as { brands: { brand: string; config: { tone: string; languages: string[]; actions: { rto: boolean } } }[] };
+  expect(saved.brands.find((b) => b.brand === brand)?.config).toMatchObject({ tone: "formal", languages: ["en", "hi", "hinglish"], actions: { rto: false } });
+  await page.getByRole("button", { name: /^Last changed by ravi@example\.com at / }).click();
+  const history = page.getByRole("dialog");
+  await expect(history).toContainText("Tone: Warm → Formal");
+  await expect(history).toContainText("Languages: English, हिंदी, Hinglish, தமிழ் → English, हिंदी, Hinglish");
+  await expect(history).toContainText("Send it back: on → off");
+  await fonts(page);
+  await page.screenshot({ path: shot("brands-history-1440") });
+  expect(await axe(page, "brands-history")).toEqual([]);
+});
+
 // Each screen with what shows it has loaded.
 const READY = {
   queue: (p) => p.locator("tbody tr[data-row]").first(),
   conversation: (p) => p.getByRole("heading", { name: "Shipment" }),
   report: (p) => p.getByText("Built from stored records"),
   metrics: (p) => p.getByRole("heading", { name: "Rescues by hour" }),
+  brands: (p) => p.locator('[data-preview="ta"]'),
   try: (p) => p.locator('[data-author="bot"]').first(),
   ui: (p) => p.getByRole("heading", { name: "Components" }),
 } satisfies Record<string, (p: Page) => Locator>;
@@ -231,6 +269,7 @@ test("every console screen: screenshots at 1440 × 900, 1366 × 768 and phone wi
     ["conversation", `${base}/c/${main.id}`],
     ["report", `${base}/c/${main.id}/report`],
     ["metrics", `${base}/metrics`],
+    ["brands", `${base}/brands`],
     ["try", page.url()],
     ["ui", `${base}/ui`],
   ];

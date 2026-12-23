@@ -1,5 +1,6 @@
 // What the console shows (section 12; UI §6, §7), shared by the server that builds it and the pages that draw it.
 // Pure: the phases people see, the tracker's steps, and the Why panel behind each write.
+import type { Action } from "./brand.js";
 import type { Lang } from "./lang.js";
 import type { OpType } from "./policy.js";
 
@@ -101,6 +102,7 @@ export interface ConversationView {
   shipment: { event: string; at: string }[]; // the TMS's own timeline: OUT_FOR_DELIVERY, DELIVERED, RTO_CONFIRMED...
   token: string; // the customer's chat link
   simulateLoss: boolean;
+  actions: Record<Action, boolean>; // the brand's allowed actions, captured when the conversation started
   now: string; // the server's clock: booking days and ages follow it, not the browser's
 }
 

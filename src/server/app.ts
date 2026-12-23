@@ -140,11 +140,11 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
       .set({ deliveredAt: a.engine.now() })
       .where(and(eq(messages.conversationId, id), inArray(messages.author, ["bot", "desk"]), isNull(messages.deliveredAt)));
     const thread = await db.select({ author: messages.author, text: messages.text, at: messages.at }).from(messages).where(eq(messages.conversationId, id)).orderBy(asc(messages.seq));
-    const ctx = conv.ctx as { lang?: string; ask?: Ask; facts?: { brand?: string } };
+    const ctx = conv.ctx as { lang?: string; ask?: Ask; facts?: { brand?: string }; brand?: { displayName?: string } };
     const said = conv.language ?? ctx.lang ?? "en";
     const language: Lang = said === "hi" || said === "hinglish" || said === "ta" ? said : "en";
     const chips = conv.phase === "opted_out" ? [] : chipsFor(language, ctx.ask ?? "none", conv.pendingProposal != null);
-    const brand = ctx.facts?.brand ?? "";
+    const brand = ctx.brand?.displayName || ctx.facts?.brand || ""; // section 13: the name customers know
     const ui = { header: render(language, [["ui.header", { brand }]]).text, placeholder: render(language, ["ui.placeholder"]).text, send: render(language, ["ui.send"]).text, demo: render(language, ["ui.demo"]).text, messages: render(language, ["ui.messages"]).text };
     return { brand, language, messages: thread, chips, demo: conv.source === "demo", ui };
   };

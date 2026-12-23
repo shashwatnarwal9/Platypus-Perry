@@ -3,6 +3,7 @@
 // finishes what turns leave behind (pending writes, reminders, hand-offs) under the same turn lease.
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { allows, within } from "../core/brand.js";
 import { type Lang, openerLanguage, turnLanguage } from "../core/lang.js";
 import { mask, unmask } from "../core/mask.js";
 import { gloss, isExactStop, MAX_CHARS, type Parsed, parse, type Reading } from "../core/parse.js";
@@ -10,6 +11,7 @@ import { type Ask, afterWrite, type Ctx, cityOf, type Facts, newCtx, type Op, op
 import { type Slot, slotProblem } from "../core/slots.js";
 import { type Piece, promiseGuard, render } from "../core/templates.js";
 import type { RtoReason } from "../core/view.js";
+import { brandRules } from "./brands.js";
 import { hash } from "./crypto.js";
 import type { Db } from "./db.js";
 import { decide, type Executed, execute, type LedgerDeps } from "./ledger.js";
@@ -102,11 +104,12 @@ async function say(d: EngineDeps, conv: Conv, lang: Lang, pieces: Piece[], o: { 
   // Section 11.3: an opt-out can land while a turn runs (STOP on another parcel of the same phone). Only the goodbye
   // itself may follow one.
   if (!o.goodbye && !(await canMessage(d.db, conv))) return false;
-  let { text, ids } = render(lang, pieces);
+  const voice = (conv.ctx as Stored).brand; // section 13: the brand's tone and desk contact
+  let { text, ids } = render(lang, pieces, voice);
   if (!promiseGuard(text).ok) {
     // Usually customer text echoed in a read-back. Something safe goes out instead, and the desk looks at it.
     log("promise_guard_blocked", { conversation_id: conv.id, templates: ids.join(",") });
-    ({ text, ids } = render(lang, [o.goodbye ? "bye" : "human"]));
+    ({ text, ids } = render(lang, [o.goodbye ? "bye" : "human"], voice));
     if (!o.goodbye) await d.db.update(conversations).set({ needsHuman: true, needsHumanReason: "reply_blocked" }).where(eq(conversations.id, conv.id));
   }
   await addMessage(d, conv.id, o.author ?? "bot", text, { templateIds: ids });
@@ -161,8 +164,11 @@ const ledgerFor = async (d: EngineDeps, conv: Conv): Promise<LedgerDeps> => {
   if (conv.source !== "demo" || (conv.ctx as { loseResponse?: boolean }).loseResponse !== true) return { db: d.db, tms, tenantId: t.id, now: d.now };
   return { db: d.db, tms: { ...tms, write: (awb, op, body, key, opts = {}) => tms.write(awb, op, body, key, { ...opts, loseFirstResponse: true }) }, tenantId: t.id, now: d.now };
 };
+// Row 33 with the brand's own delays (section 13); conversations from before brand config use the deployment's.
 const nextAction = (d: EngineDeps, phase: Phase, ctx: Ctx, reminded: boolean) =>
-  ASKING.includes(phase) && !ctx.silent ? new Date(d.now().getTime() + (reminded ? d.cfg.handoffAfterMin : d.cfg.reminderAfterMin) * 60_000) : null;
+  ASKING.includes(phase) && !ctx.silent
+    ? new Date(d.now().getTime() + (reminded ? (ctx.brand?.handoffAfterMin ?? d.cfg.handoffAfterMin) : (ctx.brand?.reminderAfterMin ?? d.cfg.reminderAfterMin)) * 60_000)
+    : null;
 
 function factsFrom(n: { customer: { name: string }; brand: string; items: { name: string }[]; cod_amount: number; reason_code: string; courier_remark: string }, s: Shipment): Facts {
   return {
@@ -229,9 +235,11 @@ export async function startConversation(d: EngineDeps, tenant: Tenant, awb: stri
     .onConflictDoUpdate({ target: [shipments.tenantId, shipments.awb], set: { state: shipment, updatedAt: at } });
 
   const facts = factsFrom(item, shipment);
-  const lang = openerLanguage(item.customer.preferred_language, item.address.city);
-  const o = opener(facts);
-  const ctx: Stored = { ...newCtx(facts, lang, o.ask), phoneHash };
+  // Section 13: the brand's config as it is now. Later edits apply to new conversations.
+  const brand = await brandRules(d.db, tenant.id, item.brand, d.cfg);
+  const lang = within(openerLanguage(item.customer.preferred_language, item.address.city), brand.languages);
+  const o = opener(facts, brand);
+  const ctx: Stored = { ...newCtx(facts, lang, o.ask), brand, phoneHash };
   const [conv] = await d.db
     .insert(conversations)
     .values({ tenantId: tenant.id, awb, ndrId: item.ndr_id, source, language: lang, ctx, phase: "awaiting_customer", nextActionAt: nextAction(d, "awaiting_customer", ctx, false) })
@@ -281,7 +289,8 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
   // A newer conversation has this AWB (Gate 4 review): the old link may still say STOP, but it can't book beside it.
   if (conv.outcome === "superseded") return;
 
-  ctx.lang = turnLanguage(text, ctx.lang); // section 9.3: Tamil in Latin letters is answered in Tamil script
+  // Section 9.3: Tamil in Latin letters is answered in Tamil script. Section 13: in a language the brand uses.
+  ctx.lang = ctx.brand ? within(turnLanguage(text, ctx.lang), ctx.brand.languages) : turnLanguage(text, ctx.lang);
   let proposal = conv.pendingProposal as Proposal | null;
   const { r, rules, uncertain, reader } = await read(d, conv, ctx, text, proposal);
   await understood(d, conv, messageId, { reader, intents: r.intents, gloss_en: r.gloss_en, day: r.day, slot: r.slot, uncertain });
@@ -301,7 +310,7 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
   const ledger = await ledgerFor(d, conv);
   let pin: { pincode: string; valid: boolean; serviceable: boolean } | null = null;
   const addressy = r.intents.includes("fix_address") || ["address", "pincode", "street"].includes(ctx.ask) || r.address.line1 !== null || r.address.landmark !== null;
-  if (r.pincode && addressy) {
+  if (r.pincode && addressy && allows(ctx.brand, "address")) {
     const p = await ledger.tms.pincode(r.pincode, { deadline });
     if (p.ok) pin = { pincode: r.pincode, valid: p.body.valid, serviceable: p.body.serviceable };
   }
@@ -326,7 +335,7 @@ async function read(d: EngineDeps, conv: Conv, ctx: Stored, text: string, propos
   if (!d.cfg.forceLlm && (bareYesNo || barePin || (rules.complete && !rules.negation))) return { rules, r: rules, uncertain: false, reader: "rules" };
   if (!d.llm) return { rules, r: rules, uncertain: true, reader: "rules_no_llm" };
 
-  const m = mask(text, { name: ctx.facts.name ?? ctx.facts.first, line1: ctx.facts.address.line1, landmark: ctx.facts.address.landmark, pincode: ctx.facts.address.pincode, brand: ctx.facts.brand, item: ctx.facts.item }, { expectAddress });
+  const m = mask(text, { name: ctx.facts.name ?? ctx.facts.first, line1: ctx.facts.address.line1, landmark: ctx.facts.address.landmark, pincode: ctx.facts.address.pincode, brand: `${ctx.facts.brand} ${ctx.brand?.displayName ?? ""}`, item: ctx.facts.item }, { expectAddress });
   if (!m.clean) return { rules, r: rules, uncertain: true, reader: "rules_mask_unsure" };
   const asked = askedLine(ctx.ask, proposal?.ops ?? null);
   const input = { masked: m.masked, asked, conversationId: conv.id };
@@ -413,7 +422,7 @@ async function apply(d: EngineDeps, conv: Conv, ledger: LedgerDeps, p0: Plan, pr
   }
   if (p.propose) pending = { id: randomUUID(), ops: p.propose.ops, draft: p.propose.draft, pieces: p.pieces };
   // A reply the promise guard would block can't carry a proposal: nothing may be accepted that wasn't read back.
-  if (pieces.length > 0 && !promiseGuard(render(ctx.lang, pieces).text).ok) [pieces, pending, human] = [["human"], null, human ?? "reply_blocked"];
+  if (pieces.length > 0 && !promiseGuard(render(ctx.lang, pieces, ctx.brand).text).ok) [pieces, pending, human] = [["human"], null, human ?? "reply_blocked"];
   // Step 8 again: a write can take a while (backoff, Retry-After). If the desk took over meanwhile, what happened is
   // still recorded, the timeline shows it, and the bot sends no reply: the desk tells the customer (T29).
   const [after] = await d.db.select({ control: conversations.control, controlVersion: conversations.controlVersion }).from(conversations).where(eq(conversations.id, conv.id));
@@ -481,7 +490,7 @@ async function tmsSaysOptedOut(d: EngineDeps, conv: Conv, ctx: Stored) {
 
 // ---- the desk (section 12) -------------------------------------------------------------------------------------
 
-export type DeskFail = { ok: false; status: 404 | 409 | 422 | 503; code: string; holder?: string | null; reason?: string };
+export type DeskFail = { ok: false; status: 404 | 409 | 422 | 503; code: string; holder?: string | null; reason?: string; brand?: string };
 
 // control=human and a bumped control_version: a bot turn already running sees the change before it replies or
 // writes (apply, T29). Two agents can't hold one conversation; taking it again is a no-op for its holder.
@@ -557,6 +566,9 @@ export async function deskWrite(d: EngineDeps, conversationId: string, by: strin
       await optOut(d, conv, ctx, [], deadline, by);
       return { ok: true, outcome: "done", ops: [] };
     }
+    // Section 13: the brand's allowed actions hold for the desk too (section 12: the same checks as the bot).
+    const action = a.action === "book" ? "reattempt" : a.action;
+    if (!allows(ctx.brand, action)) return { ok: false, status: 422, code: "NOT_ALLOWED", brand: ctx.facts.brand };
     const ledger = await ledgerFor(d, conv);
     let op: Op;
     if (a.action === "book") {
@@ -686,7 +698,7 @@ export async function runDue(d: EngineDeps): Promise<{ resumed: number; reminded
           .where(eq(conversations.id, id));
         await event(d, conv, "reminder", {});
         if (pending) await event(d, conv, "proposal", { proposal_id: pending.id, ops: pending.ops.map((o) => o.op) });
-        await say(d, conv, ctx.lang, [["remind", { brand: ctx.facts.brand }], ...repeat]);
+        await say(d, conv, ctx.lang, [["remind", { brand: ctx.brand?.displayName || ctx.facts.brand }], ...repeat]);
         out.reminded++;
       } else {
         await d.db.update(conversations).set({ needsHuman: true, needsHumanReason: "no_reply", nextActionAt: null }).where(eq(conversations.id, id));

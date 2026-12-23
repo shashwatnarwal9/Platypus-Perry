@@ -2,10 +2,13 @@
 // and the report's summary reads as a sentence.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { type BrandRules, defaultRules } from "../../src/core/brand";
 import { type ConversationView, trackerSteps } from "../../src/core/view";
 import { CategoryTag } from "../../src/web/components/tags";
 import { buildNotes, Timeline } from "../../src/web/components/timeline";
 import { Tracker } from "../../src/web/components/tracker";
+import { changeLines, previews } from "../../src/web/pages/brands";
+import { DeskActions } from "../../src/web/pages/conversation";
 import { summary } from "../../src/web/pages/report";
 import { ev, msg, op, view } from "../helpers/view.js";
 
@@ -43,6 +46,16 @@ describe("who opted the customer out, on the timeline", () => {
   });
 });
 
+describe("the desk's buttons follow the brand's allowed actions (section 13)", () => {
+  it("a disallowed action is greyed out and says why; the rest work once the desk holds the conversation", () => {
+    const html = renderToStaticMarkup(<DeskActions v={view({ actions: { reattempt: true, address: true, prepaid: true, rto: false } })} mine closed={false} open={() => {}} />);
+    const button = (name: string) => html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${name}`, "su"))?.[0] ?? "";
+    expect(button("Confirm RTO")).toContain(' disabled=""');
+    expect(button("Confirm RTO")).toContain('title="boAt doesn&#x27;t allow this. Its settings are on the Brands page."');
+    for (const b of ["Book slot", "Fix address", "Switch to prepaid", "Opt out"]) expect(button(b), b).not.toContain(' disabled=""');
+  });
+});
+
 describe("brand names keep their case (UI §6)", () => {
   it("boAt stays boAt: the tag doesn't upper-case it", () => {
     const html = renderToStaticMarkup(<CategoryTag>boAt</CategoryTag>);
@@ -67,5 +80,39 @@ describe("the report's summary", () => {
     expect(s.match(/After the customer's yes, the bot wrote it/g)).toHaveLength(1);
     expect(s.match(/The desk wrote it/g)).toHaveLength(1);
     expect(s).toContain("The desk wrote it to the TMS, which confirmed: re-attempt booked");
+  });
+});
+
+describe("the Brands page (section 13; UI §7)", () => {
+  const ALL = { reattempt: true, address: true, prepaid: true, rto: true };
+  const rules = (over: Partial<BrandRules> = {}): BrandRules => ({ ...defaultRules("boAt", { reminderAfterMin: 60, handoffAfterMin: 60 }), ...over });
+
+  it("previews the brand's real opener in each language from the unsaved form, and who gets which language", () => {
+    const p = previews(rules({ displayName: "boAt Lifestyle", tone: "formal", actions: { ...ALL, prepaid: false }, languages: ["en", "hinglish"] }), "COD_NOT_READY");
+    expect(p.map((x) => [x.lang, x.gets])).toEqual([
+      ["en", "en"],
+      ["hi", "hinglish"],
+      ["hinglish", "hinglish"],
+      ["ta", "en"],
+    ]);
+    expect(p[0]?.text).toMatch(/^Hello Asha, this message is about your boAt Lifestyle order/);
+    expect(p[0]?.text).toContain("We can come again once you have the cash ready.");
+    expect(p[3]?.text).toBe(p[0]?.text); // a Tamil customer gets the English one
+    expect(previews(rules(), "COD_NOT_READY")[1]?.text).toMatch(/[\u0900-\u097F]/u); // Hindi in Devanagari when the brand uses it
+  });
+
+  it("says what changed in words, not JSON, in the editor's order (the audit log's jsonb keeps its own)", () => {
+    expect(
+      changeLines({
+        tone: ["warm", "formal"],
+        actions: [ALL, { ...ALL, rto: false }],
+        languages: [
+          ["en", "hi", "hinglish", "ta"],
+          ["en", "hinglish"],
+        ],
+        reminderAfterMin: [60, 30],
+        deskContact: [{}, { en: "Reply HELP and we will call you back." }],
+      }),
+    ).toEqual(["Tone: Warm → Formal", "Languages: English, हिंदी, Hinglish, தமிழ் → English, Hinglish", "Send it back: on → off", "Reminder after: 60 min → 30 min", "Desk contact, English: the default → “Reply HELP and we will call you back.”"]);
   });
 });

@@ -63,3 +63,42 @@ describe("templates (section 9.8)", () => {
     expect(sunday("ta")).toBe("ஞாயிற்றுக்கிழமை டெலிவரி இல்லை. அதற்குப் பதிலாக திங்கட்கிழமை (28 டிசம்பர்) மாலை வரலாமா?");
   });
 });
+
+describe("a brand's config in the templates (section 13)", () => {
+  it("numbered choices list only the actions given, joined the way each language joins a list", () => {
+    expect(render("en", [["q.choices", { choices: [1, 2, 4] }]]).text).toBe("Which one: 1 deliver again, 2 change the address, or 4 return it?");
+    expect(render("en", [["q.choices", { choices: [1, 4] }]]).text).toBe("Which one: 1 deliver again or 4 return it?");
+    expect(render("hinglish", [["q.choices", { choices: [1, 2, 3, 4] }]]).text).toBe("Kaunsa chahiye: 1 dobara delivery, 2 address badalna, 3 online payment, ya 4 wapas bhejna?");
+    expect(render("hi", ["q.choices"]).text).toBe("कौन-सा विकल्प: 1 दोबारा डिलीवरी, 2 पता बदलना, 3 ऑनलाइन भुगतान, या 4 वापस भेजना?");
+    expect(render("ta", ["q.choices"]).text).toBe("எது வேண்டும்: 1 மீண்டும் டெலிவரி, 2 முகவரி மாற்றம், 3 ஆன்லைன் கட்டணம், அல்லது 4 திருப்பி அனுப்புதல்?");
+  });
+
+  it("the closing message carries the brand's desk contact, and Appendix A's line without one", () => {
+    expect(render("en", ["close.abuse"]).text).toBe(
+      "Sorry for the trouble. We'll leave it here. If you need help with this delivery, reply HELP and our team will talk to you. To stop messages, reply STOP.",
+    );
+    expect(render("hi", ["close.abuse"]).text).toBe("परेशानी के लिए माफ़ कीजिए। हम यहीं रुकते हैं। डिलीवरी में मदद चाहिए तो HELP लिखिए, हमारी टीम बात करेगी। संदेश बंद करने के लिए STOP लिखिए।");
+    const voice = { tone: "warm" as const, deskContact: { en: "Call 1800 123 4567." } };
+    expect(render("en", ["close.abuse"], voice).text).toBe("Sorry for the trouble. We'll leave it here. Call 1800 123 4567. To stop messages, reply STOP.");
+    expect(render("ta", ["close.abuse"], voice).text).toBe(render("ta", ["close.abuse"]).text); // no Tamil one given
+  });
+
+  it("formal: no English contraction anywhere, a formal greeting in every language, the rest as warm", () => {
+    const formal = { tone: "formal" as const, deskContact: {} };
+    for (const id of TEMPLATE_IDS) expect(render("en", [[id, P]], formal).text, id).not.toMatch(/\b\w+(?:n't|'ll|'re|'ve|'m|'d)\b/u);
+    expect(render("en", [["open.greet", P]], formal).text).toBe("Hello Kavya, this message is about your Wakefit order (Kurta).");
+    expect(render("en", ["rb.ok", ["rb.reattempt", { date: "2026-12-24", slot: "evening" }], "q.correct"], formal).text).toBe("Thank you. We will deliver on Thu, 24 Dec, in the evening. Is that correct?");
+    for (const lang of LANGS) expect(render(lang, [["open.greet", P]], formal).text, lang).not.toBe(render(lang, [["open.greet", P]]).text);
+    expect(render("hi", ["q.day_slot"], formal).text).toBe(render("hi", ["q.day_slot"]).text);
+  });
+
+  it.each(LANGS)("%s formal: every piece renders, fits 350 characters, asks at most one question and passes the guard", (lang) => {
+    for (const id of TEMPLATE_IDS) {
+      const { text } = render(lang, [[id, P]], { tone: "formal", deskContact: {} });
+      expect(text, id).not.toMatch(/[{}]/u);
+      expect(text.length, id).toBeLessThanOrEqual(350);
+      expect(questions(text), id).toBeLessThanOrEqual(1);
+      expect(promiseGuard(text), id).toEqual({ ok: true });
+    }
+  });
+});

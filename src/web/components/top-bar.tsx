@@ -12,6 +12,7 @@ import { Logo } from "./frames";
 const NAV = [
   { to: "/queue", label: "Queue", also: ["/c/"] },
   { to: "/metrics", label: "Metrics", also: [] },
+  { to: "/brands", label: "Brands", also: [] },
   { to: "/try", label: "Try it", also: [] },
 ];
 

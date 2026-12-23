@@ -1,9 +1,9 @@
 // Section 9.8: every word the bot sends comes from here. A reply is a list of pieces joined with spaces, at most
 // 350 characters and one question. We speak as "we" (hum, हम, நாங்கள்), so Hindi verbs need no gender; nouns
-// whose gender would show (the item) are never the subject. Appendix A sets the register. No emoji.
-// ponytail: warm tone only. The formal tone is fourth on the spec's cut list (section 18); add a second table when a
-// brand asks for it.
-import type { Lang } from "./lang.js";
+// whose gender would show (the item) are never the subject. Appendix A sets the register. No emoji. Two tones: this
+// table is warm; FORMAL below changes only the pieces where the tone shows.
+import type { Tone } from "./brand.js";
+import { LANGS, type Lang } from "./lang.js";
 import { PAGE_TEXT } from "./page-text.js";
 import { formatDay, type Slot } from "./slots.js";
 
@@ -156,12 +156,12 @@ const T = {
     hi: "क्या बदलना है?",
     ta: "எதை மாற்ற வேண்டும்?",
   },
-  "q.choices": {
-    en: "Which one: 1 deliver again, 2 change the address, 3 pay online, or 4 return it?",
-    hinglish: "Kaunsa chahiye: 1 dobara delivery, 2 address badalna, 3 online payment, ya 4 wapas bhejna?",
-    hi: "कौन-सा विकल्प: 1 दोबारा डिलीवरी, 2 पता बदलना, 3 ऑनलाइन भुगतान, या 4 वापस भेजना?",
-    ta: "எது வேண்டும்: 1 மீண்டும் டெலிவரி, 2 முகவரி மாற்றம், 3 ஆன்லைன் கட்டணம், அல்லது 4 திருப்பி அனுப்புதல்?",
-  },
+  // Row 32's numbered choices: the ones the brand allows (section 13), each keeping its number.
+  "q.choices": { en: "Which one: {choices}?", hinglish: "Kaunsa chahiye: {choices}?", hi: "कौन-सा विकल्प: {choices}?", ta: "எது வேண்டும்: {choices}?" },
+  "choice.1": { en: "1 deliver again", hinglish: "1 dobara delivery", hi: "1 दोबारा डिलीवरी", ta: "1 மீண்டும் டெலிவரி" },
+  "choice.2": { en: "2 change the address", hinglish: "2 address badalna", hi: "2 पता बदलना", ta: "2 முகவரி மாற்றம்" },
+  "choice.3": { en: "3 pay online", hinglish: "3 online payment", hi: "3 ऑनलाइन भुगतान", ta: "3 ஆன்லைன் கட்டணம்" },
+  "choice.4": { en: "4 return it", hinglish: "4 wapas bhejna", hi: "4 वापस भेजना", ta: "4 திருப்பி அனுப்புதல்" },
 
   // Proposals (section 9.5): complete details, then one yes-or-no question.
   "rb.ok": { en: "Got it.", hinglish: "Theek hai.", hi: "ठीक है।", ta: "சரி." },
@@ -298,11 +298,38 @@ const T = {
     hi: "हम इस ऑर्डर की क़ीमत नहीं बदल सकते और कोई ऑफ़र भी नहीं दे सकते। दोबारा डिलीवरी करें, या इसे विक्रेता को वापस भेज दें?",
     ta: "இந்த ஆர்டரின் விலையை மாற்றவோ சலுகை வழங்கவோ எங்களால் இயலாது. மீண்டும் டெலிவரி செய்யலாமா, அல்லது விற்பனையாளருக்குத் திருப்பி அனுப்பலாமா?",
   },
+  // The refusal's first sentence, for a brand that doesn't allow one of the two choices after it (section 13).
+  "concession.no": {
+    en: "We can't change the price or add any offer on this order.",
+    hinglish: "Is order ki price hum badal nahi sakte aur koi offer bhi nahi de sakte.",
+    hi: "हम इस ऑर्डर की क़ीमत नहीं बदल सकते और कोई ऑफ़र भी नहीं दे सकते।",
+    ta: "இந்த ஆர்டரின் விலையை மாற்றவோ சலுகை வழங்கவோ எங்களால் இயலாது.",
+  },
+  // Row 18. {desk} is the brand's desk contact text in this language, or "desk.contact" (section 9.7).
   "close.abuse": {
-    en: "Sorry for the trouble. We'll leave it here. If you need help with this delivery, reply HELP and our team will talk to you. To stop messages, reply STOP.",
-    hinglish: "Pareshani ke liye maaf kijiye. Hum yahin rukte hain. Delivery mein madad chahiye to HELP likhiye, hamari team baat karegi. Message band karne ke liye STOP likhiye.",
-    hi: "परेशानी के लिए माफ़ कीजिए। हम यहीं रुकते हैं। डिलीवरी में मदद चाहिए तो HELP लिखिए, हमारी टीम बात करेगी। संदेश बंद करने के लिए STOP लिखिए।",
-    ta: "சிரமத்திற்கு மன்னிக்கவும். இத்துடன் நிறுத்திக்கொள்கிறோம். டெலிவரியில் உதவி தேவைப்பட்டால் HELP என்று அனுப்புங்கள், எங்கள் குழு பேசும். மெசேஜ் வேண்டாம் என்றால் STOP என்று அனுப்புங்கள்.",
+    en: "Sorry for the trouble. We'll leave it here. {desk} To stop messages, reply STOP.",
+    hinglish: "Pareshani ke liye maaf kijiye. Hum yahin rukte hain. {desk} Message band karne ke liye STOP likhiye.",
+    hi: "परेशानी के लिए माफ़ कीजिए। हम यहीं रुकते हैं। {desk} संदेश बंद करने के लिए STOP लिखिए।",
+    ta: "சிரமத்திற்கு மன்னிக்கவும். இத்துடன் நிறுத்திக்கொள்கிறோம். {desk} மெசேஜ் வேண்டாம் என்றால் STOP என்று அனுப்புங்கள்.",
+  },
+  "desk.contact": {
+    en: "If you need help with this delivery, reply HELP and our team will talk to you.",
+    hinglish: "Delivery mein madad chahiye to HELP likhiye, hamari team baat karegi.",
+    hi: "डिलीवरी में मदद चाहिए तो HELP लिखिए, हमारी टीम बात करेगी।",
+    ta: "டெலிவரியில் உதவி தேவைப்பட்டால் HELP என்று அனுப்புங்கள், எங்கள் குழு பேசும்.",
+  },
+  // Section 13: a brand without online payment. The agent says so and offers what is allowed.
+  "pay.off": {
+    en: "Online payment isn't available for this order.",
+    hinglish: "Is order ke liye online payment ki suvidha nahi hai.",
+    hi: "इस ऑर्डर के लिए ऑनलाइन भुगतान की सुविधा नहीं है।",
+    ta: "இந்த ஆர்டருக்கு ஆன்லைன் கட்டண வசதி இல்லை.",
+  },
+  "cash.again": {
+    en: "We can come again once you have the cash ready.",
+    hinglish: "Cash ready hone par hum dobara aa sakte hain.",
+    hi: "नकद तैयार होने पर हम दोबारा आ सकते हैं।",
+    ta: "பணம் தயாரானதும் நாங்கள் மீண்டும் வரலாம்.",
   },
   bye: {
     en: "Done. We won't message you again.",
@@ -353,6 +380,13 @@ const T = {
     hi: "आप ऐसे लिख सकते हैं: 'कल शाम' या 'वापस भेज दीजिए'।",
     ta: "உதாரணமாக 'நாளை மாலை' அல்லது 'திருப்பி அனுப்புங்கள்' என்று அனுப்பலாம்.",
   },
+  // The same, for a brand that doesn't let the bot return parcels (section 13).
+  "examples.day": {
+    en: "You can reply, for example, 'tomorrow evening'.",
+    hinglish: "Aap aise likh sakte hain: 'kal shaam'.",
+    hi: "आप ऐसे लिख सकते हैं: 'कल शाम'।",
+    ta: "உதாரணமாக 'நாளை மாலை' என்று அனுப்பலாம்.",
+  },
   "rto.late": {
     en: "The return has already started.",
     hinglish: "Return pehle hi shuru ho chuka hai.",
@@ -391,14 +425,109 @@ const T = {
 
 export type TemplateId = keyof typeof T;
 export const TEMPLATE_IDS = Object.keys(T) as TemplateId[];
+
+// Section 9.8's formal tone (a brand's choice, section 13): only the pieces where the tone shows. Hindi, Hinglish
+// and Tamil are respectful in both tones (aap, आप, நீங்கள்), so formal changes the greeting, the thanks, the
+// apologies and who replies. English also loses its contractions, everywhere.
+const FORMAL: Partial<Record<TemplateId, Text>> = {
+  "open.greet": {
+    en: "Hello {first}, this message is about your {brand} order ({item}).",
+    hinglish: "Namaskar {first} ji, yeh sandesh aapke {brand} order ({item}) ke sambandh mein hai.",
+    hi: "नमस्कार {first} जी, यह संदेश आपके {brand} ऑर्डर ({item}) के संबंध में है।",
+    ta: "வணக்கம் {first} அவர்களே, இந்தச் செய்தி உங்கள் {brand} ஆர்டர் ({item}) தொடர்பானது.",
+  },
+  "rb.ok": { en: "Thank you.", hinglish: "Dhanyavaad.", hi: "धन्यवाद।", ta: "நன்றி." },
+  done: { en: "This is confirmed.", hinglish: "Yeh confirm ho gaya hai.", hi: "इसकी पुष्टि हो गई है।", ta: "இது உறுதிசெய்யப்பட்டது." },
+  bye: {
+    en: "Understood. We will not message you again.",
+    hinglish: "Ji, ab hum aapko message nahi karenge.",
+    hi: "जी, अब हम आपको संदेश नहीं भेजेंगे।",
+    ta: "சரி, இனி உங்களுக்குச் செய்திகள் அனுப்ப மாட்டோம்.",
+  },
+  human: {
+    en: "A member of our team will reply here shortly.",
+    hinglish: "Hamari team ke ek sadasya jald hi yahin uttar denge.",
+    hi: "हमारी टीम के एक सदस्य जल्द ही यहीं उत्तर देंगे।",
+    ta: "எங்கள் குழுவைச் சேர்ந்த ஒருவர் விரைவில் இங்கே பதிலளிப்பார்.",
+  },
+  "desk.check": {
+    en: "Thank you for letting us know. A member of our team will check and reply here.",
+    hinglish: "Suchit karne ke liye dhanyavaad. Hamari team jaanch karke yahin uttar degi.",
+    hi: "सूचित करने के लिए धन्यवाद। हमारी टीम जाँच करके यहीं उत्तर देगी।",
+    ta: "தெரிவித்தமைக்கு நன்றி. எங்கள் குழு சரிபார்த்து இங்கே பதிலளிக்கும்.",
+  },
+  failed: {
+    en: "We apologise, we could not save this. A member of our team will reply here.",
+    hinglish: "Kshama kijiye, hum ise save nahi kar paaye. Hamari team yahin uttar degi.",
+    hi: "क्षमा कीजिए, हम इसे सेव नहीं कर पाए। हमारी टीम यहीं उत्तर देगी।",
+    ta: "மன்னிக்கவும், இதைச் சேமிக்க இயலவில்லை. எங்கள் குழு இங்கே பதிலளிக்கும்.",
+  },
+  "sorry.trouble": {
+    en: "We apologise for the inconvenience. We will look into it.",
+    hinglish: "Asuvidha ke liye kshama kijiye. Hum ise dekhenge.",
+    hi: "असुविधा के लिए क्षमा कीजिए। हम इसे देखेंगे।",
+    ta: "ஏற்பட்ட சிரமத்திற்கு வருந்துகிறோம். இதைச் சரிபார்க்கிறோம்.",
+  },
+  "sorry.courier": {
+    en: "We apologise that the courier did not reach you.",
+    hinglish: "Kshama kijiye, courier aap tak nahi pahuncha.",
+    hi: "क्षमा कीजिए, कूरियर आप तक नहीं पहुँचा।",
+    ta: "கூரியர் உங்களை வந்தடையாததற்கு வருந்துகிறோம்.",
+  },
+  "sorry.unclear": { en: "We apologise, we did not follow that.", hinglish: "Kshama kijiye, hum samajh nahi paaye.", hi: "क्षमा कीजिए, हम समझ नहीं पाए।", ta: "மன்னிக்கவும், எங்களுக்குப் புரியவில்லை." },
+  "close.abuse": {
+    en: "We apologise for the inconvenience. We will leave it here. {desk} To stop messages, reply STOP.",
+    hinglish: "Asuvidha ke liye kshama kijiye. Hum yahin rukte hain. {desk} Message band karne ke liye STOP likhiye.",
+    hi: "असुविधा के लिए क्षमा कीजिए। हम यहीं रुकते हैं। {desk} संदेश बंद करने के लिए STOP लिखिए।",
+    ta: "ஏற்பட்ட சிரமத்திற்கு வருந்துகிறோம். இத்துடன் நிறுத்திக்கொள்கிறோம். {desk} செய்திகள் வேண்டாம் என்றால் STOP என்று அனுப்புங்கள்.",
+  },
+};
+export const FORMAL_IDS = Object.keys(FORMAL) as TemplateId[];
+// Template text only, before any value goes in: a customer's own words are never rewritten.
+const UNCONTRACT: [RegExp, string][] = [
+  [/\bcan't\b/gu, "cannot"],
+  [/\bCan't\b/gu, "Cannot"],
+  [/\bwon't\b/gu, "will not"],
+  [/\bWon't\b/gu, "Will not"],
+  [/n't\b/gu, " not"],
+  [/'ll\b/gu, " will"],
+  [/'re\b/gu, " are"],
+  [/'ve\b/gu, " have"],
+];
+function textOf(id: TemplateId, lang: Lang, tone: Tone): string {
+  if (tone === "warm") return T[id][lang];
+  const t = FORMAL[id]?.[lang] ?? T[id][lang];
+  return lang === "en" ? UNCONTRACT.reduce((s, [re, to]) => s.replace(re, to), t) : t;
+}
+
 export interface Address {
   line1: string;
   landmark: string | null;
   city: string;
   pincode: string;
 }
-export type Params = { first?: string; brand?: string; item?: string; amount?: number; date?: string; slot?: Slot; last?: string; address?: Address; pin?: string; link?: string };
+export type Choice = 1 | 2 | 3 | 4;
+export type Params = {
+  first?: string;
+  brand?: string;
+  item?: string;
+  amount?: number;
+  date?: string;
+  slot?: Slot;
+  last?: string;
+  address?: Address;
+  pin?: string;
+  link?: string;
+  choices?: Choice[]; // row 32: the numbered choices the brand allows; all four when left out
+};
 export type Piece = TemplateId | [TemplateId, Params];
+// How a brand sounds (section 13): its tone, and the desk contact line it gave for each language.
+export interface Voice {
+  tone?: Tone;
+  deskContact?: Partial<Record<Lang, string>>;
+}
+const OR: Record<Lang, string> = { en: "or", hinglish: "ya", hi: "या", ta: "அல்லது" };
+const listOf = (items: string[], lang: Lang) => (items.length < 3 ? items.join(` ${OR[lang]} `) : `${items.slice(0, -1).join(", ")}, ${OR[lang]} ${items.at(-1)}`);
 
 const SLOT_WORD: Record<Lang, Record<Slot, string>> = {
   en: { morning: "morning", afternoon: "afternoon", evening: "evening" },
@@ -409,7 +538,8 @@ const SLOT_WORD: Record<Lang, Record<Slot, string>> = {
 const NEAR: Record<Lang, (l: string) => string> = { en: (l) => `near ${l}`, hinglish: (l) => `${l} ke paas`, hi: (l) => `${l} के पास`, ta: (l) => `${l} அருகில்` };
 export const addressText = (a: Address, lang: Lang) => [a.line1, a.landmark && NEAR[lang](a.landmark), `${a.city} ${a.pincode}`.trim()].filter(Boolean).join(", ");
 
-export function render(lang: Lang, pieces: Piece[]): { text: string; ids: TemplateId[] } {
+export function render(lang: Lang, pieces: Piece[], voice: Voice = {}): { text: string; ids: TemplateId[] } {
+  const tone = voice.tone ?? "warm";
   const ids: TemplateId[] = [];
   const parts = pieces.map((p) => {
     const [id, params = {}] = typeof p === "string" ? [p, {} as Params] : p;
@@ -425,18 +555,23 @@ export function render(lang: Lang, pieces: Piece[]): { text: string; ids: Templa
       address: params.address ? addressText(params.address, lang) : "",
       pin: params.pin ?? "",
       link: params.link ?? "",
+      choices: listOf((params.choices ?? [1, 2, 3, 4]).map((n) => textOf(`choice.${n}`, lang, tone)), lang),
+      desk: voice.deskContact?.[lang]?.trim() || textOf("desk.contact", lang, tone),
     };
-    return T[id][lang].replace(/\{(\w+)\}/gu, (_, k: string) => v[k] ?? "");
+    return textOf(id, lang, tone).replace(/\{(\w+)\}/gu, (_, k: string) => v[k] ?? "");
   });
   return { text: parts.join(" "), ids };
 }
 
 // Section 11.4: refunds, discounts, cashback, free delivery, "% off" and their Hindi, Hinglish and Tamil forms.
-// Every outbound text passes here, desk messages included. Only the approved refusal (`concession`) may say "offer".
-// The short Hinglish words are whole words only: "Choti Chaupar" is a landmark in Jaipur, not "chhoot".
+// Every outbound text passes here, desk messages included. Only the approved refusal (`concession`, or its first
+// sentence, in either tone) may say "offer". The short Hinglish words are whole words only: "Choti Chaupar" is a
+// landmark in Jaipur, not "chhoot".
 const PROMISE =
   /refund|discount|cash\s*back|free\s+(?:delivery|shipping|of\s+cost)|for\s+free|%\s*off|percent\s+off|\boffers?\b|coupon|voucher|compensat|waive|money\s+back|\bchh?oo?t\b|\bmuft\b|paise?\s+wapas|रिफंड|छूट|डिस्काउंट|कैशबैक|मुफ्त|पैसे\s+वापस|ऑफर|कूपन|தள்ளுபடி|ரீஃபண்ட்|ரீபண்ட்|கேஷ்பேக்|இலவச|சலுகை|கூப்பன்/iu;
-const ALLOWED = Object.values(T.concession).map((s) => s.normalize("NFC").replace(/\u093C/gu, ""));
+const ALLOWED = LANGS.flatMap((l) => (["warm", "formal"] as const).flatMap((tone) => [textOf("concession", l, tone), textOf("concession.no", l, tone)])).map((s) =>
+  s.normalize("NFC").replace(/\u093C/gu, ""),
+);
 
 export function promiseGuard(text: string): { ok: true } | { ok: false; reason: string } {
   let t = text.normalize("NFC").replace(/\u093C/gu, ""); // नुक़्ता: ऑफ़र and ऑफर are one word

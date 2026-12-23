@@ -1,6 +1,7 @@
 // Section 9.7 as code: conversation state + what the message meant + the clock -> what to say and what to write.
 // Pure. The engine does the I/O (pincode check, writes) and picks the outcome template from what actually happened.
 // Only a proposal (complete details + one yes/no question) can be accepted with a bare yes (section 9.5).
+import { type Action, allows, type BrandRules } from "./brand.js";
 import type { Lang } from "./lang.js";
 import { type Intent, type Parsed, parse } from "./parse.js";
 import { alternative, earliest, lastDay, resolveDay, SLOTS, type Slot, slotProblem } from "./slots.js";
@@ -58,6 +59,7 @@ export interface Ctx {
   n: { clarify: number; concession: number; changes: number; pin: number };
   lastWrite?: { ops: OpType[]; at: string };
   silent?: boolean; // closed after abuse: no reminder
+  brand?: BrandRules; // section 13, as it was when the conversation started; older conversations have none
 }
 export interface Proposal {
   id: string;
@@ -90,33 +92,59 @@ export interface Plan {
 }
 
 export const newCtx = (facts: Facts, lang: Lang, ask: Ask): Ctx => ({ facts, lang, ask, draft: {}, n: { clarify: 0, concession: 0, changes: 0, pin: 0 } });
-const facts = (c: Ctx) => ({ first: c.facts.first, brand: c.facts.brand, item: c.facts.item, amount: c.facts.amount });
+// What the customer sees: the brand's display name (section 13), not the TMS's string.
+const facts = (c: Ctx) => ({ first: c.facts.first, brand: c.brand?.displayName || c.facts.brand, item: c.facts.item, amount: c.facts.amount });
+
+// Section 13: a question offers only what the brand allows. One that would offer nothing allowed asks how to proceed,
+// and whatever the answer asks for that isn't allowed goes to the desk (build).
+const HOW = { pieces: ["q.how_proceed"] as Piece[], ask: "how_proceed" as Ask };
+export function offer(b: BrandRules | undefined, ask: Ask): { pieces: Piece[]; ask: Ask } {
+  const ok = (a: Action) => allows(b, a);
+  const day = ok("reattempt") ? { pieces: ["q.day_slot"] as Piece[], ask: "day_slot" as Ask } : HOW;
+  if (ask === "day_slot") return day;
+  if (ask === "address") return ok("address") ? { pieces: ["q.address"], ask } : day;
+  if (ask === "pay_or_cash") return !ok("prepaid") ? (ok("reattempt") ? { pieces: ["cash.again", "q.day_slot"], ask: "day_slot" } : HOW) : ok("reattempt") ? { pieces: ["q.pay_or_cash"], ask } : HOW;
+  if (ask === "deliver_or_return") return ok("rto") && ok("reattempt") ? { pieces: ["q.deliver_or_return"], ask } : day;
+  return { pieces: [ask === "change" ? "q.change" : "q.how_proceed"], ask };
+}
+// Row 32's numbered choices, each with the action it asks for.
+const CHOICES: [1 | 2 | 3 | 4, Action][] = [
+  [1, "reattempt"],
+  [2, "address"],
+  [3, "prepaid"],
+  [4, "rto"],
+];
 
 // Section 9.6: the opener asks an open question, never a proposal (a bare "yes" must not book anything).
-export function opener(f: Facts): { pieces: Piece[]; ask: Ask } {
-  const p = { first: f.first, brand: f.brand, item: f.item, amount: f.amount };
+export function opener(f: Facts, b?: BrandRules): { pieces: Piece[]; ask: Ask } {
+  const p = { first: f.first, brand: b?.displayName || f.brand, item: f.item, amount: f.amount };
   const greet: Piece = ["open.greet", p];
   const stop: Piece = "open.stop";
+  const asking = (why: Piece, ask: Ask) => {
+    const o = offer(b, ask);
+    return { pieces: [greet, why, ...o.pieces, stop], ask: o.ask };
+  };
   if (f.status === "REATTEMPT_SCHEDULED" && f.nextAttempt && SLOTS.includes(f.nextAttempt.slot as Slot))
-    return { pieces: [greet, ["why.booked", { date: f.nextAttempt.date, slot: f.nextAttempt.slot as Slot }], "q.change", stop], ask: "change" };
-  if (f.status === "RTO_CONFIRMED") return { pieces: [greet, "why.returned", "q.change", stop], ask: "change" };
+    return asking(["why.booked", { date: f.nextAttempt.date, slot: f.nextAttempt.slot as Slot }], "change");
+  if (f.status === "RTO_CONFIRMED") return asking("why.returned", "change");
   const remark = f.remark.toLowerCase();
   switch (f.reason) {
     case "CUSTOMER_NOT_REACHABLE":
-      return { pieces: [greet, "why.not_reachable", "q.day_slot", stop], ask: "day_slot" };
+      return asking("why.not_reachable", "day_slot");
     case "ADDRESS_ISSUE": {
-      // Use the courier's remark only when it agrees with the reason (sandbox clones carry a stale one).
-      const gap = /house/u.test(remark) ? "gap.house" : /landmark/u.test(remark) ? "gap.landmark" : /pincode/u.test(remark) ? "gap.pincode" : "why.address";
-      return { pieces: [greet, gap, "q.address", stop], ask: "address" };
+      // Use the courier's remark only when it agrees with the reason (sandbox clones carry a stale one). A brand that
+      // takes no new address gets the plain reason: we won't ask for what's missing.
+      const gap = !allows(b, "address") ? "why.address" : /house/u.test(remark) ? "gap.house" : /landmark/u.test(remark) ? "gap.landmark" : /pincode/u.test(remark) ? "gap.pincode" : "why.address";
+      return asking(gap, "address");
     }
     case "COD_NOT_READY":
-      return { pieces: [greet, ["why.cod", p], "q.pay_or_cash", stop], ask: "pay_or_cash" };
+      return asking(["why.cod", p], "pay_or_cash");
     case "CUSTOMER_REFUSED":
-      return { pieces: [greet, "why.refused", "q.deliver_or_return", stop], ask: "deliver_or_return" };
+      return asking("why.refused", "deliver_or_return");
     case "FUTURE_DELIVERY_REQUESTED":
-      return { pieces: [greet, "why.future", "q.day_slot", stop], ask: "day_slot" };
+      return asking("why.future", "day_slot");
     default:
-      return { pieces: [greet, "why.other", "q.how_proceed", stop], ask: "how_proceed" };
+      return asking("why.other", "how_proceed");
   }
 }
 
@@ -213,11 +241,25 @@ function absorb(d0: Draft, r: Parsed, now: Date): { d: Draft; any: boolean; unsu
 
 type Built = { pieces: Piece[]; ask?: Ask; propose?: { ops: Op[]; draft: Draft }; human?: string; phase?: Phase };
 
-// From a draft to the next message: one question if something is missing, else one proposal for everything.
+// From a draft to the next message: one question if something is missing, else one proposal for everything. Section
+// 13: an action the brand doesn't allow is never proposed. Online payment is declined in words and the rest goes on;
+// the others need a person.
 function build(c: Ctx, d: Draft, t: Turn, wantsAddress: boolean, wantsDelivery: boolean): Built | null {
+  const payOff = d.prepaid === true && !c.facts.paymentMode.startsWith("PREPAID") && !allows(c.brand, "prepaid");
+  if (payOff) d.prepaid = false;
+  const b = draftToBuilt(c, d, t, wantsAddress, wantsDelivery);
+  if (!payOff) return b;
+  if (b) return { ...b, pieces: ["pay.off", ...b.pieces] };
+  const o = offer(c.brand, "pay_or_cash");
+  return { pieces: ["pay.off", ...o.pieces], ask: o.ask };
+}
+const desk = (why: string): Built => ({ pieces: ["human"], ask: "none", human: why });
+
+function draftToBuilt(c: Ctx, d: Draft, t: Turn, wantsAddress: boolean, wantsDelivery: boolean): Built | null {
   const f = c.facts;
   if (d.rto) {
     if (f.status === "RTO_CONFIRMED") return { pieces: ["why.returned"], ask: "none", phase: "resolved" };
+    if (!allows(c.brand, "rto")) return desk("return_not_allowed");
     const pieces: Piece[] = [["rb.rto", facts(c)], ...(d.never ? (["rb.family"] as Piece[]) : []), "q.return"];
     return { pieces, propose: { ops: [{ op: "rto", body: { reason: d.never ? RTO_REASONS[1] : RTO_REASONS[0] } }], draft: d } };
   }
@@ -226,6 +268,7 @@ function build(c: Ctx, d: Draft, t: Turn, wantsAddress: boolean, wantsDelivery: 
 
   // Address (rows 5 to 8).
   if (d.addr || wantsAddress) {
+    if (!allows(c.brand, "address")) return desk("address_not_allowed");
     const a = d.addr ?? {};
     if (!a.line1 && !a.landmark && !a.pincode) return { pieces: ["q.address"], ask: "address" };
     let line1 = a.line1 ?? f.address.line1;
@@ -261,6 +304,7 @@ function build(c: Ctx, d: Draft, t: Turn, wantsAddress: boolean, wantsDelivery: 
 
   // Day and slot (rows 1 to 4).
   if (d.date || d.slot || wantsDelivery) {
+    if (!allows(c.brand, "reattempt")) return desk("reattempt_not_allowed");
     if (d.date && !d.slot) {
       const p = slotProblem(d.date, "evening", t.now); // the last slot: if even that can't happen, the day can't
       const alt = p ? alternative(d.date, "evening", t.now) : null;
@@ -348,8 +392,11 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
   // Row 16: no concession, never; the third time, the desk.
   if (I.has("ask_concession")) {
     c.n.concession++;
-    if (c.n.concession >= 3) return reply(["human"], "deliver_or_return", { human: "concession_repeated", dropProposal: true });
-    return reply(["concession"], "deliver_or_return", { dropProposal: true });
+    const o = offer(c.brand, "deliver_or_return");
+    if (c.n.concession >= 3) return reply(["human"], o.ask, { human: "concession_repeated", dropProposal: true });
+    // Appendix A's refusal asks "deliver again, or return?": a brand without one of those gets its first sentence and
+    // the question it allows.
+    return o.ask === "deliver_or_return" ? reply(["concession"], o.ask, { dropProposal: true }) : reply(["concession.no", ...o.pieces], o.ask, { dropProposal: true });
   }
   // Row 17: off-topic or an attempt to change our instructions: one line back to the delivery. A day word on its
   // own ("who won the match today?") is not a delivery request.
@@ -360,8 +407,10 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
   const bareYes = !proposal && c.ask !== "change" && !hasDetails(r) && r.intents.every((i) => i === "confirm");
   c.n.clarify = I.has("unclear") || bareYes ? c.n.clarify : 0;
 
-  // Row 32's numbered choices.
-  const choice = c.ask === "choices" ? /^\s*([1-4])\s*[.)]?\s*$/u.exec(t.text)?.[1] : undefined;
+  // Row 32's numbered choices: only those the brand allows count.
+  const allowed = CHOICES.filter(([, a]) => allows(c.brand, a)).map(([n]) => n);
+  const picked = c.ask === "choices" ? Number(/^\s*([1-4])\s*[.)]?\s*$/u.exec(t.text)?.[1]) : Number.NaN;
+  const choice = allowed.includes(picked as 1) ? String(picked) : undefined;
   if (choice === "1") return reply(["q.day_slot"], "day_slot");
   if (choice === "2") return reply(["q.address"], "address");
   if (choice === "3" || choice === "4") {
@@ -372,7 +421,10 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
   // A pending proposal: yes, no, the same details again (= yes), or something new (row 14).
   if (proposal) {
     const { d, any, unsure } = absorb(proposal.draft, r, t.now);
-    if (unsure) return reply(["q.deliver_or_return"], "deliver_or_return", { dropProposal: true });
+    if (unsure) {
+      const o = offer(c.brand, "deliver_or_return");
+      return reply(o.pieces, o.ask, { dropProposal: true });
+    }
     const newRequest = any || I.has("reschedule") || I.has("fix_address") || I.has("pay_online");
     if (newRequest) {
       const b = build(c, d, t, I.has("fix_address"), I.has("reschedule"));
@@ -432,7 +484,10 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
 
   // Rows 1 to 13 and 30: collect details, then propose.
   const { d, any, unsure } = absorb(c.draft, r, t.now);
-  if (unsure) return reply(["q.deliver_or_return"], "deliver_or_return");
+  if (unsure) {
+    const o = offer(c.brand, "deliver_or_return");
+    return reply(o.pieces, o.ask);
+  }
   const wantsAddress = I.has("fix_address") || ["address", "pincode", "street"].includes(c.ask);
   if (any || I.has("reschedule") || I.has("fix_address") || I.has("courier_never_came")) {
     const b = build(c, d, t, wantsAddress && (I.has("fix_address") || r.pincodeRaw !== null || r.address.line1 !== null || r.address.landmark !== null), wantsDelivery);
@@ -457,9 +512,12 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
   // Row 32: unclear. One question with examples; then numbered choices; then the desk.
   c.n.clarify++;
   if (c.n.clarify >= 3) return reply(["human"], c.ask, { human: "unclear", dropProposal: true });
-  if (c.n.clarify === 2) return reply(["q.choices"], "choices", { dropProposal: true });
+  if (c.n.clarify === 2 && allowed.length >= 2) return reply([["q.choices", { choices: allowed }]], "choices", { dropProposal: true });
+  if (c.n.clarify === 2) return reply(["human"], c.ask, { human: "unclear", dropProposal: true });
   if (proposal) return reply(["sorry.unclear", ...back()], "none");
-  return reply(["sorry.unclear", "examples", openQuestion(c)], c.ask === "none" ? "how_proceed" : c.ask);
+  // The examples suggest only what the brand allows: "tomorrow evening", and "return it" if it may.
+  const examples: Piece[] = !allows(c.brand, "reattempt") ? [] : allows(c.brand, "rto") ? ["examples"] : ["examples.day"];
+  return reply(["sorry.unclear", ...examples, openQuestion(c)], c.ask === "none" ? "how_proceed" : c.ask);
 
   function fromBuilt(b: Built, d: Draft, replacing: boolean): Plan {
     if (b.propose) {

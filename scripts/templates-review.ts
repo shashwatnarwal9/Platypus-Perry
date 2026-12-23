@@ -1,6 +1,6 @@
 // npm run templates-review: writes docs/templates-review.md from src/core/templates.ts, for the native readers.
 import { writeFileSync } from "node:fs";
-import { render, TEMPLATE_IDS } from "../src/core/templates.js";
+import { FORMAL_IDS, render, TEMPLATE_IDS } from "../src/core/templates.js";
 
 const params = {
   first: "Asha",
@@ -13,6 +13,7 @@ const params = {
   address: { line1: "Flat 302, Shanti Apartments", landmark: "SBI ATM", city: "Mumbai", pincode: "400021" },
   pin: "40002",
   link: "https://pay.example/DLVS1234ABCD",
+  choices: [1, 2, 3, 4] as (1 | 2 | 3 | 4)[],
 };
 const out = [
   "# Templates for review",
@@ -21,11 +22,14 @@ const out = [
   "",
   "For the Hindi and Tamil readers: please mark anything that sounds unnatural, too formal or too casual for a delivery chat, or wrong. The sample values (Asha, Plum, Kurta, ₹499, Wed 23 Dec, evening, the address, pincode 40002 or 400021, the link) are filled in by the system.",
   "",
+  "Two tones (section 9.8). A brand picks one in the console. The warm tone is every template below; where the formal tone reads differently, its lines follow, marked *formal*. English formal also spells out every contraction (could not, we will).",
+  "",
 ];
 for (const id of TEMPLATE_IDS) {
   out.push(`## ${id}`, "");
   for (const lang of ["en", "hi", "hinglish", "ta"] as const) out.push(`- **${lang}**: ${render(lang, [[id, params]]).text}`);
+  if (FORMAL_IDS.includes(id)) for (const lang of ["en", "hi", "hinglish", "ta"] as const) out.push(`- **${lang}**, *formal*: ${render(lang, [[id, params]], { tone: "formal" }).text}`);
   out.push("");
 }
 writeFileSync(new URL("../docs/templates-review.md", import.meta.url), out.join("\n"));
-console.log(`wrote docs/templates-review.md: ${TEMPLATE_IDS.length} templates`);
+console.log(`wrote docs/templates-review.md: ${TEMPLATE_IDS.length} templates, ${FORMAL_IDS.length} with a formal version`);

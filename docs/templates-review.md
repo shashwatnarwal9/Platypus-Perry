@@ -4,12 +4,18 @@ Every message the agent can send, in English, Hindi (Devanagari), Hinglish and T
 
 For the Hindi and Tamil readers: please mark anything that sounds unnatural, too formal or too casual for a delivery chat, or wrong. The sample values (Asha, Plum, Kurta, ₹499, Wed 23 Dec, evening, the address, pincode 40002 or 400021, the link) are filled in by the system.
 
+Two tones (section 9.8). A brand picks one in the console. The warm tone is every template below; where the formal tone reads differently, its lines follow, marked *formal*. English formal also spells out every contraction (could not, we will).
+
 ## open.greet
 
 - **en**: Hi Asha, this is about your Plum order (Kurta).
 - **hi**: नमस्ते Asha जी, यह आपके Plum ऑर्डर (Kurta) के बारे में है।
 - **hinglish**: Namaste Asha ji, yeh aapke Plum order (Kurta) ke baare mein hai.
 - **ta**: வணக்கம் Asha, இது உங்கள் Plum ஆர்டர் (Kurta) பற்றியது.
+- **en**, *formal*: Hello Asha, this message is about your Plum order (Kurta).
+- **hi**, *formal*: नमस्कार Asha जी, यह संदेश आपके Plum ऑर्डर (Kurta) के संबंध में है।
+- **hinglish**, *formal*: Namaskar Asha ji, yeh sandesh aapke Plum order (Kurta) ke sambandh mein hai.
+- **ta**, *formal*: வணக்கம் Asha அவர்களே, இந்தச் செய்தி உங்கள் Plum ஆர்டர் (Kurta) தொடர்பானது.
 
 ## why.not_reachable
 
@@ -179,12 +185,44 @@ For the Hindi and Tamil readers: please mark anything that sounds unnatural, too
 - **hinglish**: Kaunsa chahiye: 1 dobara delivery, 2 address badalna, 3 online payment, ya 4 wapas bhejna?
 - **ta**: எது வேண்டும்: 1 மீண்டும் டெலிவரி, 2 முகவரி மாற்றம், 3 ஆன்லைன் கட்டணம், அல்லது 4 திருப்பி அனுப்புதல்?
 
+## choice.1
+
+- **en**: 1 deliver again
+- **hi**: 1 दोबारा डिलीवरी
+- **hinglish**: 1 dobara delivery
+- **ta**: 1 மீண்டும் டெலிவரி
+
+## choice.2
+
+- **en**: 2 change the address
+- **hi**: 2 पता बदलना
+- **hinglish**: 2 address badalna
+- **ta**: 2 முகவரி மாற்றம்
+
+## choice.3
+
+- **en**: 3 pay online
+- **hi**: 3 ऑनलाइन भुगतान
+- **hinglish**: 3 online payment
+- **ta**: 3 ஆன்லைன் கட்டணம்
+
+## choice.4
+
+- **en**: 4 return it
+- **hi**: 4 वापस भेजना
+- **hinglish**: 4 wapas bhejna
+- **ta**: 4 திருப்பி அனுப்புதல்
+
 ## rb.ok
 
 - **en**: Got it.
 - **hi**: ठीक है।
 - **hinglish**: Theek hai.
 - **ta**: சரி.
+- **en**, *formal*: Thank you.
+- **hi**, *formal*: धन्यवाद।
+- **hinglish**, *formal*: Dhanyavaad.
+- **ta**, *formal*: நன்றி.
 
 ## rb.check
 
@@ -283,6 +321,10 @@ For the Hindi and Tamil readers: please mark anything that sounds unnatural, too
 - **hi**: हो गया।
 - **hinglish**: Ho gaya.
 - **ta**: முடிந்தது.
+- **en**, *formal*: This is confirmed.
+- **hi**, *formal*: इसकी पुष्टि हो गई है।
+- **hinglish**, *formal*: Yeh confirm ho gaya hai.
+- **ta**, *formal*: இது உறுதிசெய்யப்பட்டது.
 
 ## done.reattempt
 
@@ -325,6 +367,10 @@ For the Hindi and Tamil readers: please mark anything that sounds unnatural, too
 - **hi**: माफ़ कीजिए, हम इसे सेव नहीं कर पाए। हमारी टीम यहीं जवाब देगी।
 - **hinglish**: Maaf kijiye, hum ise save nahi kar paaye. Hamari team yahin jawab degi.
 - **ta**: மன்னிக்கவும், இதைச் சேமிக்க முடியவில்லை. எங்கள் குழு இங்கே பதில் அளிக்கும்.
+- **en**, *formal*: We apologise, we could not save this. A member of our team will reply here.
+- **hi**, *formal*: क्षमा कीजिए, हम इसे सेव नहीं कर पाए। हमारी टीम यहीं उत्तर देगी।
+- **hinglish**, *formal*: Kshama kijiye, hum ise save nahi kar paaye. Hamari team yahin uttar degi.
+- **ta**, *formal*: மன்னிக்கவும், இதைச் சேமிக்க இயலவில்லை. எங்கள் குழு இங்கே பதிலளிக்கும்.
 
 ## ack
 
@@ -368,12 +414,44 @@ For the Hindi and Tamil readers: please mark anything that sounds unnatural, too
 - **hinglish**: Is order ki price hum badal nahi sakte aur koi offer bhi nahi de sakte. Dobara delivery karein, ya ise seller ko wapas bhej dein?
 - **ta**: இந்த ஆர்டரின் விலையை மாற்றவோ சலுகை வழங்கவோ எங்களால் இயலாது. மீண்டும் டெலிவரி செய்யலாமா, அல்லது விற்பனையாளருக்குத் திருப்பி அனுப்பலாமா?
 
+## concession.no
+
+- **en**: We can't change the price or add any offer on this order.
+- **hi**: हम इस ऑर्डर की क़ीमत नहीं बदल सकते और कोई ऑफ़र भी नहीं दे सकते।
+- **hinglish**: Is order ki price hum badal nahi sakte aur koi offer bhi nahi de sakte.
+- **ta**: இந்த ஆர்டரின் விலையை மாற்றவோ சலுகை வழங்கவோ எங்களால் இயலாது.
+
 ## close.abuse
 
 - **en**: Sorry for the trouble. We'll leave it here. If you need help with this delivery, reply HELP and our team will talk to you. To stop messages, reply STOP.
 - **hi**: परेशानी के लिए माफ़ कीजिए। हम यहीं रुकते हैं। डिलीवरी में मदद चाहिए तो HELP लिखिए, हमारी टीम बात करेगी। संदेश बंद करने के लिए STOP लिखिए।
 - **hinglish**: Pareshani ke liye maaf kijiye. Hum yahin rukte hain. Delivery mein madad chahiye to HELP likhiye, hamari team baat karegi. Message band karne ke liye STOP likhiye.
 - **ta**: சிரமத்திற்கு மன்னிக்கவும். இத்துடன் நிறுத்திக்கொள்கிறோம். டெலிவரியில் உதவி தேவைப்பட்டால் HELP என்று அனுப்புங்கள், எங்கள் குழு பேசும். மெசேஜ் வேண்டாம் என்றால் STOP என்று அனுப்புங்கள்.
+- **en**, *formal*: We apologise for the inconvenience. We will leave it here. If you need help with this delivery, reply HELP and our team will talk to you. To stop messages, reply STOP.
+- **hi**, *formal*: असुविधा के लिए क्षमा कीजिए। हम यहीं रुकते हैं। डिलीवरी में मदद चाहिए तो HELP लिखिए, हमारी टीम बात करेगी। संदेश बंद करने के लिए STOP लिखिए।
+- **hinglish**, *formal*: Asuvidha ke liye kshama kijiye. Hum yahin rukte hain. Delivery mein madad chahiye to HELP likhiye, hamari team baat karegi. Message band karne ke liye STOP likhiye.
+- **ta**, *formal*: ஏற்பட்ட சிரமத்திற்கு வருந்துகிறோம். இத்துடன் நிறுத்திக்கொள்கிறோம். டெலிவரியில் உதவி தேவைப்பட்டால் HELP என்று அனுப்புங்கள், எங்கள் குழு பேசும். செய்திகள் வேண்டாம் என்றால் STOP என்று அனுப்புங்கள்.
+
+## desk.contact
+
+- **en**: If you need help with this delivery, reply HELP and our team will talk to you.
+- **hi**: डिलीवरी में मदद चाहिए तो HELP लिखिए, हमारी टीम बात करेगी।
+- **hinglish**: Delivery mein madad chahiye to HELP likhiye, hamari team baat karegi.
+- **ta**: டெலிவரியில் உதவி தேவைப்பட்டால் HELP என்று அனுப்புங்கள், எங்கள் குழு பேசும்.
+
+## pay.off
+
+- **en**: Online payment isn't available for this order.
+- **hi**: इस ऑर्डर के लिए ऑनलाइन भुगतान की सुविधा नहीं है।
+- **hinglish**: Is order ke liye online payment ki suvidha nahi hai.
+- **ta**: இந்த ஆர்டருக்கு ஆன்லைன் கட்டண வசதி இல்லை.
+
+## cash.again
+
+- **en**: We can come again once you have the cash ready.
+- **hi**: नकद तैयार होने पर हम दोबारा आ सकते हैं।
+- **hinglish**: Cash ready hone par hum dobara aa sakte hain.
+- **ta**: பணம் தயாரானதும் நாங்கள் மீண்டும் வரலாம்.
 
 ## bye
 
@@ -381,6 +459,10 @@ For the Hindi and Tamil readers: please mark anything that sounds unnatural, too
 - **hi**: ठीक है, अब हम आपको संदेश नहीं भेजेंगे।
 - **hinglish**: Theek hai, ab hum aapko message nahi karenge.
 - **ta**: சரி, இனி உங்களுக்கு மெசேஜ் அனுப்ப மாட்டோம்.
+- **en**, *formal*: Understood. We will not message you again.
+- **hi**, *formal*: जी, अब हम आपको संदेश नहीं भेजेंगे।
+- **hinglish**, *formal*: Ji, ab hum aapko message nahi karenge.
+- **ta**, *formal*: சரி, இனி உங்களுக்குச் செய்திகள் அனுப்ப மாட்டோம்.
 
 ## bye.after
 
@@ -402,6 +484,10 @@ For the Hindi and Tamil readers: please mark anything that sounds unnatural, too
 - **hi**: हमारी टीम जल्द ही यहीं जवाब देगी।
 - **hinglish**: Hamari team jald hi yahin jawab degi.
 - **ta**: எங்கள் குழுவில் ஒருவர் விரைவில் இங்கே பதில் அளிப்பார்.
+- **en**, *formal*: A member of our team will reply here shortly.
+- **hi**, *formal*: हमारी टीम के एक सदस्य जल्द ही यहीं उत्तर देंगे।
+- **hinglish**, *formal*: Hamari team ke ek sadasya jald hi yahin uttar denge.
+- **ta**, *formal*: எங்கள் குழுவைச் சேர்ந்த ஒருவர் விரைவில் இங்கே பதிலளிப்பார்.
 
 ## desk.check
 
@@ -409,6 +495,10 @@ For the Hindi and Tamil readers: please mark anything that sounds unnatural, too
 - **hi**: बताने के लिए धन्यवाद। हमारी टीम जाँच करके यहीं जवाब देगी।
 - **hinglish**: Batane ke liye shukriya. Hamari team check karke yahin jawab degi.
 - **ta**: தெரிவித்ததற்கு நன்றி. எங்கள் குழு சரிபார்த்து இங்கே பதில் அளிக்கும்.
+- **en**, *formal*: Thank you for letting us know. A member of our team will check and reply here.
+- **hi**, *formal*: सूचित करने के लिए धन्यवाद। हमारी टीम जाँच करके यहीं उत्तर देगी।
+- **hinglish**, *formal*: Suchit karne ke liye dhanyavaad. Hamari team jaanch karke yahin uttar degi.
+- **ta**, *formal*: தெரிவித்தமைக்கு நன்றி. எங்கள் குழு சரிபார்த்து இங்கே பதிலளிக்கும்.
 
 ## sorry.trouble
 
@@ -416,6 +506,10 @@ For the Hindi and Tamil readers: please mark anything that sounds unnatural, too
 - **hi**: परेशानी के लिए माफ़ कीजिए। हम इसे देख लेंगे।
 - **hinglish**: Pareshani ke liye maaf kijiye. Hum ise dekh lenge.
 - **ta**: சிரமத்திற்கு மன்னிக்கவும். இதைச் சரிபார்க்கிறோம்.
+- **en**, *formal*: We apologise for the inconvenience. We will look into it.
+- **hi**, *formal*: असुविधा के लिए क्षमा कीजिए। हम इसे देखेंगे।
+- **hinglish**, *formal*: Asuvidha ke liye kshama kijiye. Hum ise dekhenge.
+- **ta**, *formal*: ஏற்பட்ட சிரமத்திற்கு வருந்துகிறோம். இதைச் சரிபார்க்கிறோம்.
 
 ## sorry.courier
 
@@ -423,6 +517,10 @@ For the Hindi and Tamil readers: please mark anything that sounds unnatural, too
 - **hi**: माफ़ कीजिए, कूरियर आप तक नहीं पहुँचा।
 - **hinglish**: Maaf kijiye, courier aap tak nahi pahuncha.
 - **ta**: கூரியர் உங்களை வந்தடையாததற்கு மன்னிக்கவும்.
+- **en**, *formal*: We apologise that the courier did not reach you.
+- **hi**, *formal*: क्षमा कीजिए, कूरियर आप तक नहीं पहुँचा।
+- **hinglish**, *formal*: Kshama kijiye, courier aap tak nahi pahuncha.
+- **ta**, *formal*: கூரியர் உங்களை வந்தடையாததற்கு வருந்துகிறோம்.
 
 ## sorry.unclear
 
@@ -430,6 +528,10 @@ For the Hindi and Tamil readers: please mark anything that sounds unnatural, too
 - **hi**: माफ़ कीजिए, हम समझ नहीं पाए।
 - **hinglish**: Maaf kijiye, hum samajh nahi paaye.
 - **ta**: மன்னிக்கவும், புரியவில்லை.
+- **en**, *formal*: We apologise, we did not follow that.
+- **hi**, *formal*: क्षमा कीजिए, हम समझ नहीं पाए।
+- **hinglish**, *formal*: Kshama kijiye, hum samajh nahi paaye.
+- **ta**, *formal*: மன்னிக்கவும், எங்களுக்குப் புரியவில்லை.
 
 ## examples
 
@@ -437,6 +539,13 @@ For the Hindi and Tamil readers: please mark anything that sounds unnatural, too
 - **hi**: आप ऐसे लिख सकते हैं: 'कल शाम' या 'वापस भेज दीजिए'।
 - **hinglish**: Aap aise likh sakte hain: 'kal shaam' ya 'wapas bhej do'.
 - **ta**: உதாரணமாக 'நாளை மாலை' அல்லது 'திருப்பி அனுப்புங்கள்' என்று அனுப்பலாம்.
+
+## examples.day
+
+- **en**: You can reply, for example, 'tomorrow evening'.
+- **hi**: आप ऐसे लिख सकते हैं: 'कल शाम'।
+- **hinglish**: Aap aise likh sakte hain: 'kal shaam'.
+- **ta**: உதாரணமாக 'நாளை மாலை' என்று அனுப்பலாம்.
 
 ## rto.late
 

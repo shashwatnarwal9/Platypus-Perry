@@ -37,7 +37,7 @@ export function Conversation({ id, me }: { id: string; me: Me }) {
 function ConversationBody({ v, me }: { v: ConversationView; me: Me }) {
   const qc = useQueryClient();
   const [notice, setNotice] = React.useState<string | null>(null);
-  const [dialog, setDialog] = React.useState<null | "book" | "address" | "prepaid" | "rto" | "optout">(null);
+  const [dialog, setDialog] = React.useState<null | DeskDialog>(null);
   const mine = v.control === "human" && v.controlBy === me.email;
   const someoneElse = v.control === "human" && !mine;
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["conv", v.id] }), qc.invalidateQueries({ queryKey: ["queue"] })]);
@@ -129,21 +129,7 @@ function ConversationBody({ v, me }: { v: ConversationView; me: Me }) {
                 <Kbd className="bg-on-ink/20 text-on-ink">T</Kbd>
               </Button>
             )}
-            <Button className="justify-start" disabled={!mine || closed} onClick={() => setDialog("book")}>
-              <CalendarDays aria-hidden /> Book slot
-            </Button>
-            <Button className="justify-start" disabled={!mine || closed} onClick={() => setDialog("address")}>
-              <MapPin aria-hidden /> Fix address
-            </Button>
-            <Button className="justify-start" disabled={!mine || closed || v.paymentMode !== "COD"} onClick={() => setDialog("prepaid")}>
-              <Wallet aria-hidden /> Switch to prepaid
-            </Button>
-            <Button variant="danger" className="justify-start" disabled={!mine || closed} onClick={() => setDialog("rto")}>
-              Confirm RTO
-            </Button>
-            <Button variant="danger" className="justify-start" disabled={!mine || closed} onClick={() => setDialog("optout")}>
-              Opt out
-            </Button>
+            <DeskActions v={v} mine={mine} closed={closed} open={setDialog} />
           </div>
         </div>
         <section aria-label="Timeline" className="flex flex-col gap-3 lg:col-start-2 xl:col-start-3 xl:row-start-1">
@@ -207,6 +193,32 @@ function Shipment({ v, me }: { v: ConversationView; me: Me }) {
         )}
       </dl>
     </section>
+  );
+}
+
+type DeskDialog = "book" | "address" | "prepaid" | "rto" | "optout";
+// Section 13: the brand's allowed actions bind the desk too; the server refuses them anyway (NOT_ALLOWED).
+export function DeskActions({ v, mine, closed, open }: { v: ConversationView; mine: boolean; closed: boolean; open: (d: DeskDialog) => void }) {
+  const off = (a: keyof ConversationView["actions"]) => (v.actions[a] ? {} : { disabled: true, title: `${v.brand} doesn't allow this. Its settings are on the Brands page.` });
+  const can = mine && !closed;
+  return (
+    <>
+      <Button className="justify-start" disabled={!can} onClick={() => open("book")} {...off("reattempt")}>
+        <CalendarDays aria-hidden /> Book slot
+      </Button>
+      <Button className="justify-start" disabled={!can} onClick={() => open("address")} {...off("address")}>
+        <MapPin aria-hidden /> Fix address
+      </Button>
+      <Button className="justify-start" disabled={!can || v.paymentMode !== "COD"} onClick={() => open("prepaid")} {...off("prepaid")}>
+        <Wallet aria-hidden /> Switch to prepaid
+      </Button>
+      <Button variant="danger" className="justify-start" disabled={!can} onClick={() => open("rto")} {...off("rto")}>
+        Confirm RTO
+      </Button>
+      <Button variant="danger" className="justify-start" disabled={!can} onClick={() => open("optout")}>
+        Opt out
+      </Button>
+    </>
   );
 }
 

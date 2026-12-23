@@ -1,5 +1,5 @@
 // Routes (UI §7). The customer chat and sign-in stand alone; the console needs a session and shares the top bar and
-// the live feed. Metrics (Recharts) and /ui load on demand to keep the first load small (UI §11).
+// the live feed. Metrics (Recharts), Brands (the templates) and /ui load on demand to keep the first load small (UI §11).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect } from "react";
 import { ErrorState, Loading } from "./components/states";
@@ -15,6 +15,7 @@ import { SignIn } from "./pages/signin";
 import { TryIt } from "./pages/try";
 
 const Metrics = lazy(() => import("./pages/metrics"));
+const Brands = lazy(() => import("./pages/brands"));
 const UiPreview = lazy(() => import("./pages/ui"));
 export interface Me {
   email: string;
@@ -53,6 +54,8 @@ function Console({ path }: { path: string }) {
             <Queue />
           ) : path === "/metrics" ? (
             <Metrics demo={me.data.demo} />
+          ) : path === "/brands" ? (
+            <Brands />
           ) : path === "/try" ? (
             <TryIt />
           ) : path === "/ui" ? (

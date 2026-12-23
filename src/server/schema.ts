@@ -176,6 +176,22 @@ export const auditLog = pgTable(
   (t) => [index().on(t.conversationId, t.at)],
 );
 
+// Section 13: a brand's config, per TMS account and the brand string the TMS sends. A brand without a row gets the
+// defaults (core/brand.ts). Changes are in audit_log ("brand_config").
+export const brandConfigs = pgTable(
+  "brand_configs",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
+    brand: text("brand").notNull(),
+    config: jsonb("config").notNull(),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: ts("updated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.brand] })],
+);
+
 export const pincodeCache = pgTable("pincode_cache", {
   pincode: text("pincode").primaryKey(),
   valid: boolean("valid").notNull(),

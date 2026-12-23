@@ -1,6 +1,6 @@
 # Progress
 
-Updated 22 December 2026: Gate 5 passed (the console), Phase 6 (brand config, docs, demo) next. Fly still waits on the user.
+Updated 23 December 2026: Gate 5 passed (the console). Phase 6 under way: the brand config and the Brands screen are done; the README, the walkthrough, the demo page and `npm run simulate` are next. Fly still waits on the user.
 
 ## Gates
 
@@ -12,7 +12,7 @@ Updated 22 December 2026: Gate 5 passed (the console), Phase 6 (brand config, do
 | 3 Hard set | **Passed** 22 Dec: 155/160 live with the model (96.9%), 0 unsafe, every miss explained, T24 on the hard set, reviewer's 8 findings handled (below) |
 | 4 Feed, outreach, reminder, web chat | **Passed** 22 Dec: T14, T33 (also on a real Postgres), a fresh sandbox NDR's opener from the jobs alone in 93 s, one reminder then the desk, the web chat on a phone (Playwright, Pixel 7); reviewer's 7 findings handled (below). Open (Fly): register the webhook, record its first real payload |
 | 5 Console | **Passed** 22 Dec: T29 and T30, the Playwright desk flow (filter, open, take over mid-turn, reply, book, hand back), axe on every page, no sideways scroll at 1280 × 720 or on a phone, screenshots of every screen checked beside Stitch; reviewer's 12 findings handled (below) |
-| 6 Brand config, docs, demo | Not started |
+| 6 Brand config, docs, demo | In progress. Brand config and the Brands screen done 23 Dec (below) |
 | 7 Freeze | Not started |
 
 ## Ready to push
@@ -48,7 +48,7 @@ Blocking:
 Not blocking:
 3. `gh auth login` (needed only for the first push).
 4. Native Hindi and Tamil readers for `docs/templates-review.md`.
-5. Desk contact text. Until then: "reply HELP and our team will talk to you here".
+5. Desk contact text. It can now be typed per brand and per language on the Brands page. Until then the default: "reply HELP and our team will talk to you here".
 6. Comments on `docs/discovery.md` (not waiting for them).
 7. Answers to the open questions below.
 8. Stitch's `DESIGN.md`. The `stitch` MCP serves this project's nine screens as HTML only: `list_design_systems` is empty and the screens have no stored screenshots. I rendered the HTML to `docs/design/stitch/*.png` and took the tokens from the screens' Tailwind config, which matches UI §5. An export of `DESIGN.md` (UI §3 offers a ZIP) would add its component states and "Voice & Content Strategy"; until then I follow the screens and UI §5 to §9.
@@ -257,10 +257,28 @@ Notes:
 
 Every fix has a test that failed for the reviewer's reason first. Where a check was never seen failing that way (4's late confirmation, written after the fix; 6's time to resolve, behind the first failing line; 7, where the code was right and only the check was missing), a mutation showed it fails. Decisions: `docs/decisions.md`, "Gate 5 review fixes".
 
+## Phase 6 (in progress)
+
+### Brand config and the Brands screen (§13, G2), 23 Dec
+
+| Check | Evidence |
+|---|---|
+| Captured at the start, the evaluator's key untouched | `test/integration/brands.test.ts`: the display name in the opener and the chat header; an edit changes new conversations only (an old one's reminder keeps the old name); an evaluator's own key gets the defaults |
+| Allowed actions in policy code | Same file: no online payment (opener offers a day with cash; "pay online" is told it isn't available; a booking still goes through and no payment link is sent); no returns (to the desk, nothing written; the desk's return refused with `NOT_ALLOWED`, and the conversation view says so); no address changes; row 32's choices list only allowed numbers |
+| Languages, delays, tone, desk contact | Same file: the nearest allowed language; the brand's own reminder and hand-off delays; the formal opener without contractions; the brand's desk contact in the abuse close, the default in a language it left empty |
+| Console API | Same file: brands listed with who changed each last; the history newest first; demo access can look, not save; bad configs refused with the reason, a promise in the name or desk contact refused |
+| Templates | `test/unit/templates.test.ts`: the default abuse close is Appendix A word for word; every formal piece fits 350 characters, asks at most one question and passes the guard, in all four languages; `docs/templates-review.md` regenerated (84 templates, 11 with a formal version) |
+| Brands screen | `test/web/ui.test.tsx`: the previews render the real opener from the unsaved form, with the language each customer gets; the history reads as sentences; the desk's disallowed button is disabled with the reason. `test/e2e/console.e2e.ts`: change the tone, an action and a language; the preview follows; save; the API has it; the history dialog lists the three changes. Screenshots at 1440 × 900, 1366 × 768 and 390 px, axe clean, no sideways scroll at 1280 × 720 or on a phone |
+| Mutations | Each of the rto, address and prepaid checks, the desk's `NOT_ALLOWED`, the language fallback, the brand's delays, the brand's voice, the choice filter and the desk button's `disabled` was broken on purpose once: a test failed each time |
+| First load | The Brands screen loads on demand (20.3 KB gzipped); the first load stays one script, 143.0 KB gzipped |
+| `npm run verify` | Exit 0: lint, both typechecks, 500 tests in 30 files, build, 10 Playwright tests |
+
+Decisions: `docs/decisions.md`, "brand config (§13, G2)".
+
 ## Re-probe
 
 Thursday 24 December IST: the re-attempt window then includes a Sunday, so the Sunday error code can be recorded (the mock guesses `BAD_DATE`).
 
 ## Next step
 
-Phase 6: the brand config and the Brands screen, the README and docs, the demo page. Then Gate 6, and after it Live tracking, the tracking page and Home (UI §13). When Fly is ready: deploy, the Gate 0 checks, T31 and `smoke` on the public URL, the webhook registration.
+Phase 6: `npm run simulate`, the README and docs (walkthrough, discovery note final), the demo page's "What to try" card. Then Gate 6, and after it Live tracking, the tracking page and Home (UI §13). When Fly is ready: deploy, the Gate 0 checks, T31 and `smoke` on the public URL, the webhook registration.

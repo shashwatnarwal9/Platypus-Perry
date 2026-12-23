@@ -36,6 +36,13 @@
       "when": 1797954523257,
       "tag": "0004_phase5_console",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797962645177,
+      "tag": "0005_phase6_brands",
+      "breakpoints": true
     }
   ]
 }

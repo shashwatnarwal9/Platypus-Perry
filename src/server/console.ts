@@ -2,21 +2,24 @@
 // simulated data. The queue, one conversation, takeover and the desk's actions, reveal, Try it, metrics, and the
 // live feed. Reads use stored records only; the desk's writes and Try it are the only TMS calls made from here.
 import { createHash, timingSafeEqual } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
+import { ACTIONS, allows, type BrandRules } from "../core/brand.js";
 import type { Lang } from "../core/lang.js";
 import { computeMetrics, type MetricRow } from "../core/metrics.js";
-import { addressText } from "../core/templates.js";
+import { addressText, promiseGuard } from "../core/templates.js";
 import { type ConversationView, display, type QueueRow, RTO_REASONS, type Source } from "../core/view.js";
+import { BrandConfig, withDefaults } from "./brands.js";
 import { chatToken } from "./crypto.js";
 import type { OutreachMode } from "./feed.js";
 import { deskMessage, deskWrite, type EngineDeps, handBack, simulateLoss, skipAhead, startConversation, takeOver } from "./engine.js";
 import { log, maskPhones } from "./log.js";
-import { auditLog, conversations, llmCalls, messages, ndrs, shipments, tenants, timelineEvents, tmsOperations } from "./schema.js";
+import { auditLog, brandConfigs, conversations, llmCalls, messages, ndrs, shipments, tenants, timelineEvents, tmsOperations } from "./schema.js";
 
 // Hears the "console" NOTIFY channel (migration 0004) and calls back with a conversation id; resolves to unlisten.
 export type Listen = (onId: (id: string) => void) => Promise<() => Promise<void>>;
@@ -229,7 +232,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   async function view(conv: typeof conversations.$inferSelect): Promise<ConversationView> {
     const [n] = await db.select().from(ndrs).where(and(eq(ndrs.tenantId, conv.tenantId), eq(ndrs.ndrId, conv.ndrId ?? "")));
     const item = (n?.data ?? {}) as { attempted_at?: string; attempt_no?: number; customer?: { name: string; phone: string } };
-    const ctx = conv.ctx as { facts: { first: string; name?: string; brand: string; item: string; amount: number; reason: string; remark: string; address: { line1: string; landmark: string | null; city: string; pincode: string }; paymentMode: string; status: string }; lang?: string; channel?: string; loseResponse?: boolean };
+    const ctx = conv.ctx as { facts: { first: string; name?: string; brand: string; item: string; amount: number; reason: string; remark: string; address: { line1: string; landmark: string | null; city: string; pincode: string }; paymentMode: string; status: string }; lang?: string; channel?: string; loseResponse?: boolean; brand?: BrandRules };
     const f = ctx.facts;
     const [thread, timeline, ops, [ship]] = await Promise.all([
       db.select().from(messages).where(eq(messages.conversationId, conv.id)).orderBy(asc(messages.seq)),
@@ -287,6 +290,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       shipment: ((ship?.state as { timeline?: { event: string; at: string }[] } | undefined)?.timeline ?? []).map((e) => ({ event: e.event, at: e.at })),
       token: chatToken(conv.id),
       simulateLoss: conv.source === "demo" && ctx.loseResponse === true,
+      actions: Object.fromEntries(ACTIONS.map((a) => [a, allows(ctx.brand, a)])) as ConversationView["actions"],
       now: engine.now().toISOString(),
     };
   }
@@ -297,7 +301,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   });
 
   // ---- takeover and the desk's actions ---------------------------------------------------------------------------
-  const fail = (r: { status: number; code: string; holder?: string | null | undefined; reason?: string | undefined }) => {
+  const fail = (r: { status: number; code: string; holder?: string | null | undefined; reason?: string | undefined; brand?: string | undefined }) => {
     const message =
       r.code === "HELD"
         ? `${r.holder ?? "Someone else"} holds this conversation.`
@@ -309,7 +313,9 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
             ? "The customer opted out: nothing more can be sent."
             : r.code === "PROMISE"
               ? `Not sent: ${r.reason}. Nobody may promise a refund, a discount or free delivery.`
-              : r.code;
+              : r.code === "NOT_ALLOWED"
+                ? `${r.brand ?? "This brand"} doesn't allow this. Its settings are on the Brands page.`
+                : r.code;
     return err(r.status, r.code, message);
   };
   api.post("/conversations/:id/takeover", async (c) => {
@@ -396,6 +402,63 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const on = ((await c.req.json().catch(() => null)) as { on?: unknown } | null)?.on === true;
     await simulateLoss(engine, conv.id, on);
     return c.json({ on });
+  });
+
+  // ---- brands (section 13): the console's own TMS account's brands, editable by ops and audited ---------------------
+  // Every brand the account has sent an NDR for, and any with a config. Demo access may look, not change.
+  const noBrands = () => err(503, "NO_TMS", "Brands need the console's TMS key (TMS_API_KEY).");
+  api.get("/brands", async (c) => {
+    const tenantId = o.liveTenantId;
+    if (!tenantId) return noBrands();
+    const [rows, seen] = await Promise.all([
+      db.select().from(brandConfigs).where(eq(brandConfigs.tenantId, tenantId)),
+      db.selectDistinct({ brand: sql<string>`${ndrs.data} ->> 'brand'` }).from(ndrs).where(eq(ndrs.tenantId, tenantId)),
+    ]);
+    const names = [...new Set([...seen.map((r) => r.brand), ...rows.map((r) => r.brand)])].filter(Boolean).sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+    const brands = names.map((brand) => {
+      const row = rows.find((r) => r.brand === brand);
+      return { brand, custom: Boolean(row), config: withDefaults(brand, row?.config ?? {}, engine.cfg), changedBy: row?.updatedBy ?? null, changedAt: iso(row?.updatedAt) };
+    });
+    return c.json({ canEdit: !c.get("who").demo, brands });
+  });
+  api.post("/brands/:brand", async (c) => {
+    const who = c.get("who");
+    if (who.demo) return err(403, "DEMO", "Demo access can't change brands.");
+    const tenantId = o.liveTenantId;
+    if (!tenantId) return noBrands();
+    const brand = c.req.param("brand").trim();
+    if (!brand || brand.length > 100) return err(400, "BAD_REQUEST", "No such brand.");
+    const body = BrandConfig.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return err(400, "BAD_REQUEST", body.error.issues[0]?.message ?? "Bad config.");
+    const next = body.data;
+    // These words go to customers: the same guard as every message (section 11.4).
+    for (const text of [next.displayName, ...Object.values(next.deskContact)]) {
+      const g = promiseGuard(text ?? "");
+      if (!g.ok) return err(422, "PROMISE", `Not saved: ${g.reason}. Nobody may promise a refund, a discount or free delivery.`);
+    }
+    const [row] = await db.select().from(brandConfigs).where(and(eq(brandConfigs.tenantId, tenantId), eq(brandConfigs.brand, brand)));
+    const before = withDefaults(brand, row?.config ?? {}, engine.cfg);
+    const changes = Object.fromEntries(
+      // Compared as values: jsonb keeps keys in its own order.
+      (Object.keys(next) as (keyof typeof next)[]).filter((k) => !isDeepStrictEqual(before[k], next[k])).map((k) => [k, [before[k], next[k]]]),
+    );
+    if (Object.keys(changes).length === 0) return c.json({ brand, config: before, changedBy: row?.updatedBy ?? null, changedAt: iso(row?.updatedAt) });
+    const at = engine.now();
+    await db
+      .insert(brandConfigs)
+      .values({ tenantId, brand, config: next, updatedBy: who.email, updatedAt: at })
+      .onConflictDoUpdate({ target: [brandConfigs.tenantId, brandConfigs.brand], set: { config: next, updatedBy: who.email, updatedAt: at } });
+    await audit(who.email, "brand_config", null, { brand, changes });
+    return c.json({ brand, config: next, changedBy: who.email, changedAt: iso(at) });
+  });
+  api.get("/brands/:brand/history", async (c) => {
+    const brand = c.req.param("brand").trim();
+    const rows = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.action, "brand_config"), sql`${auditLog.detail} ->> 'brand' = ${brand}`))
+      .orderBy(desc(auditLog.at), desc(auditLog.id));
+    return c.json({ history: rows.map((r) => ({ by: r.actor, at: iso(r.at), changes: (r.detail as { changes?: unknown }).changes ?? {} })) });
   });
 
   // ---- metrics (section 12): the counts beside every percentage, per source ------------------------------------
