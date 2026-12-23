@@ -149,7 +149,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 
 ## Tests and evals
 
-- **573 tests in 33 files**, plus **11 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, the console's components, the desk flow in Chromium, axe on every screen, and no sideways scrolling at 1280 × 720 or on a phone. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
+- **573 tests in 33 files**, plus **13 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, the console's components, the desk flow in Chromium, axe on every screen, no sideways scrolling at 1280 × 720 or on a phone, the timeline's own scroll box, and pages that keep what was typed and picked when you switch. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
 - **The mock TMS** (`test/mock-tms/server.ts`) reproduces the measured contract: last-page appends, shifting pages, the 50 cap, clock-minute limits, tenant-wide keys that silently replay an old body, 409 after an opt-out. It can also fail reads with 500s and make writes that commit and then return 500, hang or drop. One contract suite runs on it in CI and against the live sandbox.
 - **On the public URL** (23 Dec): `smoke` 12 of 12 in four languages, hook latency p50 293 ms. T31: a turn that waited out a 429 answered valid JSON after 48.6 s, and the TMS shows one booking. A request silent for 65 s still came through Fly's proxy (`docs/decisions.md`).
 
