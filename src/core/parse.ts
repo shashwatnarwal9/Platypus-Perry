@@ -342,8 +342,8 @@ function takeDatesAndTimes(text: string, f: Found): string {
     f.day.push({ kind: "date", day_of_month }); // "23 tareekh", "on 25th"
     return true;
   });
-  // Clock times: "after 6pm" is evening, "2 baje" afternoon (section 9.4).
-  cut(/(?:(?:after|before|around|by|at)\s+)?(?<!\d)(\d{1,2})(?:[:.]\d{2})?\s*(am|pm|baje|बजे|மணி)(?:\s+(?:ke baad|के बाद|se pehle|से पहले))?(?!\p{L})/gu, (m) => {
+  // Clock times: "after 6pm" is evening, "2 baje" afternoon (section 9.4); Tamil "5 மணிக்கு", "5 manikku" is "at 5".
+  cut(/(?:(?:after|before|around|by|at)\s+)?(?<!\d)(\d{1,2})(?:[:.]\d{2})?\s*(am|pm|baje|बजे|மணி(?:க்கு)?|mani(?:kku|ku)?)(?:\s+(?:ke baad|के बाद|se pehle|से पहले))?(?!\p{L})/gu, (m) => {
     const h = Number(m[1]);
     const unit = m[2] as string;
     let slot: Slot | null = null;

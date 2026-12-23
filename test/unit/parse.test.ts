@@ -80,6 +80,8 @@ describe("rules parser (sections 9.2, 9.7, 11.1)", () => {
     expect(parse("tomorrow after 6pm").slot).toBe("evening");
     expect(parse("kal 2 baje").slot).toBe("afternoon");
     expect(parse("kal 10 am").slot).toBe("morning");
+    expect(parse("நாளைக்கு 5 மணிக்கு வாங்க").slot).toBe("evening"); // மணிக்கு, "at ... o'clock"
+    expect(parse("naalaikku 5 manikku vaanga").slot).toBe("evening");
   });
 
   it("reads weekdays and dates", () => {

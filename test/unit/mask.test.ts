@@ -159,6 +159,26 @@ describe("PII masking before the LLM (section 11.1)", () => {
     for (const t of ["ammavukku kudunga, naalaikku enakku theriyum", "கார்த்திகை மாதம் வரை"]) expect(mask(t, { name: "Karthik Raman" }).masked, t).toBe(t);
   });
 
+  it("a Tanglish -um, -kkum or -kkaga ending on the name is masked, and a Tamil clock or number word spelt like the name stays", () => {
+    for (const [t, name, w] of [
+      ["raviyum varuvaan", "Ravi Kumar", "ravi"], // "Ravi too", after the glide
+      ["gokulum varuvaan", "Gokul Raj", "gokul"],
+      ["ravikkum theriyum", "Ravi Kumar", "ravi"], // "Ravi knows too"
+      ["gokulukkum theriyum", "Gokul Raj", "gokul"],
+      ["meenavukkum theriyum", "Meena Das", "meena"],
+      ["ravikaga vaanginen", "Ravi Kumar", "ravi"], // "bought it for Ravi"
+      ["gokulukkaga vaanginen", "Gokul Raj", "gokul"],
+    ] as const)
+      expect(mask(t, { name }).masked, `${w} for ${name}`).not.toContain(w);
+    for (const [t, name] of [
+      ["naalaikku 5 manikku vaanga", "Priya Mani"], // "come at 5 tomorrow"
+      ["5 maniku varen", "Priya Mani"],
+      ["anju manikku vaanga", "Anju Nair"], // anju is five
+    ] as const)
+      expect(mask(t, { name }).masked, t).toBe(t);
+    expect(mask("parcel Mani ke naam pe hai", { name: "Priya Mani" }).masked).toBe("parcel ⟦NAME1⟧ ke naam pe hai");
+  });
+
   it("a name part that is also a common word is still masked before \"bol raha\" and after \"my name is\"", () => {
     expect(mask("main meena das bol rahi hoon, kal bhej do", { name: "Meena Das" }).masked).toBe("main ⟦NAME1⟧ ⟦NAME2⟧ bol rahi hoon, kal bhej do");
     expect(mask("my name is rina kar, kal bhej do", { name: "Rina Kar" }).masked).toBe("my name is ⟦NAME1⟧ ⟦NAME2⟧, kal bhej do");

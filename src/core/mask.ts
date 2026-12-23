@@ -64,10 +64,12 @@ export const NAMES = new Set(
 for (const w of VOCAB) NAMES.delete(w);
 
 const lower = (s: string) => s.toLowerCase().replace(/\u093C/gu, "").replace(/['’]s$/u, ""); // rahul's is rahul
-// A Latin name with ji, bhai or ben, a Tanglish case ending or a possessive s on it: rahulji, sureshkitta, rahuls. Every
-// split is tried, since the name may end in the ending's first letter (madhukku, karthikku), and a glide may come before
-// an ending that starts with a vowel (meenavukku, raviyoda). Only a name in what is left counts.
-const ENDINGS = ["ji", "bhai", "ben", "kitta", "kitte", "kita", "ukku", "uku", "kku", "ku", "idam", "oda", "odu", "s"];
+// A Latin name with ji, bhai or ben, a Tanglish ending or a possessive s on it: rahulji, sureshkitta, rahuls, raviyum,
+// ravikkaga. Every split is tried, since the name may end in the ending's first letter (madhukku, karthikku), and a glide
+// may come before an ending that starts with a vowel (meenavukku, raviyoda). Only a name in what is left counts. Not the
+// object ending (rahulai, meenava): a bare a or ai takes words (khana is Khan's, karthikai the month is Karthik's).
+const ENDINGS = ["ji", "bhai", "ben", "kitta", "kitte", "kita", "ukku", "uku", "kku", "ku", "idam", "oda", "odu", "um", "ukkum", "ukum",
+  "kkum", "kum", "ukkaga", "ukaga", "kkaga", "kaga", "s"];
 const stems = (w: string) =>
   ENDINGS.filter((e) => w.length > e.length + 1 && w.endsWith(e)).flatMap((e) => {
     const s = w.slice(0, -e.length).replace(/-$/u, ""); // rahul-ji
@@ -162,7 +164,8 @@ const tamilKey = (w: string) => {
 const STOP = new Set(
   ("main mai me mein mera meri mere hum ham aap tum woh wo vo yeh ye ne ko ka ki ke se par pe hi bhi to aur ya kya ji " +
     "haan han nahi nhi na mat sahab sir madam i i'm im am is are was this that the a an my your who he she it we you " +
-    "kon kuch sach jhooth jhoot jo from kahan kahaan mana paisa paise bas wala wale vala rider das मैं में मेरा मेरी मेरे " +
+    "kon kuch sach jhooth jhoot jo from kahan kahaan mana paisa paise bas wala wale vala rider das mani manikku maniku anju " +
+    "मैं में मेरा मेरी मेरे " +
     "हम आप तुम वह वो यह ये ने को का की के से पर ही भी तो और या क्या जी हाँ हां नहीं ना मत कुछ सच झूठ जो कहाँ कहां मना पैसा " +
     "पैसे बस कूरियर वाला वाले राइडर बॉय कमाल खाना रेडी रेडि दस कारण कारन सिम सर सब बॉस पड़ी बड़ी मोड़ चढ़ चढ़ा बदल सीढ़ी पूड़ी सड़ा நான் " +
     "நாங்க நாங்கள் நீ நீங்க நீங்கள் என் என்னுடைய உங்க உங்கள் அவர் அவன் அவள் இது அது தான் யார் ஆமா ஆம் இல்லை சார் பதில் பல " +
@@ -250,9 +253,11 @@ export function mask(text: string, known: Known, opts: { expectAddress?: boolean
       if (addressMode) return /^\d{5,7}$/u.test(tok) ? ph("PIN", tok) : ph("N", tok);
       return digits.length >= 4 ? ph("N", tok) : tok;
     }
-    // A TMS name part that is also a common word ("das" is ten) counts only with a capital, a cue or an ending.
-    const bs = stems(w);
-    const namePart = (nameParts.has(w) && (free(w) || /^\p{Lu}/u.test(tok))) || bs.some((s) => nameParts.has(s));
+    // A TMS name part that is also a common word ("das" is ten, "mani" o'clock) counts only with a capital, a cue or an
+    // ending, and a word of ours is never split into a name and an ending (manikku is "at ... o'clock", not Mani's).
+    const open = free(w) || /^\p{Lu}/u.test(tok);
+    const bs = open ? stems(w) : [];
+    const namePart = (nameParts.has(w) && open) || bs.some((s) => nameParts.has(s));
     if (isName || NAMES.has(w) || bs.some((s) => NAMES.has(s)) || namePart || cued.has(at) || nativeName(tok)) return ph("NAME", tok);
     if (addrParts.has(w)) return ph("W", tok);
     if (addressMode) return allow.has(w) ? tok : ph("W", tok);
