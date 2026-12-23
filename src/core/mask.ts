@@ -4,8 +4,9 @@
 // placeholder, and the model's address spans are mapped back on our side (unmask), or rejected.
 // Known limit: outside address mode a name needs a sign to be caught: on our list, a capital mid-sentence, a cue such
 // as "bol raha hoon", or the TMS name written in Hindi or Tamil script, which is matched by sound. That match leaves
-// out names of one consonant (Asha, Uma, Sai) and misses a spelling whose sounds differ from the Latin one (லட்சுமி for
-// Lakshmi, मोहम्मद for Mohammed). A rare name with no sign, in lower case or in Hindi or Tamil script, passes through.
+// out names of one consonant (Asha, Uma, Sai) and misses a spelling whose sounds differ from the Latin one: Tamil ட்ச
+// for ksh (லட்சுமி, மீனாட்சி), a Bengali u or e for Hindi's a (दत्ता for Dutta, सहगल for Sehgal), घोष for Ghose,
+// मोहम्मद for Mohammed. A rare name with no sign, in lower case or in Hindi or Tamil script, passes through.
 import { normalizeDigits } from "./lang.js";
 import { addressShaped, VOCAB } from "./parse.js";
 
@@ -62,7 +63,7 @@ export const NAMES = new Set(
 );
 for (const w of VOCAB) NAMES.delete(w);
 
-const lower = (s: string) => s.toLowerCase().replace(/\u093C/gu, "");
+const lower = (s: string) => s.toLowerCase().replace(/\u093C/gu, "").replace(/['’]s$/u, ""); // rahul's is rahul
 const TOKEN = /[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}'’/-]*/gu;
 const NAME_LEAD = /(?:my name is|myself|this is|mera naam|मेरा नाम|என் பெயர்)\s*$/iu;
 // Right after these, a word is a name even when it is also a lexicon word ("velli" is Friday in Tamil). After "this
@@ -78,26 +79,32 @@ const NAME_SAID = /(?:my name is|mera naam|मेरा नाम|என் ப�
 // which tell करना from Karan and நாளை from Anil.
 // ponytail: cue words and a sound key, not a name model; a name with no sign around it still passes.
 const VOWEL = /^[aeiou]/u;
-// Latin units map to a pattern, script letters to the key letter that pattern matches.
+// Latin units map to a pattern, script letters to the key letter that pattern matches. ड़ and ढ़ (key R) are written r
+// in Latin (Arora, अरोड़ा) or d (Hegde, हेगड़े); x is क्ष or क्स (Laxmi, Saxena).
 const DEVA: Record<string, string> = {};
 const TAML: Record<string, string> = {};
 for (const [map, table] of [
   [DEVA, { k: "k q c क", K: "kh ख", g: "g ग", G: "gh घ", h: "h ह", c: "ch chh च छ", j: "j jh z ज झ", s: "s स",
-    S: "sh श ष", t: "t th ट ठ त थ", d: "d dh ड ढ द ध", p: "p प", F: "ph f फ", b: "b ब", B: "bh भ", n: "n ण न ं ँ ङ ञ",
-    m: "m म", y: "y य", r: "r र ऱ", l: "l zh ल ळ", v: "v w व", kS: "x", rI: "ृ ऋ", a: "अ", "[aA]?": "a", A: "aa आ ा",
-    I: "i ee ii इ ई ि ी", U: "u oo uu उ ऊ ु ू", E: "e ए ऐ े ै ॅ", O: "o au ओ औ ऑ ो ौ ॉ", "(?:E|[aA]?I|[aA]?y[aA]?)": "ai",
-    "(?:E|a)?": "er" }],
+    S: "sh श ष", t: "t th ट ठ त थ", "[dR]": "d dh", d: "ड ढ द ध", R: "\u095C", p: "p प", F: "ph f फ", b: "b ब",
+    B: "bh भ", n: "n ण न ं ँ ङ ञ", m: "m म", y: "y य", "[rR]": "r", r: "र ऱ", l: "l zh ल ळ", v: "v w व", "k[sS]": "x",
+    rI: "ृ ऋ", a: "अ", "[aA]?": "a", A: "aa आ ा", I: "i ee ii इ ई ि ी", U: "u oo uu उ ऊ ु ू", E: "e ए ऐ े ै ॅ",
+    O: "o au ओ औ ऑ ो ौ ॉ", "(?:E|[aA]?I|[aA]?y[aA]?)": "ai", "(?:E|a)?": "er" }],
   [TAML, { k: "k q c kh g gh h க ஹ", s: "s sh ch chh j jh z ச ஜ ஸ ஷ ஶ", t: "t th d dh ட த", p: "p ph f b bh ப",
     n: "n ங ஞ ண ந ன", m: "m ம", y: "y ய", r: "r ர ற", l: "l zh ல ள ழ", v: "v w வ", ks: "x", A: "a aa அ ஆ ா",
-    I: "i ee ii இ ஈ ி ீ", U: "u oo uu உ ஊ ு ூ", E: "e எ ஏ ெ ே", O: "o ஒ ஓ ொ ோ", "AyA?": "ai", Ay: "ஐ ை", AU: "au ஔ ௌ",
+    I: "i ee ii இ ஈ ி ீ", U: "u oo uu உ ஊ ு ூ", E: "e எ ஏ ெ ே", O: "o ஒ ஓ ொ ோ", "Ay[AU]?": "ai", Ay: "ஐ ை", AU: "au ஔ ௌ",
     "[EA]": "er" }],
 ] as const)
   for (const [k, units] of Object.entries(table)) for (const u of units.split(" ")) map[u] = k;
 const units = (w: string) => w.match(/chh|[cjskgtdpbz]h|aa|ee|ii|oo|uu|ai|au|./gsu) ?? [];
 // Latin spellings: a final y is a vowel after a consonant (Reddy, ரெட்டி) and silent or not after e (Pandey: पांडे,
-// पाण्डेय); Singh ends in h (सिंह); sr is shr (Srinivas, श्रीनिवास); ai may be a and y (Nair, नायर).
+// पाण्डेय); a final e after o is silent (Bose, बोस; Kishore, கிஷோர்); gn is gy in Hindi (Pragnya, प्रज्ञा) and ஞ in
+// Tamil (Gnanavel, ஞானவேல்). Singh ends in h (सिंह); sr is shr (Srinivas, श्रीनिवास); qu before a vowel is k
+// (Siddiqui, सिद्दीकी); ou and ow before a consonant are au (Choudhary, चौधरी; Sowmya, சௌம்யா); ei is e (Sheikh, शेख);
+// ai may be a and y (Nair, नायर), and Tamil may put u after the y (Naidu, நாயுடு).
 const spell = (p: string) =>
-  [...new Set([p.replace(/ey$/u, "e"), p])].map((s) => units(s.replace(/(?<![aeiou])y$/u, "i").replace(/ngh$/u, "nh").replace(/^sr/u, "shr")));
+  [...new Set([p, p.replace(/ey$/u, "e"), p.replace(/(o[^aeiou])e$/u, "$1"), p.replace(/gny?/gu, "gy"), p.replace(/^gn/u, "n")])].map((s) =>
+    units(s.replace(/(?<![aeiou])y$/u, "i").replace(/ngh$/u, "nh").replace(/^sr/u, "shr").replace(/qu(?=[aeiou])/gu, "k").replace(/o[uw](?![aeiou])/gu, "au").replace(/ei/gu, "e")),
+  );
 // A Latin name part's pattern in one script; null for a name of one consonant (Asha, Uma), which matches too many
 // words. Repeated consonants count once (Reddy, रेड्डी). Between two consonants the script may write a vowel that
 // Latin leaves out: Hindi's unwritten a (रजनीश for Rajnish), Tamil's i or u (பிரியா for Priya, கிருஷ்ணா for Krishna).
@@ -126,24 +133,28 @@ const CASE = "(?:(?:[vy]?U)?kU|kIt[AE]|[vy]?ItAm|[vy]?OtA)?";
 const DEVANAGARI = /[\u0900-\u097F]/u;
 const TAMIL = /[\u0B80-\u0BFF]/u;
 // A script word's key: a consonant carries the inherent a unless a vowel sign or the virama (pulli) follows it, and
-// Hindi drops it at the end of a word. Hindi writes a nasal before p, b or m for an m (अंबिका, Ambika).
+// Hindi drops it at the end of a word. Hindi writes a nasal before p, b or m for an m (अंबिका, Ambika), and ज्ञ is
+// said gy (ज्ञान, Gyan). The key is taken before the nukta goes: ड़ is not ड.
 const keyOf = (cs: string[], map: Record<string, string>) => cs.map((c) => map[c] ?? "").join("").replace(/(.)\1+/gu, "$1");
 const devaKey = (w: string) => {
-  const cs = [...w.replace(/ं(?=[पफबभम])/gu, "म")];
-  return keyOf(cs.flatMap((c, i) => (/[\u0915-\u0939]/u.test(c) && i < cs.length - 1 && !/[\u093E-\u094D]/u.test(cs[i + 1] ?? "") ? [c, "अ"] : [c])), DEVA);
+  const cs = [...w.replace(/[डढ]\u093C/gu, "\u095C").replace(/\u093C/gu, "").replace(/ज्ञ/gu, "ग्य").replace(/ं(?=[पफबभम])/gu, "म")];
+  return keyOf(cs.flatMap((c, i) => (/[\u0915-\u0939\u095C]/u.test(c) && i < cs.length - 1 && !/[\u093E-\u094D]/u.test(cs[i + 1] ?? "") ? [c, "अ"] : [c])), DEVA);
 };
 const tamilKey = (w: string) => {
   const cs = [...w];
   return keyOf(cs.flatMap((c, i) => (/[\u0B95-\u0BB9]/u.test(c) && !/[\u0BBE-\u0BCD]/u.test(cs[i + 1] ?? "") ? [c, "அ"] : [c])), TAML);
 };
-// Words that sit next to the cues and are never names (those the parser reads are skipped anyway).
+// Words that sit next to the cues, or sound like a name, and are never names (those the parser reads are skipped
+// anyway). A name written the same as a word stays a name when the word is rare here (सारा for Sara, ज्ञान for Gyan),
+// and becomes a word when the word is one of ours (बदल, "change", for Badal).
 const STOP = new Set(
   ("main mai me mein mera meri mere hum ham aap tum woh wo vo yeh ye ne ko ka ki ke se par pe hi bhi to aur ya kya ji " +
     "haan han nahi nhi na mat sahab sir madam i i'm im am is are was this that the a an my your who he she it we you " +
-    "kon kuch sach jhooth jhoot jo from kahan kahaan mana paisa paise bas wala wale vala rider मैं में मेरा मेरी मेरे " +
+    "kon kuch sach jhooth jhoot jo from kahan kahaan mana paisa paise bas wala wale vala rider das मैं में मेरा मेरी मेरे " +
     "हम आप तुम वह वो यह ये ने को का की के से पर ही भी तो और या क्या जी हाँ हां नहीं ना मत कुछ सच झूठ जो कहाँ कहां मना पैसा " +
-    "पैसे बस कूरियर वाला वाले राइडर बॉय कमाल खाना நான் நாங்க நாங்கள் நீ நீங்க நீங்கள் என் என்னுடைய உங்க உங்கள் அவர் " +
-    "அவன் அவள் இது அது தான் யார் ஆமா ஆம் இல்லை சார் பதில் பல").split(" "),
+    "पैसे बस कूरियर वाला वाले राइडर बॉय कमाल खाना रेडी रेडि दस कारण कारन सिम सर सब बॉस पड़ी बड़ी मोड़ चढ़ चढ़ा बदल நான் " +
+    "நாங்க நாங்கள் நீ நீங்க நீங்கள் என் என்னுடைய உங்க உங்கள் அவர் அவன் அவள் இது அது தான் யார் ஆமா ஆம் இல்லை சார் பதில் பல " +
+    "ரெடி செக் பற்றி").split(" ").map(lower),
 );
 const SPEAK = new Set(
   "speaking|this side|bol raha|bol rahi|bol rha|bol rhi|बोल रहा|बोल रही|பேசுறேன்|பேசுகிறேன்|பேசறேன்|பேசுறன்|பேசுரேன்".split("|"),
@@ -180,11 +191,11 @@ export function mask(text: string, known: Known, opts: { expectAddress?: boolean
   if (addressMode) t = t.replace(/(?<!\d)\d{3} \d{3}(?!\d)/gu, (m) => ph("PIN", m)); // "400 021"
   if (phoneDigits) t = t.split(phoneDigits).join(ph("PHONE", phoneDigits));
 
-  const allow = new Set([...VOCAB, ...GENERIC, ...[known.brand, known.item].flatMap((s) => (s ? lower(s).split(/\s+/u) : []))]);
+  const allow = new Set([...VOCAB, ...GENERIC, ...[known.brand, known.item].flatMap((s) => (s ? s.split(/\s+/u).map(lower) : []))]);
   const nameParts = new Set((known.name ?? "").split(/\s+/u).filter((w) => w.length > 1).map(lower));
   const addrParts = new Set(
     [known.line1, known.landmark]
-      .flatMap((s) => (s ? lower(s).match(TOKEN) ?? [] : []))
+      .flatMap((s) => (s ? (s.match(TOKEN) ?? []).map(lower) : []))
       .filter((w) => w.length > 2 && !GENERIC.has(w)),
   );
 
@@ -193,9 +204,10 @@ export function mask(text: string, known: Known, opts: { expectAddress?: boolean
   const spelt = [...nameParts].flatMap(spell);
   const devaRes = spelt.map((us) => pattern(us, DEVA, "a?", "")).filter((re) => re !== null);
   const tamilRes = spelt.map((us) => pattern(us.at(-1) === "h" ? us.slice(0, -1) : us, TAML, "[IU]?", CASE)).filter((re) => re !== null);
-  const nativeName = (w: string) => {
+  const nativeName = (tok: string) => {
+    const w = lower(tok);
     if (!free(w)) return false;
-    const [res, key] = DEVANAGARI.test(w) ? [devaRes, devaKey(w)] : TAMIL.test(w) ? [tamilRes, tamilKey(w)] : [[], ""];
+    const [res, key] = DEVANAGARI.test(w) ? [devaRes, devaKey(tok)] : TAMIL.test(w) ? [tamilRes, tamilKey(w)] : [[], ""];
     return res.some((re) => re.test(key));
   };
   const toks = [...t.matchAll(TOKEN)].map((m) => ({ w: lower(m[0]), at: m.index, end: m.index + m[0].length }));
@@ -222,7 +234,9 @@ export function mask(text: string, known: Known, opts: { expectAddress?: boolean
       if (addressMode) return /^\d{5,7}$/u.test(tok) ? ph("PIN", tok) : ph("N", tok);
       return digits.length >= 4 ? ph("N", tok) : tok;
     }
-    if (isName || NAMES.has(w) || nameParts.has(w) || cued.has(at) || nativeName(w)) return ph("NAME", tok);
+    // A TMS name part that is also a common word ("das" is ten) counts only with a capital.
+    const namePart = nameParts.has(w) && (free(w) || /^\p{Lu}/u.test(tok));
+    if (isName || NAMES.has(w) || namePart || cued.has(at) || nativeName(tok)) return ph("NAME", tok);
     if (addrParts.has(w)) return ph("W", tok);
     if (addressMode) return allow.has(w) ? tok : ph("W", tok);
     // Outside address mode, a capitalised word mid-sentence that we don't know may be a name or a place.

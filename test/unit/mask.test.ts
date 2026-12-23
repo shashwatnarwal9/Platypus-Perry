@@ -95,6 +95,50 @@ describe("PII masking before the LLM (section 11.1)", () => {
       expect(mask(t, { name }).masked, t).toBe(t);
   });
 
+  // Fourth confirmation pass: Latin spellings the sound key still read wrong, and words it took for names.
+  it("the sound key reads ou, ow, ei, a silent e, qu, x, ड़, ज्ञ and gn the way each script writes them", () => {
+    for (const [t, name, w] of [
+      ["चौधरी जी घर पर नहीं हैं", "Ramesh Choudhary", "चौधरी"], // ou and ow are au
+      ["कौशिक जी घर पर नहीं हैं", "Koushik Roy", "कौशिक"],
+      ["சௌம்யா வீட்டில் இல்லை", "Sowmya Raman", "சௌம்யா"],
+      ["கௌதம் வீட்டில் இல்லை", "Gowtham Raj", "கௌதம்"],
+      ["शेख साहब घर पर नहीं हैं", "Imran Sheikh", "शेख"], // ei is e
+      ["ஷேக் வீட்டில் இல்லை", "Imran Sheikh", "ஷேக்"],
+      ["बोस बाबू घर पर नहीं हैं", "Ritu Bose", "बोस"], // a final e after o is silent
+      ["கிஷோர் வீட்டில் இல்லை", "Kishore Kumar", "கிஷோர்"],
+      ["राठौर जी कल मिलेंगे", "Vikram Rathore", "राठौर"],
+      ["सिद्दीकी साहब का पार्सल कल भेज दो", "Imran Siddiqui", "सिद्दीकी"], // qu is k
+      ["सक्सेना जी का पार्सल कल भेज दो", "Amit Saxena", "सक्सेना"], // x is ks as well as क्ष
+      ["अरोड़ा जी कल मिलेंगे", "Neha Arora", "अरोड़ा"], // ड़ is an r
+      ["राठौड़ जी कल मिलेंगे", "Vikram Rathore", "राठौड़"],
+      ["हेगड़े जी कल मिलेंगे", "Ravi Hegde", "हेगड़े"], // or a d
+      ["ज्ञान जी घर पर नहीं", "Gyan Prakash", "ज्ञान"], // ज्ञ is gy
+      ["प्रज्ञा घर पर नहीं है", "Pragya Jain", "प्रज्ञा"],
+      ["ஞானவேல் வீட்டில் இல்லை", "Gnanavel Murugan", "ஞானவேல்"], // gn is ஞ
+      ["நாயுடு வீட்டில் இல்லை", "Suresh Naidu", "நாயுடு"], // Tamil writes a u after ai's y
+      ["सारा का पार्सल कल भेज दो", "Sara Khan", "सारा"], // also "all", but it is how Sara is written
+      ["rahul's brother will take it tomorrow", "Rahul Verma", "rahul"], // a possessive
+      ["Rahul’s brother will take it tomorrow", "Rahul Verma", "Rahul"],
+    ] as const)
+      expect(mask(t, { name }).masked, `${w} for ${name}`).not.toContain(w);
+    expect(mask("mary's brother will take it", { line1: "Mary's Church Road" }).masked).toBe("⟦W1⟧ brother will take it");
+  });
+
+  it("ready, ten, reason, SIM, sir and all stay when the customer's name sounds like them", () => {
+    for (const [t, name] of [
+      ["कल पैसे रेडी रखूँगा", "Suresh Reddy"],
+      ["நாளைக்கு பணம் ரெடி", "Suresh Reddy"],
+      ["कल दस बजे के बाद आना", "Meena Das"],
+      ["kal das baje ke baad aana", "Meena Das"], // a name part that is a common word counts only with a capital
+      ["किसी कारण से नहीं ले पाया, कल भेज दो", "Karan Mehta"],
+      ["सिम बंद था, कल भेज दो", "Seema Gupta"],
+      ["सर, कल भेज दो", "Sara Khan"],
+      ["सब ठीक है, कल भेज दो", "Saba Ali"],
+    ] as const)
+      expect(mask(t, { name }).masked, t).toBe(t);
+    expect(mask("parcel Meena Das ke naam pe hai", { name: "Meena Das" }).masked).toBe("parcel ⟦NAME1⟧ ⟦NAME2⟧ ke naam pe hai");
+  });
+
   it("no bundled name, as the customer's name, takes a word from our own Hindi or Tamil wording", () => {
     const wording = (["hi", "ta"] as const).flatMap((lang) => TEMPLATE_IDS.map((id) => render(lang, [id]).text)).join("\n");
     for (const name of NAMES) {

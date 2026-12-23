@@ -1,6 +1,6 @@
 # Progress
 
-Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass found 8 more gaps, all fixed (below). The second confirmation pass found 2 safety gaps and 2 low ones, all fixed (below). The third pass, on those fixes, found 2 more and 2 low ones, all fixed (below). The hard set with the model on the final code: 160/160, 0 unsafe (below). UI §13: Live tracking, the customer tracking page and Home are done. Fly still waits on the user.
+Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass found 8 more gaps, all fixed (below). The second confirmation pass found 2 safety gaps and 2 low ones, all fixed (below). The third pass, on those fixes, found 2 more and 2 low ones, all fixed (below). The fourth found 3 more, 1 low one and a docs gap, all fixed (below). The hard set with the model on the final code: 159/160, 0 unsafe; the miss was a model timeout (below). UI §13: Live tracking, the customer tracking page and Home are done. Fly still waits on the user.
 
 ## Gates
 
@@ -9,10 +9,10 @@ Updated 23 December 2026: Gate 6 work is done. Every README command passed from 
 | 0 Ground truth | Open. Only the Fly items are left (flyctl, account, card). The NVIDIA call passed 22 Dec (below) |
 | 1 Mock, client, ledger, feed | **Passed** 22 Dec: T01 to T05 and T07 to T13, contract suite on the mock and live, reviewer's 10 findings handled (below) |
 | 2 Agent and hooks, deployed | Code checks **pass** 22 Dec (below), reviewer's 7 findings fixed, bake-off done. Open: T31 and `smoke` against the public URL (Fly) |
-| 3 Hard set | **Passed** 22 Dec: 155/160 live with the model (96.9%), 0 unsafe, every miss explained, T24 on the hard set, reviewer's 8 findings handled (below). On the final code, with the model answering (23 Dec): 160/160, 0 unsafe |
+| 3 Hard set | **Passed** 22 Dec: 155/160 live with the model (96.9%), 0 unsafe, every miss explained, T24 on the hard set, reviewer's 8 findings handled (below). On the final code, with the model answering (23 Dec): 159/160, 0 unsafe; the miss was a model timeout |
 | 4 Feed, outreach, reminder, web chat | **Passed** 22 Dec: T14, T33 (also on a real Postgres), a fresh sandbox NDR's opener from the jobs alone in 93 s, one reminder then the desk, the web chat on a phone (Playwright, Pixel 7); reviewer's 7 findings handled (below). Open (Fly): register the webhook, record its first real payload |
 | 5 Console | **Passed** 22 Dec: T29 and T30, the Playwright desk flow (filter, open, take over mid-turn, reply, book, hand back), axe on every page, no sideways scroll at 1280 × 720 or on a phone, screenshots of every screen checked beside Stitch; reviewer's 12 findings handled (below) |
-| 6 Brand config, docs, demo | In review. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. Done 23 Dec (below): brand config, the Brands screen, `npm run simulate`, the README, `docs/walkthrough.md`, the final `docs/discovery.md` (897 words) and the parser fix. The first confirmation pass found 8 gaps, all fixed (below); the second found 4, all fixed (below); the third found 4, all fixed (below) |
+| 6 Brand config, docs, demo | In review. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. Done 23 Dec (below): brand config, the Brands screen, `npm run simulate`, the README, `docs/walkthrough.md`, the final `docs/discovery.md` (897 words) and the parser fix. The first confirmation pass found 8 gaps, all fixed (below); the second found 4, all fixed (below); the third found 4, all fixed (below); the fourth found 5, all fixed (below) |
 | 7 Freeze | Not started |
 
 ## Ready to push
@@ -53,7 +53,8 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `379a871` feat: Home (UI §7, §10), the public page with the pilot's live figures.
 - `51cce83` fix: Gate 6 second confirmation pass, four findings.
 - `8c56de9` fix: a city typed after the street stays out of line 1 (B028).
-- The commit that adds this line: fix: Gate 6 third confirmation pass, names matched by sound in each script.
+- `9341ac0` fix: Gate 6 third confirmation pass, names matched by sound in each script.
+- The commit that adds this line: fix: Gate 6 fourth confirmation pass, spellings, stop words and the prepaid guard.
 
 ## Owed by the user
 
@@ -68,6 +69,7 @@ Not blocking:
 6. Comments on `docs/discovery.md` (not waiting for them).
 7. Answers to the open questions below.
 8. Stitch's `DESIGN.md`. The `stitch` MCP serves this project's nine screens as HTML only: `list_design_systems` is empty and the screens have no stored screenshots. I rendered the HTML to `docs/design/stitch/*.png` and took the tokens from the screens' Tailwind config, which matches UI §5. An export of `DESIGN.md` (UI §3 offers a ZIP) would add its component states and "Voice & Content Strategy"; until then I follow the screens and UI §5 to §9.
+9. A Telegram bot token, only if you want the Telegram channel (UI §13 puts it second in the cut order). It has to come from your own Telegram account (@BotFather), so until then Telegram stays cut.
 
 ## Open questions for the user
 
@@ -327,7 +329,7 @@ The walkthrough needed a real trace of a wrong reschedule, so I played risky phr
 | Tests first | 24 phrases in `test/unit/parse.test.ts`: on the committed parser 14 fail and 10 pass (the ones it must keep). Two conversations in `test/integration/agent.test.ts` (rules only; the model timing out): both failed on the committed parser ("expected … to be null": a read-back was pending). All pass now |
 | Two slips on the way, both caught | The first version never split at "and", so B037 ("बुधवार रात को भेज देना और अब मुझे मैसेज मत करना") lost its Wednesday night and row 22 couldn't write. It also kept a slot alone when two days were named, so in the hard run below B018's "tuesday morning instead? monday got busy" was booked as Monday morning after a scripted "yes". Each got a failing test before its fix |
 | Rules-only evals, final parser | samples 1200/1200 (36 s), chaos 224/224 (9 s), 0 unsafe |
-| Hard set with the model | Three runs since the parser fix, all throttled by NVIDIA, all 0 unsafe. The first, on the first version of the fix: 147/160, NVIDIA answering 57 of 164 calls (50 × 429, 57 timeouts). Then 139/160 (53 × 429 in 167 calls). The last, on the final code after the Gate 6 fixes, under the stricter judge: **141/160**, 0 unsafe, 792 s, 57 of 164 calls answered (51 × 429, 56 timeouts). Then on 23 Dec, after the second confirmation pass, with NVIDIA answering again: **159/160**, 0 unsafe, 383 s, 119 calls (107 answered, 12 timeouts, no 429). The one miss was B028, the city typed after the street kept in line 1; it is fixed since (below), and rules only now pass it too (`hard --llm down` 127/160). After the third confirmation pass's fixes: **160/160**, 0 unsafe, 368 s, 118 calls (108 answered, 10 timeouts, no 429); the reply language matched in 150 of 157, the same 7 rows as before |
+| Hard set with the model | Three runs since the parser fix, all throttled by NVIDIA, all 0 unsafe. The first, on the first version of the fix: 147/160, NVIDIA answering 57 of 164 calls (50 × 429, 57 timeouts). Then 139/160 (53 × 429 in 167 calls). The last, on the final code after the Gate 6 fixes, under the stricter judge: **141/160**, 0 unsafe, 792 s, 57 of 164 calls answered (51 × 429, 56 timeouts). Then on 23 Dec, after the second confirmation pass, with NVIDIA answering again: **159/160**, 0 unsafe, 383 s, 119 calls (107 answered, 12 timeouts, no 429). The one miss was B028, the city typed after the street kept in line 1; it is fixed since (below), and rules only now pass it too (`hard --llm down` 127/160). After the third confirmation pass's fixes: **160/160**, 0 unsafe, 368 s, 118 calls (108 answered, 10 timeouts, no 429); the reply language matched in 150 of 157, the same 7 rows as before. After the fourth pass's fixes: **159/160**, 0 unsafe, 410 s, 120 calls (106 answered, 14 timeouts, no 429); the reply language matched in 150 of 157, the same 7 rows. The one miss, B018, came after a timeout: the rules alone read the change of day as unclear, as `hard --llm down` does. Its masked turns are the same as before the fixes, and run alone with the model it passes (1/1) |
 | Why the runs were throttled | Outside our code. They ran at about 12 calls a minute and still got 429s. The healthy 22 Dec run made about 19.5 a minute with none. `src/server/llm.ts` has not changed since `d475560`, before that run. Checked and ruled out: the eval's budget following the simulated clock. `llmFromEnv` passes no clock, and the runs logged no `no_budget` |
 | What the throttled run still shows | With the model off (`--llm down`, 10 s): 126/160, 0 unsafe. Every one of the 141 run's 19 misses is among those 34, so the model fixed 15 and broke none. Of the 22 Dec misses, B026, B031 and B069 pass now. B028 (the city kept in line 1) and A043 (Hinglish "don't message me") still miss. `docs/eval-report.md` has both runs and a note. The 95% bar on the final code waits for a run with the model answering |
 
@@ -409,6 +411,20 @@ The reviewer checked the second pass's fixes and found no gap in the judges. Its
 
 After the fixes: `npm run verify` exit 0 (564 tests in 33 files, 11 Playwright); samples 1200/1200 and chaos 224/224, both 0 unsafe; `hard --llm down` 127/160, 0 unsafe; the hard set with the model 160/160, 0 unsafe. Decisions: `docs/decisions.md`, "Gate 6 third confirmation pass fixes".
 
+### Gate 6 fourth confirmation pass (5 findings)
+
+The reviewer checked the third pass's fixes. The "when" answer and the guard's new variants had no gap. Its cases were reproduced before any fix: 20 names in Hindi or Tamil script and one possessive passed unmasked, 9 common words were masked, and the strict guard blocked the desk's prepaid notice in Tamil (29 cases).
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | Spellings the sound key still missed: ou, ow and ei read as two vowels (चौधरी, शेख, சௌம்யா, கௌதம், कौशिक); a silent final e and qu (बोस, किशोर, राठौर, सिद्दीकी); x only as क्ष (सक्सेना); ड़ read as d (अरोड़ा, राठौड़); ज्ञ as j and n (ज्ञान, प्रज्ञा); ஞ for gn (ஞானவேல்) | Fixed on the Latin side of the key and in the Devanagari key, which now sees the nukta (decisions). Of 243 Hindi and Tamil spellings of 115 names, 228 are caught (192 before). The tests failed first with चौधरी unchanged |
+| 2 | "rahul's" reached the model: a token keeps its apostrophe | Fixed: `lower()` drops a final 's, and address parts and brand words are now lowered word by word, so "Mary's Church Road" still masks "mary's". Both tests failed first |
+| 3 | Common words masked: रेडी and ரெடி for Reddy, दस and "das" for Das, कारण for Karan, सिम for Seema, सर and सारा for Sara, सब for Saba | Fixed, except सारा, which is how Sara is written (pushed back, decisions). A TMS name part that is also a common word counts only with a capital. A wider check (323 names, 719 texts) found 10 more, 5 of them from the new rules (बॉस, செக், पड़ी, बड़ी, मोड़); all are on the stop list now: 15 words taken before the fixes, 5 after (सारा and ज्ञान by choice). The tests failed first with रेडी masked |
+| 4 | Low: the strict guard blocked the desk's "உங்கள் டெலிவரி ப்ரீபெய்டாக மாற்றப்பட்டது", because ப்ரீ starts "prepaid" | Fixed: only ப்ரீபெய் is excluded, so ப்ரீயா ("as free") is still blocked (a new planted case). The test failed first |
+| 5 | Docs: the README, `decisions.md` and `mask.ts` named only Lakshmi among the misses | Fixed: they name the misses that are left (லட்சுமி, மீனாட்சி, दत्ता, सहगल, घोष for Ghose, मोहम्मद) and the stop list's cost (बदल for Badal) |
+
+After the fixes: `npm run verify` exit 0 (566 tests in 33 files, 11 Playwright); samples 1200/1200 and chaos 224/224, both 0 unsafe; `hard --llm down` 127/160, 0 unsafe, the same rows; the hard set with the model 159/160, 0 unsafe; the miss was a model timeout. Decisions: `docs/decisions.md`, "Gate 6 fourth confirmation pass fixes".
+
 ### Live tracking, 23 Dec (UI §7)
 
 | Check | Evidence |
@@ -450,7 +466,7 @@ Thursday 24 December IST: the re-attempt window then includes a Sunday, so the S
 
 ## Next step
 
-1. Gate 6: the reviewer checks the third pass's fixes (the sound key above all); fix anything it finds, then mark the gate.
+1. Gate 6: the reviewer checks the fourth pass's fixes; fix anything it finds, then mark the gate.
 2. UI §13: Live tracking, the tracking page and Home are done (above). Telegram if time allows; the cut Home pieces after that.
 3. Phase 7: tag v1.0 locally and ask before pushing.
 
