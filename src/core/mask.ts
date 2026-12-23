@@ -231,6 +231,15 @@ export function mask(text: string, known: Known, opts: { expectAddress?: boolean
     const [res, key] = DEVANAGARI.test(w) ? [devaRes, devaKey(tok)] : TAMIL.test(w) ? [tamilRes, tamilKey(w)] : [[], ""];
     return res.some((re) => re.test(key));
   };
+  // A word that is a name: on the bundled list, a TMS name part, either with an ending, or the TMS name in script. A
+  // name part that is also a common word counts only with a capital (or a cue, below), and a word of ours is never split
+  // into a name and an ending. Right after the hour, mani is o'clock ("5 manikku"), not Mani's.
+  const nameWord = (tok: string, hour: boolean) => {
+    const w = lower(tok);
+    const open = /^\p{Lu}/u.test(tok) || (free(w) && !COMMON.has(w) && !hour);
+    const bs = open ? stems(w) : [];
+    return NAMES.has(w) || (nameParts.has(w) && open) || bs.some((s) => NAMES.has(s) || nameParts.has(s)) || nativeName(tok);
+  };
   const toks = [...t.matchAll(TOKEN)].map((m) => ({ w: lower(m[0]), at: m.index, end: m.index + m[0].length }));
   const tk = (i: number) => toks[i] ?? { w: "", at: t.length, end: t.length };
   const ws = (i: number) => i >= 0 && i + 1 < toks.length && /^\s+$/u.test(t.slice(tk(i).end, tk(i + 1).at)); // only spaces to the next token
@@ -255,13 +264,10 @@ export function mask(text: string, known: Known, opts: { expectAddress?: boolean
       if (addressMode) return /^\d{5,7}$/u.test(tok) ? ph("PIN", tok) : ph("N", tok);
       return digits.length >= 4 ? ph("N", tok) : tok;
     }
-    // A TMS name part that is also a common word counts only with a capital, a cue or an ending, and a word of ours is
-    // never split into a name and an ending. Right after the hour, mani is o'clock ("5 manikku"), not Mani's.
     const hour = /^mani(?:kku|ku)?$/u.test(w) && /\d\s*$/u.test(before);
-    const open = /^\p{Lu}/u.test(tok) || (free(w) && !COMMON.has(w) && !hour);
-    const bs = open ? stems(w) : [];
-    const namePart = (nameParts.has(w) && open) || bs.some((s) => nameParts.has(s));
-    if (isName || NAMES.has(w) || bs.some((s) => NAMES.has(s)) || namePart || cued.has(at) || nativeName(tok)) return ph("NAME", tok);
+    // A slash or hyphen keeps a token whole ("rahul/priya", "ravi-anna"), so each part is tried as a word too.
+    const parts = /[/-]/u.test(tok) ? tok.split(/[/-]/u) : [];
+    if (isName || nameWord(tok, hour) || parts.some((p) => nameWord(p, false)) || cued.has(at)) return ph("NAME", tok);
     if (addrParts.has(w)) return ph("W", tok);
     if (addressMode) return allow.has(w) ? tok : ph("W", tok);
     // Outside address mode, a capitalised word mid-sentence that we don't know may be a name or a place.

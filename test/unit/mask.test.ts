@@ -193,6 +193,20 @@ describe("PII masking before the LLM (section 11.1)", () => {
     expect(mask("kal das baje ke baad aana", { name: "Meena Das" }).masked).toBe("kal das baje ke baad aana");
   });
 
+  it("a name joined to another word by a slash or hyphen is masked, in each script, and joined ordinary words stay", () => {
+    for (const [t, name, w] of [
+      ["parcel rahul/priya kisi ko bhi de dena", "Rahul Verma", "rahul/priya"],
+      ["Rahul-Priya kisi ko bhi de dena", "Rahul Verma", "Rahul-Priya"], // at the start, where a capital alone counts for nothing
+      ["gokul-anna kitta kudunga", "Gokul Raj", "gokul-anna"],
+      ["राहुल/प्रिया को दे देना", "Rahul Verma", "राहुल/प्रिया"],
+      ["ராகுல்-அண்ணா கிட்ட கொடுங்க", "Rahul Verma", "ராகுல்-அண்ணா"],
+    ] as const)
+      expect(mask(t, { name }).masked, w).not.toContain(w);
+    for (const t of ["re-attempt kal karna", "t-shirt ka size galat hai", "kal das-baje ke baad", "drop-off point pe rakh do"])
+      expect(mask(t, { name: "Meena Das" }).masked, t).toBe(t);
+    expect(mask("das-ji ko de dena", { name: "Meena Das" }).masked).toBe("⟦NAME1⟧ ko de dena");
+  });
+
   it("a name part that is also a common word is still masked before \"bol raha\" and after \"my name is\"", () => {
     expect(mask("main meena das bol rahi hoon, kal bhej do", { name: "Meena Das" }).masked).toBe("main ⟦NAME1⟧ ⟦NAME2⟧ bol rahi hoon, kal bhej do");
     expect(mask("my name is rina kar, kal bhej do", { name: "Rina Kar" }).masked).toBe("my name is ⟦NAME1⟧ ⟦NAME2⟧, kal bhej do");

@@ -1,6 +1,6 @@
 # Progress
 
-Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass found 8 more gaps, all fixed (below). The second confirmation pass found 2 safety gaps and 2 low ones, all fixed (below). The third pass, on those fixes, found 2 more and 2 low ones, all fixed (below). The fourth found 3 more, 1 low one and a docs gap, all fixed (below). The fifth found 2 regressions from those fixes (one low), 3 older gaps and 2 low ones, all fixed (below). The sixth found no regression and 2 older gaps, fixed with a README-named one and 2 wording nits (below). The seventh found no regression and 3 gaps (README endings, a Tamil clock word masked as a name, a parser gap), all fixed (below). The eighth found a regression from the seventh's stop-list fix (the cues skipped mani and anju) and a step back on the customer's own name, both fixed (below). The hard set with the model on the final code: 159/160, 0 unsafe; the miss was a model timeout (below). UI §13: Live tracking, the customer tracking page and Home are done. Fly still waits on the user.
+Updated 23 December 2026: Gate 6 work is done. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. The README, the walkthrough and the final discovery note are written. The reviewer's confirmation pass found 8 more gaps, all fixed (below). The second confirmation pass found 2 safety gaps and 2 low ones, all fixed (below). The third pass, on those fixes, found 2 more and 2 low ones, all fixed (below). The fourth found 3 more, 1 low one and a docs gap, all fixed (below). The fifth found 2 regressions from those fixes (one low), 3 older gaps and 2 low ones, all fixed (below). The sixth found no regression and 2 older gaps, fixed with a README-named one and 2 wording nits (below). The seventh found no regression and 3 gaps (README endings, a Tamil clock word masked as a name, a parser gap), all fixed (below). The eighth found a regression from the seventh's stop-list fix (the cues skipped mani and anju) and a step back on the customer's own name, both fixed (below). The ninth found no regression and 2 small older items (a name joined by / or -, a README word), both fixed (below). The hard set with the model on the final code: 159/160, 0 unsafe; the miss was a model timeout (below). UI §13: Live tracking, the customer tracking page and Home are done. Fly still waits on the user.
 
 ## Gates
 
@@ -12,7 +12,7 @@ Updated 23 December 2026: Gate 6 work is done. Every README command passed from 
 | 3 Hard set | **Passed** 22 Dec: 155/160 live with the model (96.9%), 0 unsafe, every miss explained, T24 on the hard set, reviewer's 8 findings handled (below). On the final code, with the model answering (23 Dec): 159/160, 0 unsafe; the miss was a model timeout |
 | 4 Feed, outreach, reminder, web chat | **Passed** 22 Dec: T14, T33 (also on a real Postgres), a fresh sandbox NDR's opener from the jobs alone in 93 s, one reminder then the desk, the web chat on a phone (Playwright, Pixel 7); reviewer's 7 findings handled (below). Open (Fly): register the webhook, record its first real payload |
 | 5 Console | **Passed** 22 Dec: T29 and T30, the Playwright desk flow (filter, open, take over mid-turn, reply, book, hand back), axe on every page, no sideways scroll at 1280 × 720 or on a phone, screenshots of every screen checked beside Stitch; reviewer's 12 findings handled (below) |
-| 6 Brand config, docs, demo | In review. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. Done 23 Dec (below): brand config, the Brands screen, `npm run simulate`, the README, `docs/walkthrough.md`, the final `docs/discovery.md` (897 words) and the parser fix. The first confirmation pass found 8 gaps, all fixed (below); the second found 4, all fixed (below); the third found 4, all fixed (below); the fourth found 5, all fixed (below); the fifth found 7, all fixed (below); the sixth found no regression, 2 older gaps and 3 smaller items, all fixed (below); the seventh found no regression and 3 gaps, all fixed (below); the eighth found 1 regression and 1 step back, both fixed (below) |
+| 6 Brand config, docs, demo | In review. Every README command passed from a clean clone. The reviewer's 11 findings are fixed, each with a test that failed first. Done 23 Dec (below): brand config, the Brands screen, `npm run simulate`, the README, `docs/walkthrough.md`, the final `docs/discovery.md` (897 words) and the parser fix. The first confirmation pass found 8 gaps, all fixed (below); the second found 4, all fixed (below); the third found 4, all fixed (below); the fourth found 5, all fixed (below); the fifth found 7, all fixed (below); the sixth found no regression, 2 older gaps and 3 smaller items, all fixed (below); the seventh found no regression and 3 gaps, all fixed (below); the eighth found 1 regression and 1 step back, both fixed (below); the ninth found no regression and 2 small items, both fixed (below) |
 | 7 Freeze | Not started |
 
 ## Ready to push
@@ -58,7 +58,8 @@ Nothing has been pushed. Branch `main`, all local, waiting for the user's yes (t
 - `c3cf5c8` fix: Gate 6 fifth confirmation pass, name endings, cues and three spellings.
 - `de2b23d` fix: Gate 6 sixth confirmation pass, every Tanglish split and k-final Tamil names.
 - `0734ae2` fix: Gate 6 seventh confirmation pass, Tanglish endings and Tamil clock words.
-- The commit that adds this line: fix: Gate 6 eighth confirmation pass, the cues see common words again.
+- `02b5929` fix: Gate 6 eighth confirmation pass, the cues see common words again.
+- The commit that adds this line: fix: Gate 6 ninth confirmation pass, names joined by a slash or hyphen.
 
 ## Owed by the user
 
@@ -482,6 +483,17 @@ The reviewer found the seventh pass sound apart from these two. It traced the re
 
 After the fixes: `npm run verify` exit 0 (571 tests in 33 files, 11 Playwright); samples 1200/1200 and chaos 224/224, both 0 unsafe; `hard --llm down` 127/160, 0 unsafe, the same rows. The hard set's masked turns are the same as at `de2b23d`, so the model run (159/160, 0 unsafe) stands. A clean clone of `0734ae2` passed every README command but the probe (below). Decisions: `docs/decisions.md`, "Gate 6 eighth confirmation pass fixes".
 
+### Gate 6 ninth confirmation pass (no regression; 2 small items)
+
+The reviewer found both eighth-pass fixes sound, with no regression. It said that with item 1 fixed, nothing but README-named limits is left.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | Older: a name joined to another word by / or - was one token that matched nothing, so it reached the model ("parcel rahul/priya kisi ko bhi de dena", "Rahul/Priya" at the start) | Fixed: the name checks are one function, tried on the whole token and on each part. Also masked now: rahul-sir, gokul-anna, राहुल/प्रिया, ராகுல்-அண்ணா. The test failed first with "rahul/priya" kept |
+| 2 | README said mani stays "right after the hour"; the code checks for a digit | Fixed: the README says a digit |
+
+After the fixes: `npm run verify` exit 0 (572 tests in 33 files, 11 Playwright); samples 1200/1200 and chaos 224/224, both 0 unsafe; `hard --llm down` 127/160, 0 unsafe, the same rows. The hard set's masked turns are the same as at `de2b23d`, so the model run (159/160, 0 unsafe) stands. Decisions: `docs/decisions.md`, "Gate 6 ninth confirmation pass fixes".
+
 ### Clean clone of 0734ae2, 23 Dec
 
 A fresh `git clone` into a scratch folder, with a throwaway Postgres 17 and two new sandbox tenants. All passed:
@@ -538,7 +550,7 @@ Thursday 24 December IST: the re-attempt window then includes a Sunday, so the S
 
 ## Next step
 
-1. Gate 6: the reviewer checks the eighth pass's fixes; fix anything it finds, then mark the gate.
+1. Gate 6: the reviewer checks the ninth pass's fixes; `npm ci`, `npm run verify` and `npm run probe` from a fresh clone of the final commit; then mark the gate.
 2. UI §13: Live tracking, the tracking page and Home are done (above). Telegram if time allows; the cut Home pieces after that.
 3. Phase 7: tag v1.0 locally and ask before pushing.
 
