@@ -1,6 +1,6 @@
 // UI §6 timeline notes, the Why panel (section 12) and the "TMS CONFIRMED" stamp. Notes come from the stored
 // timeline events, so the console, the report and Try it tell the same story.
-import type * as React from "react";
+import * as React from "react";
 import { LANG_LABEL, type LiveFeedItem, REASON_LABEL, type ConversationView, type OpView, type Why, whyPanels } from "../../core/view";
 import { cn } from "../lib/utils";
 import { day, when } from "../lib/time";
@@ -215,9 +215,27 @@ export function WhyPanel({ why }: { why: Why }) {
   );
 }
 
+// Its own scroll box, so a long story doesn't stretch the page: at most 75% of the screen, or as tall as the page
+// makes room for. It opens at the latest note and follows new ones, unless the reader has scrolled up. Focusable, so a
+// keyboard can scroll it; the padding keeps the cards' hard shadows inside the box.
 export function Timeline({ notes, className }: { notes: Note[]; className?: string }) {
+  const box = React.useRef<HTMLOListElement>(null);
+  const atEnd = React.useRef(true);
+  React.useLayoutEffect(() => {
+    if (box.current && atEnd.current && notes.length > 0) box.current.scrollTop = box.current.scrollHeight;
+  }, [notes.length]);
   return (
-    <ol className={cn("flex flex-col gap-2", className)} aria-label="Timeline">
+    <ol
+      ref={box}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must take focus, or a keyboard can't scroll it (WCAG 2.1.1, axe's scrollable-region-focusable)
+      tabIndex={0}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+      }}
+      className={cn("flex max-h-[75dvh] min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1 pb-1", className)}
+      aria-label="Timeline"
+    >
       {notes.map((n) => (
         <TimelineNote key={n.id} n={n} />
       ))}

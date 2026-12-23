@@ -132,9 +132,9 @@ function ConversationBody({ v, me }: { v: ConversationView; me: Me }) {
             <DeskActions v={v} mine={mine} closed={closed} open={setDialog} />
           </div>
         </div>
-        <section aria-label="Timeline" className="flex flex-col gap-3 lg:col-start-2 xl:col-start-3 xl:row-start-1">
+        <section aria-label="Timeline" className="flex flex-col gap-3 lg:col-start-2 xl:col-start-3 xl:row-start-1 xl:h-[680px]">
           <h2 className="font-hand text-hand-md">Timeline</h2>
-          <Timeline notes={notes} />
+          <Timeline notes={notes} className="xl:max-h-none" />
         </section>
       </div>
       <Actions v={v} open={dialog} onClose={() => setDialog(null)} act={(body) => api(`/api/console/conversations/${v.id}/actions`, body).finally(refresh)} />

@@ -93,7 +93,7 @@ export function TryIt() {
           </PinnedNote>
         </div>
         <Phone id={id} />
-        <section aria-label="This test, live" className="flex flex-col gap-3">
+        <section aria-label="This test, live" className="flex flex-col gap-3 lg:h-[720px]">
           <h2 className="font-hand text-hand-md">This test, live</h2>
           {id ? <LiveTimeline id={id} /> : <Empty title="No test yet">Create a fresh sandbox NDR to start.</Empty>}
         </section>
@@ -154,5 +154,5 @@ function LiveTimeline({ id }: { id: string }) {
   const q = useConversation(id);
   if (q.isPending) return <Loading rows={5} />;
   if (q.isError) return <ErrorState error={q.error} retry={() => q.refetch()} />;
-  return <Timeline notes={buildNotes(q.data)} />;
+  return <Timeline notes={buildNotes(q.data)} className="lg:max-h-none" />;
 }

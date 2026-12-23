@@ -417,3 +417,38 @@ test("the first load is under 350 KB of gzipped JS (UI §11)", () => {
   expect(files.length).toBeGreaterThan(0);
   expect(kb).toBeLessThan(350);
 });
+
+// The timeline scrolls in its own box (the user's ask, 24 Dec): beside the chat it ends where the chat ends, it opens
+// at the latest note, and a keyboard can reach it to scroll.
+test("the timeline scrolls in its own box, level with the chat or the phone, opened at the latest note", async ({ page }) => {
+  await signedIn(page);
+  const measure = (list: Locator) =>
+    list.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight, top: Math.ceil(el.scrollTop), bottom: Math.round(el.getBoundingClientRect().bottom), tab: el.tabIndex }));
+  const bottomOf = async (l: Locator) => {
+    const b = await l.boundingBox();
+    return Math.round((b?.y ?? 0) + (b?.height ?? 0));
+  };
+
+  // A conversation of its own with a dozen notes and a Why panel, taller than the 680 px chat.
+  const n = w.mock.addNdr(w.liveKey, { reason_code: "CUSTOMER_NOT_REACHABLE", customer: { name: "Long Timeline", phone: "9000066666", preferred_language: "en" } });
+  await poll({ db: w.db, tms: w.engine.tms(w.live), tenantId: w.live.id, now: w.now });
+  const s = await startConversation(w.engine, w.live, n.awb, "live");
+  if (!s.ok) throw new Error(`start failed: ${s.status}`);
+  for (const text of ["hello", "who is this?", "what happened to my parcel", "ok", "tomorrow evening", "yes"]) await handleInbound(w.engine, s.conversationId, text);
+  await page.goto(`${base}/c/${s.conversationId}`);
+  const list = page.getByRole("list", { name: "Timeline" });
+  await expect(list.getByRole("listitem").last()).toBeVisible();
+  const m = await measure(list);
+  expect(m.scroll).toBeGreaterThan(m.client);
+  expect(m.top + m.client).toBeGreaterThanOrEqual(m.scroll - 1);
+  expect(m.bottom).toBe(await bottomOf(page.getByRole("region", { name: "Chat" })));
+  expect(m.tab).toBe(0);
+
+  // Try it: level with the phone, however few notes there are yet.
+  const made = await page.request.post(`${base}/api/console/try`, { data: { reason: "CUSTOMER_NOT_REACHABLE", language: "en" } });
+  expect(made.status()).toBe(200);
+  await page.goto(`${base}/try?c=${(await made.json()).id}`);
+  const tryList = page.getByRole("list", { name: "Timeline" });
+  await expect(tryList.getByRole("listitem").first()).toBeVisible();
+  expect((await measure(tryList)).bottom).toBe(await bottomOf(page.locator(".rounded-phone")));
+});
