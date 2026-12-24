@@ -30,7 +30,8 @@ On the branch `feat/voice-calls`, after that docs commit, not pushed and not dep
 - `ae5263f` fix: the page stays put when a message lands; a TMS-confirmed return counts; the feed keeps each message's language; under 1 min.
 - `8d1b6ca` chore: ignore video, audio and prompt files.
 - `14b8348` feat: Ring Rescue: one phone call for customers who haven't replied.
-- The commit that adds this list.
+- `03808dc` docs: Ring Rescue's local call; the keypad tones that don't arrive.
+- The commit that adds this line: docs: the call booked by phone on this machine; keys held after the menu.
 
 ## Owed by the user
 
@@ -568,7 +569,13 @@ Done 24 December, 00:10 to 00:14 IST (18:40 UTC on the 23rd), when the window he
 - `npm run verify`, exit 0 on the code of `14b8348`: lint, both typechecks, 625 tests in 38 files, the build, 22 Playwright tests (48.9 s). After the docs edits, the README and discovery tests: 4 passed.
 - The feasibility call, 17:30 IST: Twilio fetched the call's TwiML through its proxy (`TwilioProxy/1.1`) with no `X-Twilio-Signature`; the status callback was signed, and the signature checked. The one gather came back with no digits; the call lasted 22 s.
 - A real call from the app on this machine, 19:04 IST. A fresh sandbox tenant (production's tenant and its rate limit untouched), a local Postgres 17, a temporary cloudflared tunnel, `VOICE_TRIAL_UNSIGNED=true`, outreach off. **Add a test person** with Fast timing at 19:04:09: the opener at once, the reminder at 19:04:41, then Queued, Dialling 19:05:12, Ringing 19:05:15, Answered and Menu played 19:05:25, No key pressed at 19:05:56 and again at 19:06:18, Call ended (0:58) at 19:06:23, and the desk has it ("Needs a person"). The full test number was on no page; the card shows it masked. Twilio's record: completed, 58 s, no notifications. Its request log gave 404 and Voice Insights 401 ("not available on a Trial account").
-- **Keys don't arrive.** You pressed keys on both calls; Twilio sent `Digits` empty each time. The menu is spoken inside the Gather (`numDigits="1" timeout="8" actionOnEmptyResult="true"`), so a key pressed during the speech counts. Twilio's India guidelines give outbound RFC 2833 DTMF as "Yes (Not guaranteed)". It points at the route from the US trial number to your phone, not the app. Open: Next step.
+- **Keys.** You pressed keys on both of those calls, and Twilio sent `Digits` empty each time, with no error. On a third call at 19:15 (Fast timing again, the full test number on no page) you waited for the menu to end, then held each key for a second:
+  - Dialling at 19:15:58, Ringing at 19:16:02, Answered at 19:16:08.
+  - At 19:16:32, "Pressed 1: tomorrow evening" and the read-back "Fri 25 Dec, evening".
+  - At 19:16:40, "Pressed 1: confirmed" and "Booked (TMS confirmed)": attempt 1, HTTP 200 in 100 ms.
+  - At 19:16:46, "Call ended (0:39)", with the timer frozen at 00:39.
+
+  Twilio's India guidelines give outbound RFC 2833 DTMF as "Yes (Not guaranteed)". It isn't known whether the timing or the hold fixed it (README, Known limits). Afterwards the tunnel, the local app and the local Postgres were stopped, and the tunnel's binary and the run's env file were deleted.
 
 ## Next step
 
@@ -577,4 +584,4 @@ Done 24 December, 00:10 to 00:14 IST (18:40 UTC on the 23rd), when the window he
 3. ~~The 5 conversations still held on production~~ Handed back at 07:04 UTC on 24 Dec, at your word, through the console's own route: each answered 200, is with the bot, and has a hand-back in its timeline and the audit log under a desk's name. None is held now. Three of them read Returned: your sign-in confirmed those returns through the desk at 05:11 UTC, and the Needs a person flag had shown over them. The hand-back writes nothing to the TMS.
 4. ~~Telegram~~ Deployed 24 Dec (`e771959`, `ce4875e`). One check needs you: on the Customers page, pick a customer or **Make a test parcel**, scan **Continue on Telegram** with your phone, press **Start**, then reply `kal shaam`. The bot's last message should arrive within a few seconds, then the read-back, and both should show in the phone on the page and in the desk's timeline ("Continued on Telegram"). The logs show a Telegram link at 08:37:46 UTC on 24 Dec, not mine, with the bot's message sent 2 s later: if that was you, say what you saw and this is done. The cut Home pieces stay cut.
 5. After you submit: revoke the Telegram token with @BotFather and regenerate the NVIDIA key, since both were pasted in the chat. The same goes for the Twilio auth token: part of it was printed once in this session.
-6. Ring Rescue: your keypad tones don't reach Twilio (Ring Rescue, above); that's settled with you first. Then, each at your yes: staging the Twilio secrets, the deploy (it restarts the 24-hour run) and the pushes. The recordings come after the deploy.
+6. Ring Rescue: the real call works on this machine (Ring Rescue, above). Each needs your yes: staging the Twilio secrets on Fly, the deploy (it restarts the 24-hour run) and the pushes. The recordings come after the deploy.
