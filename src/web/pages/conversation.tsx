@@ -4,7 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CalendarDays, FileText, MapPin, Wallet } from "lucide-react";
 import * as React from "react";
-import { LANG_LABEL, type ConversationView, REASON_LABEL, RTO_REASONS, trackerSteps } from "../../core/view";
+import { LANG_LABEL, type ConversationView, REASON_LABEL, RTO_REASONS, SOURCE_LABEL, trackerSteps } from "../../core/view";
 import type { Me } from "../App";
 import { Composer, DeskBanner, Thread } from "../components/chat";
 import { ErrorState, Loading } from "../components/states";
@@ -18,7 +18,7 @@ import { Input } from "../components/ui/input";
 import { Kbd } from "../components/ui/kbd";
 import { Label } from "../components/ui/label";
 import { NativeSelect, NativeSelectOption } from "../components/ui/native-select";
-import { api, errorText } from "../lib/api";
+import { ApiError, api, errorText } from "../lib/api";
 import { Link, lastUrl } from "../lib/router";
 import { day, rupees } from "../lib/time";
 
@@ -85,7 +85,7 @@ function ConversationBody({ v, me }: { v: ConversationView; me: Me }) {
         <LangTag lang={v.language} />
         <PhaseTag phase={v.display} />
         <CategoryTag>{v.brand}</CategoryTag>
-        {v.source !== "live" && <Badge tone="sunken">{v.source}</Badge>}
+        {v.source !== "live" && <Badge tone="sunken">{SOURCE_LABEL[v.source]}</Badge>}
         <Button asChild className="ml-auto">
           <Link to={`/c/${v.id}/report`}>
             <FileText aria-hidden />
@@ -120,7 +120,7 @@ function ConversationBody({ v, me }: { v: ConversationView; me: Me }) {
           </div>
         </section>
         <div className="flex flex-col gap-6">
-          <Shipment v={v} me={me} />
+          <Shipment v={v} />
           <div className="flex flex-col gap-3">
             {mine ? (
               <Button variant="secondary" onClick={handBack}>
@@ -145,14 +145,27 @@ function ConversationBody({ v, me }: { v: ConversationView; me: Me }) {
   );
 }
 
-function Shipment({ v, me }: { v: ConversationView; me: Me }) {
+function Shipment({ v }: { v: ConversationView }) {
   const [shown, setShown] = React.useState<{ name: string; phone: string; address: string } | null>(null);
-  const [err, setErr] = React.useState<string | null>(null);
+  const [err, setErr] = React.useState<React.ReactNode>(null);
   const reveal = async () => {
     try {
       setShown(await api(`/api/console/conversations/${v.id}/reveal`, {}));
     } catch (e) {
-      setErr(errorText(e));
+      // The console needs no sign-in, but a customer's details do: offer it, and come back here after.
+      const signIn = e instanceof ApiError && e.code === "OPS_PASSWORD";
+      setErr(
+        signIn ? (
+          <>
+            {e.message}{" "}
+            <Link to={`/signin?next=${encodeURIComponent(location.pathname)}`} className="font-semibold text-blue underline underline-offset-4">
+              Sign in
+            </Link>
+          </>
+        ) : (
+          errorText(e)
+        ),
+      );
     }
   };
   const rows: [string, React.ReactNode][] = [
@@ -169,7 +182,7 @@ function Shipment({ v, me }: { v: ConversationView; me: Me }) {
     <section aria-label="Shipment" className="rounded-md border-2 border-ink bg-surface-card p-6 shadow-hard">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-headline text-headline-md">Shipment</h2>
-        {!me.demo && !shown && (
+        {!shown && (
           <Button variant="link" size="sm" onClick={reveal} title="Shows the phone and address; the audit log records it">
             Reveal
           </Button>

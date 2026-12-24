@@ -2,7 +2,7 @@
 
 When a courier can't deliver a parcel, the TMS raises a non-delivery report (NDR). This service messages the customer within minutes, in their own language, finds out what went wrong, writes the fix to the TMS once the customer says yes, and hands the hard cases to the desk. It was built for Dellivery's pilot: 2,000 NDRs a day, a 31% return rate, and a 40-person desk that can't call everyone.
 
-**Live:** `https://dellivery-ndr-rescue.fly.dev`, one Machine in Singapore. On the console's sign-in page, **Demo access** needs no password.
+**Live:** `https://dellivery-ndr-rescue.fly.dev`, one Machine in Singapore. The console opens without signing in.
 
 ## What it does
 
@@ -17,13 +17,13 @@ When a courier can't deliver a parcel, the TMS raises a non-delivery report (NDR
 
 ## Demo, in five minutes
 
-1. Open the home page and choose **Try the demo** (or `/signin`, then **Demo access**).
+1. Open the home page and choose **Try it**. There is no sign-in: you work as the desk, with every action.
 2. **Try it.** Pick *Not reachable* and *Tamil*, then **Create a fresh sandbox NDR**. In the phone, reply `நாளை மாலை` ("tomorrow evening"). The bot reads the day and slot back in Tamil. Reply `ஆம்` ("yes"), and the timeline shows the re-attempt booked and confirmed by the TMS. The same works in Hindi: `कल शाम को भेज दीजिए`, then `हाँ`.
 3. **The pincode check.** Make a new test with *Address issue* and *English*. Reply `Flat 12, Lake View Apartments, near Shiv temple, 400001`. The TMS says it doesn't deliver to 400001, so the bot keeps the rest and asks for the pincode. Reply `400013`, then `yes`: the address is updated in the TMS.
 4. **Exactly once.** On a new test, turn on **Lose the TMS response** and book a day. The timeline shows the first attempt's response lost, the second sent with the same key and marked **Replayed** by the TMS, and one booking.
 5. **The desk.** **Queue** lists the conversations, most urgent first; open one to see the Why panel behind each write. **Live tracking** shows each open shipment's tracker, the count at each stage, and the latest events, updated as they happen. **Metrics** shows each figure with its count. **Brands** shows each brand's settings, with opener previews in four languages.
 
-Demo access sees only test and simulated conversations. You can take one over, type to the customer, and book or fix things through the bot's own write path, but you can't reveal a customer's details or change a brand's settings. The ops password opens everything, live conversations included.
+Whoever opens the console works as a desk of their own, named like *Desk 3FA2* in the audit log. The desk can do everything: live and test conversations, takeover, replies, booking, address fixes, prepaid, return, opt-out and brand settings, each through the bot's own write path. Two things need the ops password, which works with any work email. **Reveal** shows a customer's full phone and address, so it stays off a public link. The **eval conversations** are where automated tests run, and a takeover would stop the bot in the middle of one.
 
 | Queue | Conversation, desk in control |
 |---|---|
@@ -111,7 +111,7 @@ Deploying: `docs/runbook.md` (Deploy) and `fly.toml`. Secrets go in with `node -
 | `APP_ENCRYPTION_KEY` | Yes | 32 or more random characters. Encrypts TMS keys at rest and keys the hashes of phones, AWBs and TMS keys |
 | `TMS_API_KEY` | For the console | The console's own sandbox TMS account: the feed, outreach, Try it, Brands, `npm run simulate` |
 | `SESSION_SECRET` | For the console | 32 or more random characters that sign the session cookie. Without it, sign-ins end at each restart |
-| `OPS_PASSWORD` | For the desk | The ops sign-in, with any work email. Without it, only Demo access works |
+| `OPS_PASSWORD` | For Reveal | The ops sign-in, with any work email. It adds Reveal and the eval conversations; the console works without it |
 | `EVAL_HOOKS_ENABLED` | For the hooks | `true` turns on the two eval hooks (on in `fly.toml`) |
 | `WEBHOOK_SECRET` | No | The TMS webhook's secret path segment: `/api/tms/webhook/<secret>`. Without it, polling alone finds NDRs |
 | `OUTREACH_MODE` | No | `fresh` (default: NDRs that failed in the last 24 hours), `all` or `off` |
@@ -149,7 +149,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 
 ## Tests and evals
 
-- **573 tests in 33 files**, plus **14 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, the console's components, the desk flow in Chromium, axe on every screen, no sideways scrolling at 1280 × 720 or on a phone, the timeline's own scroll box, pages that keep what was typed and picked when you switch, and a Queue tab that goes back to the conversation you left. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
+- **573 tests in 33 files**, plus **15 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, the console's components, the desk flow in Chromium with no sign-in, Reveal asking for the ops password, axe on every screen, no sideways scrolling at 1280 × 720 or on a phone, the timeline's own scroll box, pages that keep what was typed and picked when you switch, and a Queue tab that goes back to the conversation you left. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
 - **The mock TMS** (`test/mock-tms/server.ts`) reproduces the measured contract: last-page appends, shifting pages, the 50 cap, clock-minute limits, tenant-wide keys that silently replay an old body, 409 after an opt-out. It can also fail reads with 500s and make writes that commit and then return 500, hang or drop. One contract suite runs on it in CI and against the live sandbox.
 - **On the public URL** (23 Dec): `smoke` 12 of 12 in four languages, hook latency p50 293 ms. T31: a turn that waited out a 429 answered valid JSON after 48.6 s, and the TMS shows one booking. A request silent for 65 s still came through Fly's proxy (`docs/decisions.md`).
 

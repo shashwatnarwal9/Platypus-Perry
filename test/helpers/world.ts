@@ -40,9 +40,10 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
     },
     console: { sessionSecret: o.sessionSecret ?? "test-session-secret-0123456789abcdef", opsPassword: OPS_PASSWORD, liveTenantId: live.id, secure: false, listen: t.listen, goLiveAt: new Date(o.at), outreachMode: "fresh" },
   });
-  // A signed-in browser: its session cookie on every request.
-  const signIn = async (kind: "ops" | "demo" = "ops", email = "desk@example.com") => {
-    const res = kind === "ops" ? await app.request("/api/auth/signin", json({ email, password: OPS_PASSWORD })) : await app.request("/api/auth/demo", json({}));
+  // A browser and its session cookie on every request: "ops" signed in with the password; "open" never signed in, and
+  // the console made its desk session on the first call (the user's ask, 24 Dec).
+  const signIn = async (kind: "ops" | "open" = "ops", email = "desk@example.com") => {
+    const res = kind === "ops" ? await app.request("/api/auth/signin", json({ email, password: OPS_PASSWORD })) : await app.request("/api/console/me");
     if (res.status !== 200) throw new Error(`sign-in failed: ${res.status}`);
     const cookie = (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
     const call = async (path: string, init: RequestInit = {}) => {

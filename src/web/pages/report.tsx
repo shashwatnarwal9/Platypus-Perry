@@ -105,7 +105,7 @@ export function Report({ id, me }: { id: string; me: Me }) {
         </Link>
         <span className="ml-auto flex items-center gap-2 font-label text-body-sm font-semibold">
           <label htmlFor="details">Show details</label>
-          <Switch id="details" checked={details !== null} onCheckedChange={toggle} disabled={me.demo} title={me.demo ? "Demo access can't show customer details" : undefined} />
+          <Switch id="details" checked={details !== null} onCheckedChange={toggle} disabled={me.open} title={me.open ? "Showing customer details needs the ops password" : undefined} />
         </span>
         <Button onClick={copy}>Copy as text</Button>
         <Button variant="primary" onClick={() => window.print()}>

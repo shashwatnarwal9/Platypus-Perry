@@ -94,7 +94,7 @@ export function changeLines(changes: Record<string, unknown>): string[] {
 }
 
 export default function Brands() {
-  const q = useQuery({ queryKey: ["brands"], queryFn: () => api<{ canEdit: boolean; brands: Row[] }>("/api/console/brands") });
+  const q = useQuery({ queryKey: ["brands"], queryFn: () => api<{ brands: Row[] }>("/api/console/brands") });
   const asked = useSearch().get("b");
   const [find, setFind] = useSessionState("brands:find", "");
   React.useEffect(() => {
@@ -102,7 +102,7 @@ export default function Brands() {
   }, []);
   if (q.isPending) return <Loading rows={8} label="Loading the brands" />;
   if (q.isError) return <ErrorState error={q.error} retry={() => q.refetch()} />;
-  const { brands, canEdit } = q.data;
+  const { brands } = q.data;
   const picked = brands.find((b) => b.brand === asked) ?? brands[0];
   const shown = brands.filter((b) => b.brand.toLowerCase().includes(find.trim().toLowerCase()));
   return (
@@ -137,12 +137,12 @@ export default function Brands() {
           {shown.length === 0 && <Empty title="No brand by that name" />}
         </nav>
       </Card>
-      {picked ? <Editor key={picked.brand} row={picked} canEdit={canEdit} /> : <Empty title="No brands yet">A brand shows here once the TMS sends a failed delivery for it.</Empty>}
+      {picked ? <Editor key={picked.brand} row={picked} /> : <Empty title="No brands yet">A brand shows here once the TMS sends a failed delivery for it.</Empty>}
     </div>
   );
 }
 
-function Editor({ row, canEdit }: { row: Row; canEdit: boolean }) {
+function Editor({ row }: { row: Row }) {
   const qc = useQueryClient();
   // Unsaved edits outlive a page switch, but only on top of the rules they were made to: once those change, they go.
   const base = JSON.stringify(row.config);
@@ -167,7 +167,7 @@ function Editor({ row, canEdit }: { row: Row; canEdit: boolean }) {
     try {
       const r = await api<Omit<Row, "custom">>(`/api/console/brands/${encodeURIComponent(row.brand)}`, form);
       setForm(null);
-      qc.setQueryData<{ canEdit: boolean; brands: Row[] }>(["brands"], (d) => d && { ...d, brands: d.brands.map((b) => (b.brand === row.brand ? { ...b, ...r, custom: true } : b)) });
+      qc.setQueryData<{ brands: Row[] }>(["brands"], (d) => d && { ...d, brands: d.brands.map((b) => (b.brand === row.brand ? { ...b, ...r, custom: true } : b)) });
       void qc.invalidateQueries({ queryKey: ["brand-history", row.brand] });
       setNote({ ok: true, text: "Saved. Conversations that start from now on use it." });
     } catch (x) {
@@ -193,9 +193,8 @@ function Editor({ row, canEdit }: { row: Row; canEdit: boolean }) {
                 "This brand uses the defaults."
               )}
             </p>
-            {!canEdit && <p className="text-body-sm text-muted">Demo access can look but not change a brand.</p>}
           </div>
-          <fieldset disabled={!canEdit} className="flex min-w-0 flex-col gap-6">
+          <fieldset className="flex min-w-0 flex-col gap-6">
             <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_auto]">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor={id("name")}>Display name</Label>
@@ -308,7 +307,7 @@ function Editor({ row, canEdit }: { row: Row; canEdit: boolean }) {
             <Button disabled={!dirty || busy} onClick={() => setForm(null)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" disabled={!canEdit || !dirty || busy || form.languages.length === 0}>
+            <Button type="submit" variant="primary" disabled={!dirty || busy || form.languages.length === 0}>
               {busy ? "Saving" : "Save changes"}
             </Button>
           </div>

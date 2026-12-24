@@ -227,10 +227,10 @@ describe("T30: metrics on screen equal SQL on a seeded database", () => {
     expect([m.median_failed, m.median_opener, m.sent, deskMin, p, c]).toEqual([40, 37, 21, 100, 1000, 200]);
   });
 
-  it("every view the page offers: each source and period, for ops and for demo access", async () => {
+  it("every view the page offers: each source and period, for ops and for the desk with no sign-in", async () => {
     const views = [
       [await w.signIn("ops"), ["live", "demo", "simulated", "eval"]],
-      [await w.signIn("demo"), ["demo", "simulated"]],
+      [await w.signIn("open"), ["live", "demo", "simulated"]],
     ] as const;
     for (const [who, sources] of views)
       for (const source of sources)
@@ -248,10 +248,10 @@ describe("T30: metrics on screen equal SQL on a seeded database", () => {
     expect([e.m.eligible, e.m.resolved, e.p]).toEqual([1, 1, 9999]);
   });
 
-  it("demo access never sees live or eval traffic", async () => {
-    const demo = await w.signIn("demo");
-    const mine = (await demo.get(metricsPath("live,eval", 0))).body; // asks for more than it may see
+  it("the desk with no sign-in never sees eval traffic", async () => {
+    const open = await w.signIn("open");
+    const mine = (await open.get(metricsPath("eval", 0))).body; // asks for more than it may see
     expect([mine.sources, mine.eligible]).toEqual([[], 0]);
-    expect((await demo.get("/api/console/metrics")).body.sources).toEqual(["demo", "simulated"]); // no source: all it may see
+    expect((await open.get("/api/console/metrics")).body.sources).toEqual(["live", "demo", "simulated"]); // no source: all it may see
   });
 });

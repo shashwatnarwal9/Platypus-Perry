@@ -1,6 +1,7 @@
-// Section 12's console API, behind a sign-in (section 11.5): the ops password, or "Demo access" limited to demo and
-// simulated data. The queue, one conversation, takeover and the desk's actions, reveal, Try it, metrics, and the
-// live feed. Reads use stored records only; the desk's writes and Try it are the only TMS calls made from here.
+// Section 12's console API. It needs no sign-in (the user's ask, 24 Dec; docs/decisions.md): a visitor works as a desk of
+// their own, and the ops password adds reveal and the eval conversations. The queue, one conversation, takeover and the
+// desk's actions, reveal, Try it, metrics, and the live feed. Reads use stored records only; the desk's writes and Try it
+// are the only TMS calls made from here.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
@@ -27,7 +28,7 @@ import { auditLog, brandConfigs, conversations, llmCalls, messages, ndrs, shipme
 export type Listen = (onId: (id: string) => void) => Promise<() => Promise<void>>;
 export interface ConsoleOpts {
   sessionSecret?: string | undefined; // SESSION_SECRET: blank or unset, a random key and sign-ins end at each restart
-  opsPassword?: string | undefined; // OPS_PASSWORD: without it only Demo access signs in
+  opsPassword?: string | undefined; // OPS_PASSWORD: adds reveal and the eval conversations; without it nobody signs in
   liveTenantId?: string | undefined; // the TMS_API_KEY tenant: Try it makes its sandbox NDRs there
   secure: boolean; // Secure cookies (production)
   listen?: Listen | undefined;
@@ -37,14 +38,14 @@ export interface ConsoleOpts {
   usdInr?: number | undefined; // USD_INR (section 17): the paid LLM figure's dollar rate
 }
 interface Session {
-  email: string;
-  demo: boolean;
+  email: string; // the audit log's actor: the work email, or "Desk 3FA2" for a visitor who never signed in
+  open: boolean; // never signed in: everything but reveal and the eval conversations
   exp: number;
 }
 
 const COOKIE = "ndr_session";
 const SESSION_MS = 12 * 3_600_000;
-const DEMO_SOURCES: Source[] = ["demo", "simulated"];
+const DESK_SOURCES: Source[] = ["live", "demo", "simulated"];
 const ALL_SOURCES: Source[] = ["live", "demo", "simulated", "eval"];
 const err = (status: number, code: string, message: string) => Response.json({ error: { code, message } }, { status });
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
@@ -85,23 +86,23 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     db.insert(auditLog).values({ actor, action, conversationId, detail, at: engine.now() });
 
   // ---- sign-in -----------------------------------------------------------------------------------------------
-  const startSession = async (c: Context, s: Omit<Session, "exp">) => {
-    const value = JSON.stringify({ ...s, exp: Date.now() + SESSION_MS });
-    await setSignedCookie(c, COOKIE, value, secret, { httpOnly: true, secure: o.secure, sameSite: "Lax", path: "/", maxAge: SESSION_MS / 1000 });
-    return c.json({ email: s.email, demo: s.demo });
+  const setSession = async (c: Context, s: Omit<Session, "exp">): Promise<Session> => {
+    const session = { ...s, exp: Date.now() + SESSION_MS };
+    await setSignedCookie(c, COOKIE, JSON.stringify(session), secret, { httpOnly: true, secure: o.secure, sameSite: "Lax", path: "/", maxAge: SESSION_MS / 1000 });
+    return session;
   };
   const sessionOf = async (c: Context): Promise<Session | null> => {
     const raw = await getSignedCookie(c, secret, COOKIE);
     if (!raw) return null;
     try {
       const s = JSON.parse(raw) as Session;
-      return typeof s.email === "string" && typeof s.demo === "boolean" && typeof s.exp === "number" && s.exp > Date.now() ? s : null;
+      return typeof s.email === "string" && typeof s.open === "boolean" && typeof s.exp === "number" && s.exp > Date.now() ? s : null;
     } catch {
       return null;
     }
   };
   // ponytail: one failure counter for the whole process. 20 wrong passwords in 10 minutes close ops sign-in until
-  // the window ends (Demo access still works); per-address counting if that ever locks out real people.
+  // the window ends (the console still works without it); per-address counting if that ever locks out real people.
   let fails: number[] = [];
   // The console's own paths only: this app is mounted at /api, so "*" would also guard the eval hooks and the TMS
   // webhook, whose callers may send JSON as text/plain or with no content-type at all.
@@ -110,7 +111,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   app.post("/auth/signin", async (c) => {
     const body = SignIn.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return err(400, "BAD_REQUEST", "Send a work email and the password.");
-    if (!o.opsPassword) return err(503, "OPS_SIGNIN_OFF", "Ops sign-in isn't set up here. Use Demo access.");
+    if (!o.opsPassword) return err(503, "OPS_SIGNIN_OFF", "Ops sign-in isn't set up here. The console works without it.");
     fails = fails.filter((t) => t > Date.now() - 600_000);
     if (fails.length >= 20) return err(429, "TOO_MANY", "Too many wrong passwords. Try again in a few minutes.");
     if (!timingSafeEqual(sha(body.data.password), sha(o.opsPassword))) {
@@ -119,9 +120,9 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     }
     const email = body.data.email.trim().toLowerCase();
     await audit(email, "sign_in", null);
-    return startSession(c, { email, demo: false });
+    await setSession(c, { email, open: false });
+    return c.json({ email, open: false });
   });
-  app.post("/auth/demo", (c) => startSession(c, { email: "demo", demo: true }));
   app.post("/auth/signout", (c) => {
     deleteCookie(c, COOKIE, { path: "/" });
     return c.json({ ok: true });
@@ -129,8 +130,8 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
 
   const api = new Hono<{ Variables: { who: Session } }>();
   api.use("*", async (c, next) => {
-    const s = await sessionOf(c);
-    if (!s) return err(401, "SIGN_IN", "Sign in to use the console.");
+    // No session yet: the visitor becomes a desk of their own, named for the audit log. Nothing is stored until they act.
+    const s = (await sessionOf(c)) ?? (await setSession(c, { email: `Desk ${randomBytes(2).toString("hex").toUpperCase()}`, open: true }));
     c.set("who", s);
     c.header("cache-control", "no-store");
     await next();
@@ -140,11 +141,12 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   api.get("/me", async (c) => {
     const [last] = engine.llm ? await db.select({ outcome: llmCalls.outcome }).from(llmCalls).orderBy(desc(llmCalls.at)).limit(1) : [];
     const llm = !engine.llm || (last && last.outcome !== "ok") ? "degraded" : "ok";
-    return c.json({ email: c.get("who").email, demo: c.get("who").demo, llm });
+    return c.json({ email: c.get("who").email, open: c.get("who").open, llm });
   });
 
-  // What a session may see: Demo access only demo and simulated data; ops everything, eval only when asked.
-  const visible = (s: Session): Source[] => (s.demo ? DEMO_SOURCES : ALL_SOURCES);
+  // What a session may see: the desk with no sign-in everything but eval, where the evaluators' tests run and a
+  // takeover would stop the bot mid-test; ops everything, eval only when asked.
+  const visible = (s: Session): Source[] => (s.open ? DESK_SOURCES : ALL_SOURCES);
   const conversationFor = async (s: Session, id: string) => {
     if (!z.uuid().safeParse(id).success) return undefined;
     const [conv] = await db
@@ -369,7 +371,8 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   });
   api.post("/conversations/:id/reveal", async (c) => {
     const who = c.get("who");
-    if (who.demo) return err(403, "DEMO", "Demo access can't reveal customer details.");
+    // A customer's phone and address stay behind the password: the console itself is open to anyone with the link.
+    if (who.open) return err(403, "OPS_PASSWORD", "Showing a customer's phone and address needs the ops password.");
     const conv = await conversationFor(who, c.req.param("id"));
     if (!conv) return notFound();
     const [n] = await db.select().from(ndrs).where(and(eq(ndrs.tenantId, conv.tenantId), eq(ndrs.ndrId, conv.ndrId ?? "")));
@@ -413,8 +416,8 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     return c.json({ on });
   });
 
-  // ---- brands (section 13): the console's own TMS account's brands, editable by ops and audited ---------------------
-  // Every brand the account has sent an NDR for, and any with a config. Demo access may look, not change.
+  // ---- brands (section 13): the console's own TMS account's brands, editable in the console and audited -------------
+  // Every brand the account has sent an NDR for, and any with a config.
   const noBrands = () => err(503, "NO_TMS", "Brands need the console's TMS key (TMS_API_KEY).");
   api.get("/brands", async (c) => {
     const tenantId = o.liveTenantId;
@@ -428,11 +431,10 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       const row = rows.find((r) => r.brand === brand);
       return { brand, custom: Boolean(row), config: withDefaults(brand, row?.config ?? {}, engine.cfg), changedBy: row?.updatedBy ?? null, changedAt: iso(row?.updatedAt) };
     });
-    return c.json({ canEdit: !c.get("who").demo, brands });
+    return c.json({ brands });
   });
   api.post("/brands/:brand", async (c) => {
     const who = c.get("who");
-    if (who.demo) return err(403, "DEMO", "Demo access can't change brands.");
     const tenantId = o.liveTenantId;
     if (!tenantId) return noBrands();
     const brand = c.req.param("brand").trim();

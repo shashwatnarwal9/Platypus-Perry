@@ -8,12 +8,9 @@ import type { HomeView } from "../../core/view";
 import { CorkBoard, Logo, PinnedNote } from "../components/frames";
 import { ErrorState, Loading } from "../components/states";
 import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
-import { Label } from "../components/ui/label";
-import { api } from "../lib/api";
-import { Link } from "../lib/router";
+import { api, errorText } from "../lib/api";
+import { Link, navigate } from "../lib/router";
 import { cn } from "../lib/utils";
-import { useSignIn } from "./signin";
 
 const REPO = "https://github.com/shashwatnarwal9/platypus-perry";
 // What customers can choose, in the status colours where they mean the same (UI §5: red needs a person, purple returned).
@@ -35,22 +32,20 @@ const STEPS = ["Pick a reason", "Pick a language", "Create a test parcel", "Repl
 const navLink = "whitespace-nowrap border-b-2 border-transparent py-1 font-label font-semibold hover:border-hairline";
 
 export function Home() {
-  const s = useSignIn();
   const home = useQuery({ queryKey: ["home"], queryFn: () => api<HomeView>("/api/home"), refetchInterval: 30_000 });
   React.useEffect(() => {
     document.title = "Dellivery NDR Rescue";
   }, []);
-  const busy = s.busy !== null;
-  const failed = (what: string) =>
-    s.error?.what === what ? (
-      <p role="alert" className="text-body-sm text-red">
-        {s.error.text}
-      </p>
-    ) : null;
-  // Demo access, then Try it. The customer card goes further: a fresh test parcel, straight into its chat.
-  const tryDemo = () => s.demo("try");
-  const tryChat = () =>
-    s.demo("chat", async () => `/chat/${(await api<{ token: string }>("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "hinglish" })).token}`);
+  // The console needs no sign-in, so the customer card goes straight to a fresh test parcel's chat.
+  const [chat, setChat] = React.useState<{ busy: boolean; error?: string }>({ busy: false });
+  const tryChat = async () => {
+    setChat({ busy: true });
+    try {
+      navigate(`/chat/${(await api<{ token: string }>("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "hinglish" })).token}`);
+    } catch (e) {
+      setChat({ busy: false, error: errorText(e) });
+    }
+  };
   return (
     <div className="min-h-screen">
       <header className="border-b-2 border-ink">
@@ -66,18 +61,18 @@ export function Home() {
             <Link to="/" aria-current="page" className={cn(navLink, "border-ink hover:border-ink")}>
               Home
             </Link>
+            <Link to="/queue" className={navLink}>
+              Queue
+            </Link>
             <Link to="/live" className={navLink}>
               Live tracking
             </Link>
             <a href="#how" className={navLink}>
               How it works
             </a>
-            <a href="#signin" className={navLink}>
-              Sign in
-            </a>
           </nav>
-          <Button variant="primary" className="ml-auto" onClick={tryDemo} disabled={busy}>
-            Try the demo
+          <Button asChild variant="primary" className="ml-auto">
+            <Link to="/queue">Open the console</Link>
           </Button>
         </div>
       </header>
@@ -93,14 +88,13 @@ export function Home() {
               When a courier can't deliver, we message the customer in their language, fix the problem with them and rebook the courier, exactly once.
             </p>
             <div className="flex flex-wrap gap-3">
-              <Button variant="primary" onClick={tryDemo} disabled={busy}>
-                {s.busy === "try" ? "Opening the demo" : "Try the demo"}
+              <Button asChild variant="primary">
+                <Link to="/queue">Open the console</Link>
               </Button>
               <Button asChild>
-                <a href="#signin">Sign in</a>
+                <Link to="/try">Try it</Link>
               </Button>
             </div>
-            {failed("try")}
             <p className="text-body-sm text-muted">
               Phone numbers and addresses are masked before any AI reads a message.
               <br />
@@ -173,31 +167,17 @@ export function Home() {
               </li>
             ))}
           </ol>
-          <div id="signin" className="mt-6 scroll-mt-6 rounded-md border-2 border-ink border-dashed p-6">
-            <h3 className="font-headline text-headline-md">Sign in</h3>
-            <form onSubmit={s.ops} className="mt-4 flex flex-col gap-4">
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="home-email">Work email</Label>
-                  <Input id="home-email" name="email" type="email" autoComplete="username" required />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="home-password">Password</Label>
-                  <Input id="home-password" name="password" type="password" autoComplete="current-password" required />
-                </div>
-              </div>
-              {failed("ops")}
-              {failed("demo")}
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" variant="primary" disabled={busy}>
-                  {s.busy === "ops" ? "Signing in" : "Sign in"}
-                </Button>
-                <Button onClick={() => s.demo()} disabled={busy}>
-                  {s.busy === "demo" ? "Opening the demo" : "Demo access"}
-                </Button>
-                <p className="text-body-sm text-muted">Demo access: sandbox data only, test parcels, no real customers.</p>
-              </div>
-            </form>
+          <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border-2 border-ink border-dashed p-6">
+            <Button asChild variant="primary">
+              <Link to="/try">Try it</Link>
+            </Button>
+            <p className="text-body-sm text-muted">
+              No sign-in: you work as the desk, with every action. The{" "}
+              <Link to="/signin" className="font-semibold text-blue underline underline-offset-4">
+                ops password
+              </Link>{" "}
+              adds Reveal and the eval conversations.
+            </p>
           </div>
         </section>
 
@@ -239,17 +219,21 @@ export function Home() {
         <ul className="grid gap-6 md:grid-cols-3">
           <RoleCard no={1} title="Customers" strip="bg-red">
             <p>Reply in your own words. Follow your parcel to the door.</p>
-            <Button variant="link" className="self-start px-0" onClick={tryChat} disabled={busy}>
-              {s.busy === "chat" ? "Making a test parcel" : "Try the customer chat"} <span aria-hidden>→</span>
+            <Button variant="link" className="self-start px-0" onClick={tryChat} disabled={chat.busy}>
+              {chat.busy ? "Making a test parcel" : "Try the customer chat"} <span aria-hidden>→</span>
             </Button>
-            {failed("chat")}
+            {chat.error && (
+              <p role="alert" className="text-body-sm text-red">
+                {chat.error}
+              </p>
+            )}
           </RoleCard>
           <RoleCard no={2} title="Desk team" strip="bg-green">
             <p>Every conversation on one screen. Take over in one click.</p>
             <Button asChild variant="link" className="self-start px-0">
-              <a href="#signin">
-                Sign in <span aria-hidden>→</span>
-              </a>
+              <Link to="/queue">
+                Open the queue <span aria-hidden>→</span>
+              </Link>
             </Button>
           </RoleCard>
           <RoleCard no={3} title="Ops head" strip="bg-ink">

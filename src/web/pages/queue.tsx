@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Globe, Search, Send, X } from "lucide-react";
 import * as React from "react";
-import { DISPLAY_LABEL, LANG_LABEL, type QueueRow, REASON_LABEL } from "../../core/view";
+import { DISPLAY_LABEL, LANG_LABEL, type QueueRow, REASON_LABEL, SOURCE_LABEL } from "../../core/view";
 import { Empty, ErrorState, Loading } from "../components/states";
 import { AlertTag, LangTag, PhaseTag } from "../components/tags";
 import { NativeSelect, NativeSelectOption } from "../components/ui/native-select";
@@ -23,7 +23,6 @@ interface QueueRes {
 const FILTERS = ["phase", "reason", "brand", "lang", "source", "channel"] as const;
 type Filter = (typeof FILTERS)[number];
 const LABEL: Record<Filter, string> = { phase: "Phase", reason: "Reason", brand: "Brand", lang: "Language", source: "Source", channel: "Channel" };
-const SOURCES: Record<string, string> = { live: "Live", demo: "Demo", simulated: "Simulated", eval: "Eval" };
 const CHANNELS: Record<string, string> = { web: "Web", telegram: "Telegram" };
 // A cell too narrow for its text fades out at the edge: one line, never "…" (UI §8).
 const FADE = "overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,black_85%,transparent)]";
@@ -41,7 +40,8 @@ const COLS = [
   ["Channel", "w-[80px] text-center"],
 ] as const;
 
-export function Queue() {
+// open: no sign-in, so no eval conversations to filter for.
+export function Queue({ open }: { open: boolean }) {
   const params = useSearch();
   const qs = params.toString();
   const q = useQuery({ queryKey: ["queue", qs], queryFn: () => api<QueueRes>(`/api/console/queue?${qs}`), placeholderData: keepPreviousData });
@@ -60,7 +60,7 @@ export function Queue() {
     reason: REASON_LABEL,
     brand: Object.fromEntries((q.data?.brands ?? []).map((b) => [b, b])),
     lang: LANG_LABEL,
-    source: SOURCES,
+    source: open ? Object.fromEntries(Object.entries(SOURCE_LABEL).filter(([k]) => k !== "eval")) : SOURCE_LABEL,
     channel: CHANNELS,
   };
   const active = FILTERS.filter((f) => params.get(f));
@@ -83,7 +83,7 @@ export function Queue() {
       <search className="flex flex-wrap items-center gap-2">
         {FILTERS.map((f) => (
           <NativeSelect key={f} aria-label={LABEL[f]} value={params.get(f) ?? ""} onChange={(e) => set(f, e.target.value)} className="h-10 [field-sizing:content]">
-            <NativeSelectOption value="">{f === "source" ? "Source: all but eval" : `${LABEL[f]}: All`}</NativeSelectOption>
+            <NativeSelectOption value="">{f === "source" && !open ? "Source: all but eval" : `${LABEL[f]}: All`}</NativeSelectOption>
             {Object.entries(options[f]).map(([v, l]) => (
               <NativeSelectOption key={v} value={v}>
                 {LABEL[f]}: {l}

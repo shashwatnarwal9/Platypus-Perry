@@ -87,7 +87,7 @@ Migrations only add tables and columns, so older code runs on the newer schema. 
 |---|---|---|
 | `LLM_API_KEY` | `fly secrets set LLM_API_KEY=...` | Restart; nothing else |
 | `OPS_PASSWORD` | `fly secrets set OPS_PASSWORD=...` | New sign-ins need it; sessions already open last up to 12 hours |
-| `SESSION_SECRET` | `fly secrets set SESSION_SECRET=...` | Everyone signs in again |
+| `SESSION_SECRET` | `fly secrets set SESSION_SECRET=...` | Each open console gets a new desk name, and ops sign in again |
 | `WEBHOOK_SECRET` | Set it, then `node scripts/fly-webhook.mjs` to register the new URL with the TMS | The old URL answers 404; the poll still finds every NDR within a minute |
 | `TMS_API_KEY` (live) | Set it, then `node scripts/fly-webhook.mjs`: the webhook belongs to the old tenant | A new key is a new tenant. Open conversations keep writing with the old key, which is stored encrypted, so revoke the old key only after they close |
 | `APP_ENCRYPTION_KEY` | **Don't**, without a migration | It derives the key that decrypts stored TMS keys and the keyed hashes of phones and AWBs. A new value makes stored keys unreadable, and opt-outs stop matching the customers who sent STOP. A rotation needs a script that re-seals and re-hashes with both values loaded. It isn't written |

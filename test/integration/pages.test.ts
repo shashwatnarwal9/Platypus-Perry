@@ -33,8 +33,8 @@ describe("pages", () => {
   });
 
   it("/api paths stay the API's", async () => {
-    const r = await w.app.request("/api/console/queue");
-    expect(r.status).toBe(401);
+    const r = await w.app.request("/api/console/queue"); // the desk's queue, open with no sign-in since 24 Dec
+    expect(r.status).toBe(200);
     expect(r.headers.get("content-type")).toContain("application/json");
   });
 });

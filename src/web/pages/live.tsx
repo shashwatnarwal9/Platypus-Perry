@@ -2,7 +2,7 @@
 // live feed. The Queue's server-sent events refresh it (lib/live.ts).
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import type { LiveRow, LiveView, StageKey } from "../../core/view";
+import { type LiveRow, type LiveView, SOURCE_LABEL, type StageKey } from "../../core/view";
 import { Empty, ErrorState, Loading } from "../components/states";
 import { LangTag, ReplayedChip } from "../components/tags";
 import { feedText } from "../components/timeline";
@@ -191,7 +191,7 @@ function Row({ r }: { r: LiveRow }) {
         <div className="mt-1 flex flex-wrap items-center gap-2">
           <span className="whitespace-nowrap font-semibold">{r.brand}</span>
           <LangTag lang={r.lang} />
-          {r.source !== "live" && <span className="text-body-sm text-muted">{r.source}</span>}
+          {r.source !== "live" && <span className="text-body-sm text-muted">{SOURCE_LABEL[r.source]}</span>}
         </div>
         {r.steps.some((s) => s.replayed) && (
           <div className="mt-1">

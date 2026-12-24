@@ -1,4 +1,5 @@
-// Sign-in (section 11.5): the desk's email and password, or one-click Demo access limited to sandbox data.
+// Ops sign-in (section 11.5): a work email and the ops password. The console works without it (the user's ask, 24 Dec);
+// the password adds Reveal and the eval conversations.
 import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { Logo } from "../components/frames";
@@ -6,12 +7,13 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { api, errorText } from "../lib/api";
-import { navigate, useSearch } from "../lib/router";
+import { Link, navigate, useSearch } from "../lib/router";
 
-// Signs in, then goes to `?next=` when it is one of our paths, else where the step says. Home uses it too.
-export function useSignIn({ replace = false } = {}) {
+// Signs in, then goes to `?next=` when it is one of our paths, else to the queue.
+function useSignIn({ replace = false } = {}) {
   const qc = useQueryClient();
-  const next = useSearch().get("next");
+  const asked = useSearch().get("next");
+  const next = asked?.startsWith("/") && !asked.startsWith("//") ? asked : null;
   const [busy, setBusy] = React.useState<string | null>(null);
   const [error, setError] = React.useState<{ what: string; text: string } | null>(null); // which step failed, and why
   const run = async (what: string, step: () => Promise<string>) => {
@@ -20,7 +22,7 @@ export function useSignIn({ replace = false } = {}) {
     try {
       const to = await step();
       qc.clear();
-      navigate(next?.startsWith("/") && !next.startsWith("//") ? next : to, { replace });
+      navigate(next ?? to, { replace });
     } catch (e) {
       setError({ what, text: errorText(e) });
     } finally {
@@ -35,17 +37,11 @@ export function useSignIn({ replace = false } = {}) {
       return "/queue";
     });
   };
-  // Demo access, then Try it, or wherever `then` leads (Home's customer chat makes a test parcel first).
-  const demo = (what = "demo", then: () => Promise<string> = async () => "/try") =>
-    void run(what, async () => {
-      await api("/api/auth/demo", {});
-      return then();
-    });
-  return { busy, error, ops, demo };
+  return { busy, error, ops, back: next ?? "/queue" };
 }
 
 export function SignIn() {
-  const { busy, error, ops, demo } = useSignIn({ replace: true });
+  const { busy, error, ops, back } = useSignIn({ replace: true });
   React.useEffect(() => {
     document.title = "Sign in · Dellivery NDR Rescue";
   }, []);
@@ -77,15 +73,12 @@ export function SignIn() {
             {busy === "ops" ? "Signing in" : "Sign in"}
           </Button>
         </form>
-        <div className="my-5 flex items-center gap-3 text-body-sm text-muted">
-          <span className="h-px flex-1 bg-hairline" />
-          or
-          <span className="h-px flex-1 bg-hairline" />
-        </div>
-        <Button className="w-full" onClick={() => demo()} disabled={busy !== null}>
-          {busy === "demo" ? "Opening the demo" : "Demo access"}
-        </Button>
-        <p className="mt-2 text-center text-body-sm text-muted">Sandbox data only: test parcels, no real customers.</p>
+        <p className="mt-5 border-hairline border-t pt-4 text-body-sm text-muted">
+          The console works without signing in. The ops password adds Reveal and the eval conversations.{" "}
+          <Link to={back} className="font-semibold text-blue underline underline-offset-4">
+            Back to the console
+          </Link>
+        </p>
       </div>
     </main>
   );

@@ -217,10 +217,12 @@ describe("the Brands screen's API (section 13: editable in the console and audit
     expect(audit.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("demo access sees the brands but can't change them; bad configs are refused with the reason", async () => {
-    const demo = await w.signIn("demo");
-    expect((await demo.get("/api/console/brands")).body.canEdit).toBe(false);
-    expect((await demo.post("/api/console/brands/Plum", config("Plum"))).status).toBe(403);
+  it("the desk with no sign-in changes a brand too, under its desk name; bad configs are refused with the reason", async () => {
+    const open = await w.signIn("open");
+    const me = (await open.get("/api/console/me")).body.email as string;
+    expect((await open.post("/api/console/brands/Plum", config("Plum", { tone: "formal" }))).status).toBe(200);
+    const plum = (await open.get("/api/console/brands")).body.brands.find((b: { brand: string }) => b.brand === "Plum");
+    expect(plum).toMatchObject({ changedBy: me, config: { tone: "formal" } });
 
     const ops = await w.signIn("ops");
     expect((await ops.post("/api/console/brands/Plum", config("Plum", { languages: [] }))).status).toBe(400);

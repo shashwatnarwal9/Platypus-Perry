@@ -113,12 +113,9 @@ async function signedIn(page: Page) {
 
 test("the desk: filter, open, take over in the middle of a bot turn, reply, book, hand back", async ({ page }) => {
   await page.clock.setFixedTime(w.now());
-  await page.goto(`${base}/queue`);
-  await expect(page).toHaveURL(`${base}/signin?next=%2Fqueue`);
-  await page.getByLabel("Work email").fill("ravi@example.com");
-  await page.getByLabel("Password").fill(OPS_PASSWORD);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.goto(`${base}/queue`); // no sign-in: whoever opens the site is the desk (the user's ask, 24 Dec)
   await expect(page).toHaveURL(`${base}/queue`);
+  await expect(page.getByText("access · sandbox only")).toHaveCount(0);
   const rows = page.locator("tbody tr[data-row]");
   await expect(rows).toHaveCount(15);
   await expect(page.getByText("Not contacted in 30 min").first()).toBeVisible();
@@ -329,8 +326,9 @@ test("signed out: the sign-in page, a customer's chat and the tracking page", as
   ] as const) {
     const ctx = await browser.newContext({ viewport: { width, height } }); // axe wants a page from its own context
     const page = await ctx.newPage();
-    await page.goto(`${base}/queue`);
-    await expect(page.getByRole("button", { name: "Demo access" })).toBeVisible();
+    await page.goto(`${base}/signin`);
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Demo access" })).toHaveCount(0);
     await fonts(page);
     await page.screenshot({ path: shot(name), fullPage: true });
     expect.soft(await sideways(page), `${name} scrolls sideways`).toEqual([]);
@@ -366,7 +364,7 @@ test("signed out: the sign-in page, a customer's chat and the tracking page", as
   expect(problems).toEqual([]);
 });
 
-test("Home, signed out (UI §7, §10): the pilot's figures and nothing personal; the demo buttons open Try it and a test chat", async ({ browser }) => {
+test("Home (UI §7, §10): the pilot's figures and nothing personal; its buttons open the console, Try it and a test chat", async ({ browser }) => {
   const figures = (await (await w.app.request("/api/home")).json()) as HomeView;
   expect(figures.doubles).toBe(0); // UI §7: it should read 0
   const problems: string[] = [];
@@ -403,7 +401,11 @@ test("Home, signed out (UI §7, §10): the pilot's figures and nothing personal;
   await expect(page.getByText(chat.ui.demo)).toBeVisible(); // "Demo · test parcel", in the chat's language
   await expect(page.locator('[data-author="bot"]').first()).toBeVisible();
   await page.goto(`${base}/`);
-  await page.getByRole("banner").getByRole("button", { name: "Try the demo" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Open the console" }).click();
+  await expect(page).toHaveURL(`${base}/queue`);
+  await expect(page.locator("tbody tr[data-row]").first()).toBeVisible();
+  await page.goto(`${base}/`);
+  await page.getByRole("main").getByRole("link", { name: "Try it", exact: true }).first().click();
   await expect(page).toHaveURL(/\/try$/);
   await expect(page.getByRole("button", { name: "Create a fresh sandbox NDR" })).toBeVisible();
   await ctx.close();
@@ -498,9 +500,10 @@ test("switching pages keeps the queue's filters, Try it's test, half-typed repli
   await page.goBack();
   await expect(deskBox).toHaveValue("a desk draft");
 
-  // Signing out forgets it all, for whoever signs in next in this tab.
+  // Signing out forgets it all, for whoever works in this tab next: back in the queue, as a desk with no sign-in.
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/signin/);
+  await expect(page).toHaveURL(`${base}/queue`);
+  await expect(page.getByRole("link", { name: "Sign in with the ops password" })).toBeVisible();
   await signedIn(page);
   await page.goto(`${base}/brands`);
   await expect(page.getByRole("textbox", { name: "Search brands" })).toHaveValue("");
@@ -540,4 +543,29 @@ test("the Queue tab goes back to the conversation you left, and Back to queue go
   await expect(page).toHaveURL(`${base}/c/${main.id}`);
   await nav.getByRole("link", { name: "Queue" }).click();
   await expect(page).toHaveURL(listUrl);
+});
+
+// No sign-in (the user's ask, 24 Dec): the site opens as the desk. A customer's full phone and address still need the
+// ops password; Reveal says so and links to the sign-in, which comes back to the conversation.
+test("no sign-in: the console opens as the desk; Reveal asks for the ops password and the sign-in comes back", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.clock.setFixedTime(w.now());
+  await page.goto(`${base}/metrics`); // the desk's sources: no eval without the password, and test parcels are "Try it"
+  await expect(page.getByRole("radiogroup", { name: "Source" }).getByRole("radio")).toHaveText(["Live", "Try it", "Simulated"]);
+  await page.goto(`${base}/queue`);
+  await expect(page.getByRole("combobox", { name: "Source" }).locator("option")).toHaveText(["Source: All", "Source: Live", "Source: Try it", "Source: Simulated"]);
+  await page.goto(`${base}/c/${main.id}`);
+  await expect(page).toHaveURL(`${base}/c/${main.id}`);
+  await page.getByRole("button", { name: "Reveal" }).click();
+  await expect(page.getByRole("alert")).toContainText("needs the ops password");
+  await page.getByRole("alert").getByRole("link", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(`${base}/signin?next=${encodeURIComponent(`/c/${main.id}`)}`);
+  await page.getByLabel("Work email").fill("ravi@example.com");
+  await page.getByLabel("Password").fill(OPS_PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(`${base}/c/${main.id}`);
+  await page.getByRole("button", { name: "Reveal" }).click();
+  await expect(page.getByText("This is in the audit log.")).toBeVisible();
+  await ctx.close();
 });

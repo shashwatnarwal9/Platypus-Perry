@@ -5,7 +5,7 @@ import { AlarmClock, CircleCheck, Clock, IndianRupee, Package, Phone } from "luc
 import * as React from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, XAxis, YAxis, type YAxisTickContentProps } from "recharts";
 import { DEFINITIONS, type Metrics as M, metricsPath, PRICES } from "../../core/metrics";
-import { REASON_LABEL } from "../../core/view";
+import { REASON_LABEL, type Source, SOURCE_LABEL } from "../../core/view";
 import { ErrorState, Loading } from "../components/states";
 import { NativeSelect, NativeSelectOption } from "../components/ui/native-select";
 import { Progress } from "../components/ui/progress";
@@ -19,10 +19,10 @@ const token = (name: string) => getComputedStyle(document.documentElement).getPr
 const pct = (p: number | null) => (p === null ? "—" : `${Math.round(p)}%`);
 const mins = (m: number | null) => (m === null ? "—" : m < 120 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`);
 
-export default function Metrics({ demo }: { demo: boolean }) {
-  const sources = demo ? ["demo", "simulated"] : ["live", "demo", "simulated", "eval"];
-  const [picked, setSource] = useSessionState("metrics:source", sources[0] as string);
-  const source = sources.includes(picked) ? picked : (sources[0] as string);
+export default function Metrics({ open }: { open: boolean }) {
+  const sources: Source[] = open ? ["live", "demo", "simulated"] : ["live", "demo", "simulated", "eval"]; // eval needs the ops password
+  const [picked, setSource] = useSessionState<string>("metrics:source", "live");
+  const source = sources.find((s) => s === picked) ?? "live";
   const [days, setDays] = useSessionState("metrics:days", 1);
   const q = useQuery({ queryKey: ["metrics", source, days], queryFn: () => api<Res>(metricsPath(source, days)), placeholderData: keepPreviousData });
   React.useEffect(() => {
@@ -34,8 +34,8 @@ export default function Metrics({ demo }: { demo: boolean }) {
         <h1 className="font-display text-display-lg">Metrics</h1>
         <ToggleGroup type="single" value={source} onValueChange={(v) => v && setSource(v)} aria-label="Source" className="sm:ml-auto">
           {sources.map((s) => (
-            <ToggleGroupItem key={s} value={s} className="capitalize">
-              {s}
+            <ToggleGroupItem key={s} value={s}>
+              {SOURCE_LABEL[s]}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>

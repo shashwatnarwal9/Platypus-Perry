@@ -5,6 +5,8 @@ import type { Lang } from "./lang.js";
 import type { OpType } from "./policy.js";
 
 export type Source = "live" | "demo" | "simulated" | "eval";
+// On screen: a "demo" conversation is a test parcel made on the Try it page.
+export const SOURCE_LABEL: Record<Source, string> = { live: "Live", demo: "Try it", simulated: "Simulated", eval: "Eval" };
 // The only reasons a return carries to the TMS, for the bot and the desk alike: never typed text (section 8: no PII
 // in note or reason).
 export const RTO_REASONS = ["Customer asked to return", "Customer says not ordered"] as const;

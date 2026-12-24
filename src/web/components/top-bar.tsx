@@ -1,8 +1,8 @@
 // UI §6 top bar: logo, name, the tagline, nav, "LLM degraded" while the model is down (section 9.2 rule 7), the Live
-// dot, initials. No Night pill (UI §8.1). Below lg the nav takes a second row; on a phone the name and tagline are for
-// screen readers only.
+// dot, initials, and the ops sign-in or sign-out. No Night pill (UI §8.1). Below lg the nav takes a second row; on a
+// phone the name and tagline are for screen readers only.
 import { useQueryClient } from "@tanstack/react-query";
-import { LogOut, TriangleAlert } from "lucide-react";
+import { LogIn, LogOut, TriangleAlert } from "lucide-react";
 import { useEffect } from "react";
 import { api } from "../lib/api";
 import { useLiveState } from "../lib/live";
@@ -26,7 +26,8 @@ const tabUrl = (to: string) => {
   }
 };
 
-export function TopBar({ email, demo, llm }: { email: string; demo: boolean; llm: "ok" | "degraded" }) {
+// open: never signed in, so a desk of its own ("Desk 3FA2"), and the ops password is one click away.
+export function TopBar({ email, open, llm }: { email: string; open: boolean; llm: "ok" | "degraded" }) {
   const path = usePath();
   const search = useSearch().toString(); // a query change re-renders the bar too, so its links carry the latest filters
   const tab = NAV.find((n) => path === n.to || n.also.some((a) => path.startsWith(a)));
@@ -39,7 +40,7 @@ export function TopBar({ email, demo, llm }: { email: string; demo: boolean; llm
   }, [tab, path, search]);
   const live = useLiveState();
   const qc = useQueryClient();
-  const initials = demo ? "DE" : email.slice(0, 2).toUpperCase();
+  const initials = open ? email.slice(-2) : email.slice(0, 2).toUpperCase();
   const signOut = async () => {
     await api("/api/auth/signout", {}).catch(() => {});
     qc.clear();
@@ -48,7 +49,7 @@ export function TopBar({ email, demo, llm }: { email: string; demo: boolean; llm
     } catch {
       /* storage off: nothing was kept */
     }
-    navigate("/signin");
+    navigate("/queue"); // the console needs no sign-in: back to work as a desk
   };
   return (
     <header className="no-print border-b-2 border-ink bg-canvas">
@@ -71,11 +72,6 @@ export function TopBar({ email, demo, llm }: { email: string; demo: boolean; llm
           })}
         </nav>
         <div className="ml-auto flex items-center gap-4">
-          {demo && (
-            <span className="whitespace-nowrap rounded-sm bg-note-butter px-2 py-0.5 font-label text-label-caps text-amber-text uppercase">
-              Demo<span className="max-md:hidden"> access · sandbox only</span>
-            </span>
-          )}
           {llm === "degraded" && (
             <span role="status" className="flex items-center gap-1 whitespace-nowrap rounded-sm bg-note-butter px-2 py-0.5 font-label text-label-caps text-amber-text uppercase" title="The model is not answering. The rules read messages meanwhile, and anything unclear gets a question.">
               <TriangleAlert className="size-3.5" strokeWidth={1.75} aria-hidden />
@@ -86,12 +82,18 @@ export function TopBar({ email, demo, llm }: { email: string; demo: boolean; llm
             <span aria-hidden className={cn("size-2 rounded-full", live ? "animate-live bg-green" : "bg-amber")} />
             {live ? "Live" : "Every 15 s"}
           </span>
-          <span className="grid size-9 place-items-center rounded-full bg-ink font-label text-body-sm font-bold text-on-ink" title={email} role="img" aria-label={`Signed in as ${email}`}>
+          <span className="grid size-9 place-items-center rounded-full bg-ink font-label text-body-sm font-bold text-on-ink" title={email} role="img" aria-label={open ? `Working as ${email}` : `Signed in as ${email}`}>
             {initials}
           </span>
-          <button type="button" onClick={signOut} className="grid size-9 cursor-pointer place-items-center rounded-md hover:bg-surface-sunken" aria-label="Sign out" title="Sign out">
-            <LogOut className="size-4" strokeWidth={1.75} aria-hidden />
-          </button>
+          {open ? (
+            <Link to={`/signin?next=${encodeURIComponent(path + (search && `?${search}`))}`} className="grid size-9 place-items-center rounded-md hover:bg-surface-sunken" aria-label="Sign in with the ops password" title="Sign in with the ops password: adds Reveal and the eval conversations">
+              <LogIn className="size-4" strokeWidth={1.75} aria-hidden />
+            </Link>
+          ) : (
+            <button type="button" onClick={signOut} className="grid size-9 cursor-pointer place-items-center rounded-md hover:bg-surface-sunken" aria-label="Sign out" title="Sign out">
+              <LogOut className="size-4" strokeWidth={1.75} aria-hidden />
+            </button>
+          )}
         </div>
       </div>
     </header>
