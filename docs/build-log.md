@@ -2,13 +2,13 @@
 
 How the build went, day by day: the problem each day, how I broke it down, what went wrong, and the evidence. Times are IST. Why each choice was made is in [decisions](decisions.md).
 
-## Where it stands (24 Dec, evening)
+## Where it stands (25 Dec, early morning)
 
 - **Live** at `https://dellivery-ndr-rescue.fly.dev`, on one Fly Machine in Singapore with Managed Postgres.
-- **Checked on production** after the last deploy: health, `smoke` 12 of 12 in four languages, a slow turn that waits out a TMS 429 (48.6 s, valid JSON, one booking), and Ring Rescue with the test number masked.
+- **Checked on production** after the last deploy (01:39 on 25 Dec): health, every page in a fresh browser with no console errors, `smoke` 12 of 12 in four languages, a slow turn that waits out a TMS 429 (48.9 s, valid JSON, one booking), and Ring Rescue with the test number masked.
 - **Evals** (`docs/eval-report.md`): samples 1200 of 1200, chaos 224 of 224 with one TMS event per write, hard set 159 of 160 with the model answering. 0 unsafe in every run.
-- **Tests:** `npm run verify` passes: lint, typechecks, 653 tests, the build and 24 browser tests.
-- **The 24-hour run** started at 20:31 on 24 Dec and is checked at 20:35 on 25 Dec.
+- **Tests:** `npm run verify` passes: lint, typechecks, 655 tests, the build and 27 browser tests.
+- **The 24-hour run** started again with that deploy, at 01:39 on 25 Dec, and is checked at 01:43 on 26 Dec.
 
 ## The plan
 
@@ -33,7 +33,7 @@ Commit messages call each milestone a gate. A gate closed when its checks passed
 | 0 | Production on Fly | 23 Dec | Hooks, slow turns and the webhook measured on the public URL |
 | 6 | Brand settings, docs, demo | 23 Dec | Every README command from a clean clone |
 | | Reshaped around use: modes, Customers, Telegram, Ring Rescue | 24 Dec | Day 3 |
-| | 24 hours up | 25 Dec | Day 4 |
+| | 24 hours up | 26 Dec | Day 4 |
 
 The tests are named after 34 must-pass cases, T01 to T34, written down before any code. `grep -rn T29 test/` finds the tests for case 29.
 
@@ -153,7 +153,7 @@ Metrics counted only the live feed, whose sandbox customers never write back, so
 
 ## Day 4, 25 Dec: 24 hours up
 
-At 20:35, `node scripts/fly-uptime.mjs 2026-12-24T15:02:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes since the deploy.
+Every deploy starts a new Machine, so the clock started again with the deploy at 01:39 that put the walkthrough on Home. At 01:43 on 26 Dec, `node scripts/fly-uptime.mjs 2026-12-24T20:10:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes since the deploy.
 
 ## Still open
 
