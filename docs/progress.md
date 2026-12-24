@@ -1,6 +1,6 @@
 # Progress
 
-Updated 24 December 2026: **deployed on Fly, and every gate up to 6 passed.** `https://dellivery-ndr-rescue.fly.dev` runs `29edead` on one Machine in Singapore with Managed Postgres. On the public URL, T31 passes and `smoke` passes 12 of 12 with section 2's exact shapes; the webhook is registered and its first payload is in `docs/tms-contract.md`; the proxy cut none of the silent requests (`docs/decisions.md`). The five demo steps were rehearsed on production in Chromium, three times. Two captures of the production logs, with Try it, the webhook, three model turns and two smoke runs, hold none of the names, phones, street lines, phrases or keys the scan looks for (Phase 7, below). Gate 6 passed earlier on 23 Dec after ten confirmation passes (below). The re-probe on 24 Dec measured the Sunday code: `422 SUNDAY`. Phase 7 is under way: `a75d4e0` is on GitHub, and CI passed on it; the 4 commits after it are local, for you to push from GitHub Desktop, and the tag `v1.0` needs a push of its own. Your nine asks of 24 Dec (a tidier root, the timeline in its own scroll box, pages that keep what was typed, a Queue tab that keeps your place, a console with no demo page, three modes with no sign-in at all, the Customers page, no Try it page, and no fine print) are deployed, and so is Telegram, from the bot token you sent. The last deploy, at 09:12 UTC on 24 Dec, restarted the 24-hour run: it ends at 09:12 UTC on 25 Dec.
+Updated 24 December 2026: **deployed on Fly, and every gate up to 6 passed.** `https://dellivery-ndr-rescue.fly.dev` runs `29edead` on one Machine in Singapore with Managed Postgres. On the public URL, T31 passes and `smoke` passes 12 of 12 with section 2's exact shapes; the webhook is registered and its first payload is in `docs/tms-contract.md`; the proxy cut none of the silent requests (`docs/decisions.md`). The five demo steps were rehearsed on production in Chromium, three times. Two captures of the production logs, with Try it, the webhook, three model turns and two smoke runs, hold none of the names, phones, street lines, phrases or keys the scan looks for (Phase 7, below). Gate 6 passed earlier on 23 Dec after ten confirmation passes (below). The re-probe on 24 Dec measured the Sunday code: `422 SUNDAY`. Phase 7 is under way: `a75d4e0` is on GitHub, and CI passed on it; the 4 commits after it are local, for you to push from GitHub Desktop, and the tag `v1.0` needs a push of its own. Your nine asks of 24 Dec (a tidier root, the timeline in its own scroll box, pages that keep what was typed, a Queue tab that keeps your place, a console with no demo page, three modes with no sign-in at all, the Customers page, no Try it page, and no fine print) are deployed, and so is Telegram, from the bot token you sent. The last deploy, at 09:12 UTC on 24 Dec, restarted the 24-hour run: it ends at 09:12 UTC on 25 Dec. Ring Rescue, one phone call for the customers who don't reply, is built on the branch `feat/voice-calls` and `npm run verify` passes on it; it is not pushed and not deployed (Ring Rescue, below).
 
 ## Gates
 
@@ -25,6 +25,13 @@ On GitHub, public: everything up to `a75d4e0`, pushed by you from GitHub Desktop
 - The commit that adds this line: docs: no fine print deployed; the 24-hour run restarted.
 - The tag `v1.0`, on that commit. It moved there from `4083b72`, `a75d4e0`, `337f5c8`, `fd90c51`, `04dd923`, `68e8d76`, `fecbf87`, `0a528b6` and `bfc832c` in turn, each time before any tag was pushed. GitHub Desktop pushes commits, but not a tag made outside it, so the tag needs `git push origin v1.0`.
 
+On the branch `feat/voice-calls`, after that docs commit, not pushed and not deployed (Ring Rescue, below):
+
+- `ae5263f` fix: the page stays put when a message lands; a TMS-confirmed return counts; the feed keeps each message's language; under 1 min.
+- `8d1b6ca` chore: ignore video, audio and prompt files.
+- `14b8348` feat: Ring Rescue: one phone call for customers who haven't replied.
+- The commit that adds this list.
+
 ## Owed by the user
 
 Blocking, now done:
@@ -33,7 +40,7 @@ Blocking, now done:
 
 Not blocking:
 3. ~~The first push~~ Done by you on 23 Dec, up to `bb0df85`, and the repo `shashwatnarwal9/Platypus-Perry` is public (GitHub's API, 24 Dec). The rest goes as a plain fast-forward. Also open question 1 below (the repo's name).
-4. Native Hindi and Tamil readers for `docs/templates-review.md`.
+4. Native Hindi and Tamil readers for `docs/templates-review.md`, and native ears for the call's two voices, Hindi `Google.hi-IN-Standard-A` and Tamil `Google.ta-IN-Standard-C`: nobody fluent has heard them yet.
 5. Desk contact text. It can now be typed per brand and per language on the Brands page. Until then the default: "reply HELP and our team will talk to you here".
 6. Comments on `docs/discovery.md` (not waiting for them).
 7. Answers to the open questions below.
@@ -555,10 +562,19 @@ Decisions: `docs/decisions.md`, "Live tracking (UI §7)".
 
 Done 24 December, 00:10 to 00:14 IST (18:40 UTC on the 23rd), when the window held a Sunday: 109 calls, 0 failed checks. A Sunday inside the window (the 27th) is refused with `422 SUNDAY`, "No deliveries on Sunday". The mock guessed `BAD_DATE`; it now gives the same answer, and the contract suite checks it on a Thursday clock (`1ac0bec`). The window follows the IST date: at 00:11 IST, UTC's date (the 23rd) was refused and the 24th accepted. The app refuses a Sunday itself before any write (`src/core/slots.ts`), so no app code changed. Whether an address write keeps an earlier booking was measured on 23 Dec: it does (`docs/tms-contract.md`). The bot follows each write's answer either way.
 
+## Ring Rescue (branch `feat/voice-calls`)
+
+- Built 24 Dec, at your ask (`14b8348`, decisions in `docs/decisions.md`): a customer still silent 30 min after the reminder gets one call, 10:00 to 19:00 IST, from a keypad menu (1 and 2 the next two slots, then 1 to confirm the read-back; 3 the desk; 9 stop). The Ring Rescue page shows the queue and the selected call live. The test person rings your phone, its number masked on every page.
+- `npm run verify`, exit 0 on the code of `14b8348`: lint, both typechecks, 625 tests in 38 files, the build, 22 Playwright tests (48.9 s). After the docs edits, the README and discovery tests: 4 passed.
+- The feasibility call, 17:30 IST: Twilio fetched the call's TwiML through its proxy (`TwilioProxy/1.1`) with no `X-Twilio-Signature`; the status callback was signed, and the signature checked. The one gather came back with no digits; the call lasted 22 s.
+- A real call from the app on this machine, 19:04 IST. A fresh sandbox tenant (production's tenant and its rate limit untouched), a local Postgres 17, a temporary cloudflared tunnel, `VOICE_TRIAL_UNSIGNED=true`, outreach off. **Add a test person** with Fast timing at 19:04:09: the opener at once, the reminder at 19:04:41, then Queued, Dialling 19:05:12, Ringing 19:05:15, Answered and Menu played 19:05:25, No key pressed at 19:05:56 and again at 19:06:18, Call ended (0:58) at 19:06:23, and the desk has it ("Needs a person"). The full test number was on no page; the card shows it masked. Twilio's record: completed, 58 s, no notifications. Its request log gave 404 and Voice Insights 401 ("not available on a Trial account").
+- **Keys don't arrive.** You pressed keys on both calls; Twilio sent `Digits` empty each time. The menu is spoken inside the Gather (`numDigits="1" timeout="8" actionOnEmptyResult="true"`), so a key pressed during the speech counts. Twilio's India guidelines give outbound RFC 2833 DTMF as "Yes (Not guaranteed)". It points at the route from the US trial number to your phone, not the app. Open: Next step.
+
 ## Next step
 
 1. You push `main` from GitHub Desktop (Ready to push, above): 4 commits after `a75d4e0`. The tag `v1.0` needs `git push origin v1.0`, which Desktop doesn't do for a tag made outside it: you run it, or say yes and I do. Then CI on GitHub. No deploys after the tag unless something is broken.
 2. The 24-hour run (section 19): Machine `6837ed3f6e13d8` started at 09:12:35 UTC on 24 Dec, when the deploy of `29edead` restarted the run. From 09:15 UTC on 25 Dec, `node scripts/fly-uptime.mjs 2026-12-24T09:13:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes, counting from the start time to the first call and from the last call to now (three minutes there, for a poll due). Each poll counts a call in `tms_rate`, whose rows are never deleted. Baseline at 09:14 UTC on 24 Dec: a call in every minute since 08:59 (15 of 15).
 3. ~~The 5 conversations still held on production~~ Handed back at 07:04 UTC on 24 Dec, at your word, through the console's own route: each answered 200, is with the bot, and has a hand-back in its timeline and the audit log under a desk's name. None is held now. Three of them read Returned: your sign-in confirmed those returns through the desk at 05:11 UTC, and the Needs a person flag had shown over them. The hand-back writes nothing to the TMS.
 4. ~~Telegram~~ Deployed 24 Dec (`e771959`, `ce4875e`). One check needs you: on the Customers page, pick a customer or **Make a test parcel**, scan **Continue on Telegram** with your phone, press **Start**, then reply `kal shaam`. The bot's last message should arrive within a few seconds, then the read-back, and both should show in the phone on the page and in the desk's timeline ("Continued on Telegram"). The logs show a Telegram link at 08:37:46 UTC on 24 Dec, not mine, with the bot's message sent 2 s later: if that was you, say what you saw and this is done. The cut Home pieces stay cut.
-5. After you submit: revoke the Telegram token with @BotFather and regenerate the NVIDIA key, since both were pasted in the chat.
+5. After you submit: revoke the Telegram token with @BotFather and regenerate the NVIDIA key, since both were pasted in the chat. The same goes for the Twilio auth token: part of it was printed once in this session.
+6. Ring Rescue: your keypad tones don't reach Twilio (Ring Rescue, above); that's settled with you first. Then, each at your yes: staging the Twilio secrets, the deploy (it restarts the 24-hour run) and the pushes. The recordings come after the deploy.
