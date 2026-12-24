@@ -1,6 +1,6 @@
 # Progress
 
-Updated 24 December 2026: **deployed on Fly, and every gate up to 6 passed.** `https://dellivery-ndr-rescue.fly.dev` runs `ce4875e` on one Machine in Singapore with Managed Postgres. On the public URL, T31 passes and `smoke` passes 12 of 12 with section 2's exact shapes; the webhook is registered and its first payload is in `docs/tms-contract.md`; the proxy cut none of the silent requests (`docs/decisions.md`). The five demo steps were rehearsed on production in Chromium, three times. Two captures of the production logs, with Try it, the webhook, three model turns and two smoke runs, hold none of the names, phones, street lines, phrases or keys the scan looks for (Phase 7, below). Gate 6 passed earlier on 23 Dec after ten confirmation passes (below). The re-probe on 24 Dec measured the Sunday code: `422 SUNDAY`. Phase 7 is under way: `0a528b6` is on GitHub, and CI passed on it; the 11 commits after it are local, for you to push from GitHub Desktop, and the tag `v1.0` needs a push of its own. Your six asks of 24 Dec (a tidier root, the timeline in its own scroll box, pages that keep what was typed, a Queue tab that keeps your place, a console with no demo page, and three modes with no sign-in at all) are deployed, and so is Telegram, from the bot token you sent. The last deploy, at 07:43 UTC on 24 Dec, restarted the 24-hour run: it ends at 07:44 UTC on 25 Dec.
+Updated 24 December 2026: **deployed on Fly, and every gate up to 6 passed.** `https://dellivery-ndr-rescue.fly.dev` runs `ce4875e` on one Machine in Singapore with Managed Postgres. On the public URL, T31 passes and `smoke` passes 12 of 12 with section 2's exact shapes; the webhook is registered and its first payload is in `docs/tms-contract.md`; the proxy cut none of the silent requests (`docs/decisions.md`). The five demo steps were rehearsed on production in Chromium, three times. Two captures of the production logs, with Try it, the webhook, three model turns and two smoke runs, hold none of the names, phones, street lines, phrases or keys the scan looks for (Phase 7, below). Gate 6 passed earlier on 23 Dec after ten confirmation passes (below). The re-probe on 24 Dec measured the Sunday code: `422 SUNDAY`. Phase 7 is under way: `04dd923` is on GitHub, and CI passed on it; the 5 commits after it are local, for you to push from GitHub Desktop, and the tag `v1.0` needs a push of its own. Your six asks of 24 Dec (a tidier root, the timeline in its own scroll box, pages that keep what was typed, a Queue tab that keeps your place, a console with no demo page, and three modes with no sign-in at all) are deployed, and so is Telegram, from the bot token you sent. The last deploy, at 07:43 UTC on 24 Dec, restarted the 24-hour run: it ends at 07:44 UTC on 25 Dec.
 
 ## Gates
 
@@ -17,20 +17,14 @@ Updated 24 December 2026: **deployed on Fly, and every gate up to 6 passed.** `h
 
 ## Ready to push
 
-On GitHub, public: everything up to `0a528b6`, pushed by you from GitHub Desktop in three pushes: `bb0df85` (23 Dec, 21:59 IST), `bfc832c` (24 Dec, 00:34 IST) and `0a528b6` (24 Dec, 10:28 IST). GitHub's CI passed on each (16:34 and 19:06 UTC on 23 Dec, 05:01 UTC on 24 Dec). No tag is on GitHub. You'll push these from GitHub Desktop (24 Dec), a fast-forward from there:
+On GitHub, public: everything up to `04dd923`, pushed by you from GitHub Desktop in four pushes: `bb0df85` (23 Dec, 21:59 IST), `bfc832c` (24 Dec, 00:34 IST), `0a528b6` (24 Dec, 10:28 IST) and `04dd923` (24 Dec, 12:32 IST). GitHub's CI passed on each (16:34 and 19:06 UTC on 23 Dec, 05:01 and 07:07 UTC on 24 Dec). No tag is on GitHub. Next from GitHub Desktop, a fast-forward from there:
 
-- `d8cc035` feat: a Back to queue button, and the Queue tab goes back to the conversation you left.
-- `fecbf87` docs: your fourth ask of 24 Dec, deployed; the 24-hour run restarted again.
-- `68e8d76` docs: what is on GitHub now.
-- `7e43a65` feat: the console opens as the desk with no sign-in; Reveal and eval need the ops password.
-- `059dda3` fix: the open console shows "Ops" in place of a signed-in person's email.
-- `2ab8ef6` feat: three modes picked on Home, no sign-in at all, and the report shows the customer's details.
-- `04dd923` docs: your fifth and sixth asks of 24 Dec, deployed; the 24-hour run restarted.
 - `c6039b9` docs: the five held conversations handed back on production.
 - `e771959` feat: Telegram as a second channel: Try it's QR, the webhook, and an outbox for the bot's and the desk's messages.
 - `ce4875e` fix: a chat Telegram doesn't know (400) is unlinked like a blocked one, not retried every 2 s for ever.
-- The commit that adds this line: docs: Telegram deployed; the 24-hour run restarted.
-- The tag `v1.0`, on that commit. It moved there from `04dd923`, `68e8d76`, `fecbf87`, `0a528b6` and `bfc832c` in turn, each time before any tag was pushed. GitHub Desktop pushes commits, but not a tag made outside it, so the tag needs `git push origin v1.0`.
+- `fd90c51` docs: Telegram deployed; the 24-hour run restarted.
+- The commit that adds this line: docs: what is on GitHub now.
+- The tag `v1.0`, on that commit. It moved there from `fd90c51`, `04dd923`, `68e8d76`, `fecbf87`, `0a528b6` and `bfc832c` in turn, each time before any tag was pushed. GitHub Desktop pushes commits, but not a tag made outside it, so the tag needs `git push origin v1.0`.
 
 ## Owed by the user
 
@@ -558,7 +552,7 @@ Done 24 December, 00:10 to 00:14 IST (18:40 UTC on the 23rd), when the window he
 
 ## Next step
 
-1. You push `main` from GitHub Desktop (Ready to push, above): 11 commits after `0a528b6`. The tag `v1.0` needs `git push origin v1.0`, which Desktop doesn't do for a tag made outside it: you run it, or say yes and I do. Then CI on GitHub. No deploys after the tag unless something is broken.
+1. You push `main` from GitHub Desktop (Ready to push, above): 5 commits after `04dd923`. The tag `v1.0` needs `git push origin v1.0`, which Desktop doesn't do for a tag made outside it: you run it, or say yes and I do. Then CI on GitHub. No deploys after the tag unless something is broken.
 2. The 24-hour run (section 19): Machine `2863256c607378` started at 07:43:28 UTC on 24 Dec, when the deploy of `ce4875e` restarted the run. From 07:45 UTC on 25 Dec, `node scripts/fly-uptime.mjs 2026-12-24T07:43:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes, counting from the start time to the first call and from the last call to now (three minutes there, for a poll due). Each poll counts a call in `tms_rate`, whose rows are never deleted. Baseline at 07:44 UTC on 24 Dec: a call in every minute since 06:57 (48 of 48).
 3. ~~The 5 conversations still held on production~~ Handed back at 07:04 UTC on 24 Dec, at your word, through the console's own route: each answered 200, is with the bot, and has a hand-back in its timeline and the audit log under a desk's name. None is held now. Three of them read Returned: your sign-in confirmed those returns through the desk at 05:11 UTC, and the Needs a person flag had shown over them. The hand-back writes nothing to the TMS.
 4. ~~Telegram~~ Deployed 24 Dec (`e771959`, `ce4875e`). One check needs you: on Try it, make a test, scan **Continue on Telegram** with your phone, press **Start**, then reply `kal shaam`. The opener should arrive within a few seconds, then the read-back, and the timeline should say "Continued on Telegram". The cut Home pieces stay cut.
