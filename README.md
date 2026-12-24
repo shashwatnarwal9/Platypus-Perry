@@ -4,7 +4,7 @@ A courier rings the bell, nobody answers, and the parcel goes back on the van. T
 
 This service reaches the rest. Within minutes of a failed attempt it messages the customer in their own language (English, Hinglish, Hindi or Tamil), finds out what went wrong, reads the fix back, writes it to the TMS once the customer says yes, and hands the hard cases to the desk. A customer who never replies gets one keypad call before the desk takes over.
 
-**Live:** `https://dellivery-ndr-rescue.fly.dev`, one Machine in Singapore. Nobody signs in: Home asks how you work, as a customer, the desk team or the ops head.
+**Live:** [dellivery-ndr-rescue.fly.dev](https://dellivery-ndr-rescue.fly.dev), one Machine in Singapore. Nobody signs in: Home asks how you work, as a customer, the desk team or the ops head.
 
 **Test logins:** none needed. The console has no sign-in, so an incognito window works, and every page also opens straight from its link (`/customers`, `/queue`, `/metrics`). The eval hooks take a sandbox TMS key in the request ([below](#the-eval-hooks)).
 
@@ -16,18 +16,6 @@ This service reaches the rest. Within minutes of a failed attempt it messages th
 4. **Be anyone in the queue.** Pick a customer under **Customers in the queue** and reply as them. In another tab, as the desk team, open the same AWB from the **Queue**: each message lands there as you send it, and the tracking card moves when the booking does. To carry on from your own phone, scan **Continue on Telegram** and press **Start**.
 5. **The desk and the ops head.** As the desk team, open any conversation from the **Queue**. Each write has a **Why** panel with the idempotency key that keeps it to one TMS write. That it lands exactly once even when the TMS's answer is lost is the chaos eval's result: 224 of 224, with 30% of the TMS's write responses lost. **Live tracking** shows every open shipment as it moves. As the ops head, **Metrics** shows each figure with its definition, and **Brands** each brand's settings with opener previews in four languages.
 6. **Ring Rescue.** As the desk team, open **Ring Rescue**: the day's calls, the calling hours, and who is due a call. **Add a test person** makes a Hindi test parcel whose call goes to the number you type in **Your phone** (tick that it's yours). With **Fast timing** on, the reminder comes 30 s after the opener and the call 30 s after that; **Call now** skips the wait. Follow the call step by step, from Queued to Booked (TMS confirmed). On the trial account only verified numbers ring (see known limits).
-
-| Customers | Queue |
-|---|---|
-| ![Customers](docs/design/app/customers-1440.png) | ![Queue](docs/design/app/queue-1440.png) |
-| **Conversation, desk in control** | **Live tracking** |
-| ![Conversation](docs/design/app/conversation-desk-1440.png) | ![Live tracking](docs/design/app/live-1440.png) |
-| **Metrics** | **Brands** |
-| ![Metrics](docs/design/app/metrics-1440.png) | ![Brands](docs/design/app/brands-1440.png) |
-| **Shipment report** | **Home** |
-| ![Shipment report](docs/design/app/report-1440.png) | ![Home](docs/design/app/home-1440.png) |
-| **The customer's tracking page** | |
-| ![Tracking page](docs/design/app/track-360.png) | |
 
 ## How it works
 
