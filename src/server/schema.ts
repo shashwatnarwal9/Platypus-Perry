@@ -173,6 +173,10 @@ export const calls = pgTable(
     choice: jsonb("choice"), // the slot picked, waiting for 1 to confirm: { key, date, slot, proposalId }
     outcome: text("outcome"),
     error: text("error"),
+    // A number the tester typed (the user's ask of 24 Dec): sealed, and wiped by a trigger when the call ends or is
+    // cancelled; its keyed hash stays, for the daily caps.
+    toSealed: text("to_sealed"),
+    toHash: text("to_hash"),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },

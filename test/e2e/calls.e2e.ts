@@ -161,6 +161,25 @@ test("the test person: added with Fast timing, its number masked, called 30 s af
   await page.screenshot({ path: shot("ring-rescue-test-person-1280") });
 });
 
+test("a tester's own number: typed, agreed to, called, and shown only masked", async ({ page }) => {
+  await open(page, "/calls");
+  const card = page.getByRole("region", { name: "Test person" });
+  const phone = card.getByRole("textbox", { name: "Your phone" });
+  const add = card.getByRole("button", { name: "Add a test person" });
+  await phone.fill("98111 22233");
+  await expect(add).toBeDisabled(); // not until they say it is their own
+  await card.getByRole("checkbox", { name: "It's my own number, and I agree to one test call" }).check();
+  await add.click();
+  await expect(detail(page)).toContainText("Test person added: calls +91 98•••33");
+  await expect(phone).toHaveValue("");
+  expect(await page.content()).not.toContain("9811122233");
+  await detail(page).getByRole("button", { name: "Call now" }).click();
+  await expect.poll(() => w.voice?.dialled.at(-1)?.to).toBe("+919811122233");
+  await expect(detail(page)).toContainText("Dialling");
+  expect(await axe(page)).toEqual([]);
+  await page.screenshot({ path: shot("ring-rescue-tester-number-1280") });
+});
+
 test("elsewhere: the Queue's Phone filter, Live tracking's Called step, the conversation's timeline, the Ops head's figures", async ({ page }) => {
   await open(page, "/queue?channel=phone");
   const rows = page.locator("tbody tr[data-row]");

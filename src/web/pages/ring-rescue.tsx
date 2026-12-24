@@ -170,8 +170,10 @@ export default function RingRescue() {
     setNotice(null);
     try {
       await fn();
+      return true;
     } catch (e) {
       setNotice(errorText(e));
+      return false;
     } finally {
       setBusy(false);
       void qc.invalidateQueries({ queryKey: ["calls"] });
@@ -287,12 +289,23 @@ function Filter({ label, value, onChange, options }: { label: string; value: str
   );
 }
 
-// The test person (the calls brief, section 3): a fresh sandbox parcel, Not reachable, in Hindi, whose call goes to the
-// test number, shown masked. Fast timing: the reminder 30 s after the opener, the call 30 s after the reminder.
-function TestPerson({ v, onAdd, busy }: { v: CallsView; onAdd: (body: { fast: boolean; at: string | null }) => void; busy: boolean }) {
+// The test person (the calls brief, section 3): a fresh sandbox parcel, Not reachable, in Hindi. Its call goes to the
+// number the tester types, once they say it is theirs (the user's ask of 24 Dec), or else to the test number, shown
+// masked. The typed number stays in this field: never in the browser's storage. Fast timing: the reminder 30 s after
+// the opener, the call 30 s after the reminder.
+function TestPerson({ v, onAdd, busy }: { v: CallsView; onAdd: (body: { fast: boolean; at: string | null; phone?: string }) => Promise<boolean>; busy: boolean }) {
   const [fast, setFast] = useSessionState("calls:fast", true);
   const [at, setAt] = useSessionState("calls:at", "");
-  const off = !v.on ? "Calls are off on this server." : !v.testNumber ? "No test number is set." : null;
+  const [phone, setPhone] = React.useState("");
+  const [mine, setMine] = React.useState(false);
+  const typed = phone.trim();
+  const off = !v.on ? "Calls are off on this server." : null;
+  const why = off ?? (!typed && !v.testNumber ? "Type your phone number." : typed && !mine ? "Tick the box to say the number is yours." : null);
+  const add = async () => {
+    if (!(await onAdd({ fast, at: at || null, ...(typed ? { phone: typed } : {}) }))) return;
+    setPhone("");
+    setMine(false);
+  };
   return (
     <section aria-labelledby="tp-h" className="flex flex-col gap-3 rounded-md border-2 border-ink bg-surface-card p-4 shadow-hard">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -301,8 +314,20 @@ function TestPerson({ v, onAdd, busy }: { v: CallsView; onAdd: (body: { fast: bo
             Test person
           </h2>
           <p className="text-body-sm text-muted">
-            A fresh sandbox parcel, not reachable, in Hindi. It calls <span className="whitespace-nowrap font-mono">{v.testNumber ?? "no number"}</span>.
+            A fresh sandbox parcel, not reachable, in Hindi. It calls the number you type
+            {v.testNumber && (
+              <>
+                , or <span className="whitespace-nowrap font-mono">{v.testNumber}</span> when that's empty
+              </>
+            )}
+            .
           </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Label htmlFor="tp-phone" className="whitespace-nowrap">
+            Your phone
+          </Label>
+          <Input id="tp-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98765 43210" autoComplete="tel-national" maxLength={20} className="h-9 w-[150px] font-mono" aria-describedby="tp-phone-hint" />
         </div>
         <div className="flex items-center gap-2">
           <Switch id="tp-fast" checked={fast} onCheckedChange={setFast} aria-describedby="tp-fast-hint" />
@@ -316,17 +341,28 @@ function TestPerson({ v, onAdd, busy }: { v: CallsView; onAdd: (body: { fast: bo
           </Label>
           <Input id="tp-at" value={at} onChange={(e) => setAt(e.target.value.trim())} placeholder="HH:MM" inputMode="numeric" maxLength={5} className="h-9 w-[80px] font-mono" aria-describedby="tp-at-hint" />
         </div>
-        <Button variant="primary" size="sm" disabled={busy || off !== null} aria-describedby={off ? "tp-off" : undefined} onClick={() => onAdd({ fast, at: at || null })}>
+        <Button variant="primary" size="sm" disabled={busy || why !== null} aria-describedby={why ? "tp-why" : undefined} onClick={add}>
           <UserPlus aria-hidden />
           Add a test person
         </Button>
       </div>
+      {typed && (
+        <div className="flex items-center gap-2">
+          <input id="tp-mine" type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="size-4 shrink-0 cursor-pointer accent-ink" />
+          <label htmlFor="tp-mine" className="cursor-pointer font-label text-body-sm font-semibold">
+            It's my own number, and I agree to one test call
+          </label>
+        </div>
+      )}
       <p id="tp-fast-hint" className="text-body-sm text-muted">
-        Fast timing: the reminder 30 s after the opener, the call 30 s after the reminder. <span id="tp-at-hint">Call at: a time in IST, or empty for when it falls due.</span> A new test person replaces the one still waiting.
+        Fast timing: the reminder 30 s after the opener, the call 30 s after the reminder. <span id="tp-at-hint">Call at: a time in IST, or empty for when it falls due.</span> A new test person replaces the one still waiting for the same number.
       </p>
-      {off && (
-        <p id="tp-off" className="text-body-sm text-red">
-          {off}
+      <p id="tp-phone-hint" className="text-body-sm text-muted">
+        Your phone: an Indian mobile, three test calls a day. It is kept only until the call ends, and shown masked.
+      </p>
+      {why && (
+        <p id="tp-why" className={cn("text-body-sm", off ? "text-red" : "text-muted")}>
+          {why}
         </p>
       )}
     </section>

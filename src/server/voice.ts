@@ -28,7 +28,7 @@ export function twilio(o: { accountSid: string; authToken: string; from?: string
       signal: AbortSignal.timeout(10_000),
     });
     const body = (await r.json().catch(() => ({}))) as { sid?: string; message?: string; code?: number };
-    return { ok: r.ok && typeof body.sid === "string", status: r.status, sid: body.sid ?? "", message: body.message ?? `HTTP ${r.status}` };
+    return { ok: r.ok && typeof body.sid === "string", status: r.status, code: body.code, sid: body.sid ?? "", message: body.message ?? `HTTP ${r.status}` };
   };
   return {
     accountSid: o.accountSid,
@@ -39,6 +39,7 @@ export function twilio(o: { accountSid: string; authToken: string; from?: string
         for (const e of ["initiated", "ringing", "answered", "completed"]) full.append("StatusCallbackEvent", e);
         const r = await create(full);
         if (r.ok) return { ok: true, sid: r.sid, events: true };
+        if (r.code === 21219) return { ok: false, error: UNVERIFIED }; // a trial calls only the numbers verified on it
         if (r.status !== 400 || !/trial/iu.test(r.message)) return { ok: false, error: noNumbers(r.message) };
         const r2 = await create(new URLSearchParams({ To: d.to, Url: d.answerUrl, StatusCallback: d.statusUrl }));
         return r2.ok ? { ok: true, sid: r2.sid, events: false } : { ok: false, error: noNumbers(r2.message) };
@@ -50,6 +51,7 @@ export function twilio(o: { accountSid: string; authToken: string; from?: string
 }
 // A provider's error can quote the number it refused.
 const noNumbers = (s: string) => s.replace(/\+?\d[\d\s-]{5,}\d/gu, "•••").slice(0, 200);
+export const UNVERIFIED = "Twilio's trial rings only verified numbers";
 
 // Twilio's signature: base64 HMAC-SHA1, keyed by the auth token, of the full URL it called and then each POST
 // parameter's name and value, sorted by name.
@@ -74,6 +76,11 @@ export function maskNumber(e164: string | null): string | null {
 export const e164 = (phone: string | undefined) => {
   const d = (phone ?? "").replace(/\D/gu, "");
   return d.length === 10 ? `+91${d}` : d.length >= 11 ? `+${d}` : null;
+};
+// A number a tester types, as E.164 if it is an Indian mobile (ten digits from 6 to 9, after +91, 91, 0 or nothing).
+export const mobile = (typed: string) => {
+  const d = /^(?:91|0)?([6-9]\d{9})$/u.exec(typed.replace(/\D/gu, ""))?.[1];
+  return d ? `+91${d}` : null;
 };
 
 // The voice for each language (Twilio's Google voices): Hindi also speaks to Hinglish customers, from the Hindi

@@ -114,7 +114,7 @@ Ring Rescue calls a customer still silent 30 min after the reminder, once, throu
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | The Twilio account. Without both, Ring Rescue says calls are off |
 | `TWILIO_FROM_NUMBER` | The number the calls come from |
 | `VOICE_TEST_TO` | The test person's phone (+91 and ten digits). Read when a call is placed; shown masked, never stored |
-| `VOICE_ALLOWED_NUMBERS` | The only numbers ever dialled, comma-separated. Unset: `VOICE_TEST_TO` alone |
+| `VOICE_ALLOWED_NUMBERS` | The only numbers dialled, comma-separated, besides one a tester types in for their own test call. Unset: `VOICE_TEST_TO` alone |
 | `VOICE_TRIAL_UNSIGNED` | `true` on a trial account (below) |
 | `VOICE_PUBLIC_URL` | Only off Fly: where Twilio reaches the app. On Fly it is `https://<FLY_APP_NAME>.fly.dev` |
 
@@ -128,7 +128,8 @@ There is no webhook to set up in Twilio's console: each call carries its URLs.
 
 Every request must carry Twilio's signature (`X-Twilio-Signature`, HMAC-SHA1 of the URL and the sorted parameters with the auth token); anything else gets 403 and the log says `voice_rejected`. A trial account sends its TwiML fetches unsigned, through Twilio's proxy: with `VOICE_TRIAL_UNSIGNED=true` an unsigned answer or gather passes only with the call's own token and the call's and account's ids. The status callback is always signed.
 
-- **A call didn't go out.** The log says `call_failed` with Twilio's error, phone numbers removed, and the conversation goes to the desk. A trial account dials only verified numbers. A sandbox parcel is never dialled: it stays queued as "Sandbox: not dialled". A real customer waits for 10:00 to 19:00 IST.
+- **A call didn't go out.** The log says `call_failed` with Twilio's error, phone numbers removed, and the conversation goes to the desk. A trial account dials only verified numbers: a tester's own number fails with "Twilio's trial rings only verified numbers" (Twilio's 21219) until it is verified in Twilio's console or the account is upgraded. A sandbox parcel is never dialled: it stays queued as "Sandbox: not dialled". A real customer waits for 10:00 to 19:00 IST.
+- **A tester can't add a test person.** The page says why: not an Indian mobile, a number a TMS parcel carries, that number's three calls today, today's twenty typed calls, or that number already in a call. The caps start again at midnight IST.
 - **Keys pressed but not taken** ("No key pressed" twice, then the desk). Twilio received no digits and reports no error. On the trial's route to an Indian mobile, wait for the menu to end, then hold each key for a second (it worked on 24 Dec).
 - **Calls go out but nothing moves on Ring Rescue.** Twilio can't reach the app, or its signature fails. Look for `voice_rejected`; after rotating the auth token, set the new one here too.
 - **Try it locally.** `cloudflared tunnel --url http://localhost:8080` gives a temporary https URL. Start the app with `VOICE_PUBLIC_URL` set to it (and `VOICE_TRIAL_UNSIGNED=true` on a trial), add a test person, then stop the tunnel.

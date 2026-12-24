@@ -18,12 +18,13 @@ import { istDate } from "../core/slots.js";
 import { addressText, promiseGuard } from "../core/templates.js";
 import { CALL_STEPS, type ConversationView, display, type HomeView, LANDED, type LiveFeedItem, type LiveRow, type LiveView, type QueueRow, RTO_REASONS, type Source, stageCounts, trackerSteps } from "../core/view.js";
 import { BrandConfig, withDefaults } from "./brands.js";
-import { addTestPerson, callFigures, callNow, callsView, testCallInProgress, type VoiceCfg } from "./calls.js";
+import { addTestPerson, callFigures, callNow, callsView, testCallInProgress, typedRefusal, type VoiceCfg } from "./calls.js";
 import { chatToken, telegramStart } from "./crypto.js";
 import type { OutreachMode } from "./feed.js";
 import { claimNdr, deskMessage, deskWrite, type EngineDeps, handBack, PHONE_DESK, startConversation, takeOver } from "./engine.js";
 import { log, maskPhones } from "./log.js";
 import { auditLog, brandConfigs, conversations, llmCalls, messages, ndrs, shipments, tenants, timelineEvents, tmsOperations } from "./schema.js";
+import { mobile } from "./voice.js";
 
 // Hears the "console" NOTIFY channel (migration 0004) and calls back with a conversation id; resolves to unlisten.
 export type Listen = (onId: (id: string) => void) => Promise<() => Promise<void>>;
@@ -393,24 +394,29 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   });
 
   // ---- Ring Rescue (the calls brief): the call queue, Call now, and the test person ---------------------------------
-  // The test person is a fresh sandbox parcel (Not reachable, Hindi) whose call goes to VOICE_TEST_TO, read when it
-  // dials. Fast timing: the reminder 30 s after the opener, the call 30 s after the reminder. Call at: HH:MM IST.
-  const TestPerson = z.object({ fast: z.boolean().default(true), at: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u).nullable().optional() });
+  // The test person is a fresh sandbox parcel (Not reachable, Hindi) whose call goes to the number the tester typed
+  // (the user's ask of 24 Dec), else to VOICE_TEST_TO, read when it dials. Fast timing: the reminder 30 s after the
+  // opener, the call 30 s after the reminder. Call at: HH:MM IST. A typed number is in no log or audit row.
+  const TestPerson = z.object({ fast: z.boolean().default(true), at: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u).nullable().optional(), phone: z.string().optional() });
   const noCalls = () => err(503, "NO_CALLS", "Calls are off: they need Twilio's settings (see the runbook).");
   api.get("/calls", async (c) => c.json(await callsView(engine, o.voice, DESK_SOURCES, shortName)));
   api.post("/calls/test-person", async (c) => {
     const v = o.voice;
     if (!v) return noCalls();
-    if (!v.testTo()) return err(503, "NO_TEST_NUMBER", "The test person needs VOICE_TEST_TO.");
     const body = TestPerson.safeParse(await c.req.json().catch(() => ({})));
     if (!body.success) return err(400, "BAD_REQUEST", "Call at takes a time like 18:30.");
-    if (await testCallInProgress(engine)) return err(409, "IN_A_CALL", "The test person is in a call now.");
+    const typed = body.data.phone?.trim() ? mobile(body.data.phone) : null;
+    if (body.data.phone?.trim() && !typed) return err(400, "BAD_PHONE", "Type an Indian mobile number: ten digits, like 98765 43210.");
+    if (!typed && !v.testTo()) return err(503, "NO_TEST_NUMBER", "Type your phone number: this server has no test number.");
+    const no = typed ? await typedRefusal(engine, typed) : null;
+    if (no) return err(no.status, no.code, no.message);
+    if (await testCallInProgress(engine, typed)) return err(409, "IN_A_CALL", typed ? "That number is in a test call now." : "The test person is in a call now.");
     const id = await testParcel("CUSTOMER_NOT_REACHABLE", "hi");
     if (typeof id !== "string") return id;
     const at = body.data.at ?? null;
-    const row = await addTestPerson(engine, id, { fast: body.data.fast, at });
-    await audit(c.get("who").email, "test_person", id, { fast: body.data.fast, at });
-    log("test_person", { conversation_id: id, call_id: row?.id, fast: body.data.fast, at });
+    const row = await addTestPerson(engine, id, { fast: body.data.fast, at, to: typed });
+    await audit(c.get("who").email, "test_person", id, { fast: body.data.fast, at, typed: typed !== null });
+    log("test_person", { conversation_id: id, call_id: row?.id, fast: body.data.fast, at, typed: typed !== null });
     return c.json({ id: row?.id, conversationId: id });
   });
   api.post("/calls/:id/now", async (c) => {

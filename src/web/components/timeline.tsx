@@ -90,7 +90,7 @@ export function callStep(e: Pick<EventView, "kind" | "detail">): string {
     case "call_queued":
       return "Queued";
     case "call_test_person":
-      return "Test person added";
+      return d.to ? `Test person added: calls ${String(d.to)}` : "Test person added";
     case "call_now":
       return `Call now, by ${String(d.by ?? "the desk")}`;
     case "call_not_dialled":

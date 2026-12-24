@@ -13,7 +13,7 @@ import { type Ask, type Ctx, opener } from "../core/policy.js";
 import { alternative, callingHours, callingOpen, formatDay, istDate, type Slot, slotProblem } from "../core/slots.js";
 import { type Piece, render } from "../core/templates.js";
 import type { CallRow, CallsView, Source } from "../core/view.js";
-import { hash } from "./crypto.js";
+import { hash, seal, unseal } from "./crypto.js";
 import { callToDesk, canMessage, type EngineDeps, event, PHONE_DESK, phoneChoice, phoneConfirm, phoneOptOut } from "./engine.js";
 import { log } from "./log.js";
 import { calls, conversations, messages, ndrs, timelineEvents } from "./schema.js";
@@ -23,7 +23,7 @@ export interface VoiceCfg {
   provider: VoiceProvider;
   publicUrl: string; // where Twilio reaches us: VOICE_PUBLIC_URL, or the Fly app's own address
   testTo: () => string | null; // VOICE_TEST_TO, read at call time and never stored
-  allowed: () => Set<string>; // VOICE_ALLOWED_NUMBERS (default VOICE_TEST_TO): the only numbers ever dialled
+  allowed: () => Set<string>; // VOICE_ALLOWED_NUMBERS (default VOICE_TEST_TO): the only numbers dialled, but a tester's own
   unsignedTwiml: boolean; // VOICE_TRIAL_UNSIGNED: see voiceRoutes
 }
 type Call = typeof calls.$inferSelect;
@@ -42,12 +42,23 @@ const SANDBOX_AWB = /^DLVS[0-9A-F]{8}$/u;
 
 // Real customers hear from us between 10:00 and 19:00 IST only; the test person any time.
 
-// The test person's number from the environment; a customer's own from the TMS, but never a sandbox parcel's (the
-// sandbox's shared number may belong to a real person); and only a number on the allowlist.
+// The number a tester typed (checked when they added it, sealed until the call is over); else the test person's number
+// from the environment; a customer's own from the TMS, but never a sandbox parcel's (the sandbox's shared number may
+// belong to a real person); and, typed numbers apart, only a number on the allowlist.
 function numberFor(v: VoiceCfg, call: Call, data: unknown): string | null {
+  if (call.toHash) {
+    try {
+      return call.toSealed ? unseal(call.toSealed) : null;
+    } catch {
+      return null;
+    }
+  }
   const to = call.testPerson ? v.testTo() : SANDBOX_AWB.test(call.awb) ? null : e164((data as { customer?: { phone?: string } } | null)?.customer?.phone);
   return to && v.allowed().has(to) ? to : null;
 }
+const phoneKey = (to: string) => hash("phone", to.slice(-10)); // as ndrs.phone_hash keys a customer's number
+// The test person's own calls: those to one typed number, or those to the test number.
+const sameTarget = (to: string | null) => (to ? eq(calls.toHash, phoneKey(to)) : isNull(calls.toHash));
 const tokenFor = (id: string) => hash("call", id).slice(0, 32);
 
 // Why a queued call is no longer wanted: they replied, opted out, or the desk has the conversation.
@@ -433,16 +444,18 @@ export async function callNow(d: EngineDeps, v: VoiceCfg, id: string, by: string
 }
 
 // The test person (the calls brief, section 3): a fresh sandbox parcel the console made, whose call goes to
-// VOICE_TEST_TO. One at a time: a new one cancels one still waiting. Fast timing changes only this conversation's copy
-// of the brand's delays: the reminder 30 s after the opener, the call 30 s after the reminder. Call at: that HH:MM IST,
-// the next time it comes round.
-export async function addTestPerson(d: EngineDeps, conversationId: string, o: { fast: boolean; at: string | null }) {
+// VOICE_TEST_TO, or to the number the tester typed (`to`, the user's ask of 24 Dec). One at a time for each number: a
+// new one cancels one still waiting for the same number. Fast timing changes only this conversation's copy of the
+// brand's delays: the reminder 30 s after the opener, the call 30 s after the reminder. Call at: that HH:MM IST, the
+// next time it comes round.
+export async function addTestPerson(d: EngineDeps, conversationId: string, o: { fast: boolean; at: string | null; to?: string | null }) {
   const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, conversationId));
   if (!conv?.ndrId) throw new Error("test person without a conversation");
+  const to = o.to ?? null;
   const old = await d.db
     .update(calls)
     .set({ status: "cancelled", outcome: "replaced", updatedAt: d.now() })
-    .where(and(eq(calls.testPerson, true), inArray(calls.status, OPEN)))
+    .where(and(eq(calls.testPerson, true), inArray(calls.status, OPEN), sameTarget(to)))
     .returning();
   for (const c of old) await event(d, { tenantId: c.tenantId, awb: c.awb, id: c.conversationId }, "call_cancelled", { call_id: c.id, reason: "replaced" });
   let at: Date | null = null;
@@ -450,17 +463,35 @@ export async function addTestPerson(d: EngineDeps, conversationId: string, o: { 
     at = new Date(`${istDate(d.now())}T${o.at}:00+05:30`);
     if (at <= d.now()) at = new Date(at.getTime() + 86_400_000);
   }
-  const [row] = await d.db.insert(calls).values({ tenantId: conv.tenantId, ndrId: conv.ndrId, awb: conv.awb, conversationId: conv.id, testPerson: true, status: "waiting", dueAt: at }).returning();
+  const typed = to ? { toSealed: seal(to), toHash: phoneKey(to) } : {};
+  const [row] = await d.db.insert(calls).values({ tenantId: conv.tenantId, ndrId: conv.ndrId, awb: conv.awb, conversationId: conv.id, testPerson: true, status: "waiting", dueAt: at, ...typed }).returning();
   const ctx = conv.ctx as Ctx;
   if (o.fast && ctx.brand)
     await d.db
       .update(conversations)
       .set({ ctx: { ...ctx, brand: { ...ctx.brand, reminderAfterMin: 0.5, callAfterMin: 0.5 } }, nextActionAt: new Date(d.now().getTime() + 30_000) })
       .where(eq(conversations.id, conv.id));
-  if (row) await event(d, conv, "call_test_person", { call_id: row.id, fast: o.fast, at: at?.toISOString() ?? null });
+  if (row) await event(d, conv, "call_test_person", { call_id: row.id, fast: o.fast, at: at?.toISOString() ?? null, ...(to ? { to: maskNumber(to) } : {}) });
   return row;
 }
-export const testCallInProgress = async (d: EngineDeps) => (await d.db.select({ id: calls.id }).from(calls).where(and(eq(calls.testPerson, true), inArray(calls.status, LIVE))).limit(1)).length > 0;
+export const testCallInProgress = async (d: EngineDeps, to: string | null) =>
+  (await d.db.select({ id: calls.id }).from(calls).where(and(eq(calls.testPerson, true), inArray(calls.status, LIVE), sameTarget(to))).limit(1)).length > 0;
+
+// A typed number is never one a TMS parcel carries (the sandbox's shared number may belong to a real person). Each IST
+// day: three calls a number and twenty in all, counting only the calls Twilio placed, so a refused number costs none.
+export async function typedRefusal(d: EngineDeps, to: string): Promise<{ status: 409 | 429; code: string; message: string } | null> {
+  const key = phoneKey(to);
+  const [held] = await d.db.select({ id: ndrs.ndrId }).from(ndrs).where(eq(ndrs.phoneHash, key)).limit(1);
+  if (held) return { status: 409, code: "TMS_NUMBER", message: "That number belongs to a parcel in the TMS, so it isn't called. Type your own." };
+  const today = new Date(`${istDate(d.now())}T00:00:00+05:30`);
+  const [n] = await d.db
+    .select({ mine: sql<number>`count(*) filter (where ${calls.toHash} = ${key})::int`, all: sql<number>`count(*)::int` })
+    .from(calls)
+    .where(and(isNotNull(calls.toHash), isNotNull(calls.providerSid), gte(calls.dialledAt, today)));
+  if ((n?.mine ?? 0) >= 3) return { status: 429, code: "NUMBER_LIMIT", message: "That number has had three test calls today. Try again tomorrow." };
+  if ((n?.all ?? 0) >= 20) return { status: 429, code: "DAY_LIMIT", message: "Today's test calls are used up. Try again tomorrow." };
+  return null;
+}
 
 // Metrics (the ops head): calls placed, answered, booked by phone, handed to the desk, and minutes used (each call
 // rounded up to the minute, as telephony bills it).

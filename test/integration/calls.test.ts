@@ -2,11 +2,12 @@
 // hours, one call per NDR, never an opted-out customer or an eval conversation), the allowlist and "Sandbox: not
 // dialled", the call itself (menu, read-back, a confirmed choice booked through the ledger; 3 for the desk, 9 to stop,
 // no answer to the desk), Twilio's signature and replayed callbacks, and the test person.
+import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { handleInbound, startConversation } from "../../src/server/engine.js";
 import { poll } from "../../src/server/feed.js";
-import { calls, conversations, messages, optOuts, timelineEvents, tmsOperations } from "../../src/server/schema.js";
+import { calls, conversations, messages, ndrs, optOuts, timelineEvents, tmsOperations } from "../../src/server/schema.js";
 import { TEST_TO } from "../helpers/voice.js";
 import { type World, world } from "../helpers/world.js";
 
@@ -70,7 +71,7 @@ type CallsBody = {
   hours: { open: boolean; next: string | null };
   testNumber: string | null;
   counts: Record<string, number>;
-  rows: { id: string; conversationId: string; silentSince: string; status: string; outcome: string | null; blocked: string | null; dueAt: string | null; testPerson: boolean; keys: string[]; durationS: number | null; canCall: { ok: boolean; reason: string | null }; events: { kind: string }[] }[];
+  rows: { id: string; conversationId: string; silentSince: string; status: string; outcome: string | null; blocked: string | null; dueAt: string | null; testPerson: boolean; keys: string[]; durationS: number | null; canCall: { ok: boolean; reason: string | null }; events: { kind: string; detail: Record<string, unknown> }[] }[];
 };
 const ship = (x: World, awb: string) => x.mock.tenant(x.liveKey).shipments.get(awb);
 
@@ -379,6 +380,99 @@ describe("the test person", () => {
     expect(await callOf(x, first.conversationId)).toMatchObject({ status: "cancelled", outcome: "replaced" });
     const active = (await view(x)).rows.filter((r) => r.testPerson && !["ended", "cancelled"].includes(r.status));
     expect(active.map((r) => r.conversationId)).toEqual([second.conversationId]);
+  });
+
+  // A tester's own phone, typed into the card (the user's ask of 24 Dec): on no allowlist, and not VOICE_TEST_TO.
+  const TYPED = "+919811122233";
+  const OTHER = "97000 11122"; // another tester
+  const refused = async (x: World, body: Record<string, unknown>) => {
+    const r = await (await x.desk()).post("/api/console/calls/test-person", body);
+    return [r.status, (r.body as { error?: { code: string } }).error?.code];
+  };
+  const end = async (x: World) => {
+    const d = x.voice?.dialled.at(-1);
+    await x.twilio(d?.statusUrl ?? "", { CallSid: d?.sid ?? "", AccountSid: x.voice?.accountSid ?? "", CallStatus: "completed", CallDuration: "0" });
+  };
+
+  it("a number the tester types is called instead of the test number; it is sealed until the call ends, then gone, and on no page, table or log", async () => {
+    const x = await make();
+    const lines: string[] = [];
+    const was = process.env.LOG;
+    process.env.LOG = "on";
+    const spy = vi.spyOn(console, "log").mockImplementation((s: string) => void lines.push(String(s)));
+    try {
+      const t = await add(x, { fast: true, phone: "098111 22233" });
+      const kept = await callOf(x, t.conversationId);
+      expect(kept).toMatchObject({ testPerson: true, status: "waiting" });
+      expect(kept?.toSealed).toBeTruthy();
+      expect(kept?.toHash).toBeTruthy();
+      expect((await view(x)).rows[0]?.events.map((e) => e.detail.to)).toContain("+91 98•••33");
+      expect((await (await x.desk()).post(`/api/console/calls/${t.id}/now`)).status).toBe(200);
+      expect(x.voice?.dialled.map((d) => d.to)).toEqual([TYPED]);
+      await end(x);
+      expect(await callOf(x, t.conversationId)).toMatchObject({ status: "ended", toSealed: null, toHash: kept?.toHash });
+
+      const digits = TYPED.slice(3);
+      expect(JSON.stringify(await view(x))).not.toContain(digits);
+      for (const table of ["conversations", "messages", "timeline_events", "calls", "audit_log", "ndrs", "shipments", "tms_operations"]) {
+        const rows = (await x.db.execute(sql.raw(`select row_to_json(t)::text as j from ${table} t`))) as unknown as { rows?: { j: string }[] } | { j: string }[];
+        expect(JSON.stringify(rows).includes(digits), table).toBe(false);
+      }
+      expect(lines.length).toBeGreaterThan(0);
+      expect(lines.filter((l) => l.includes(digits))).toEqual([]);
+    } finally {
+      spy.mockRestore();
+      process.env.LOG = was;
+    }
+  });
+
+  it("only an Indian mobile; never a number a TMS parcel carries; never a number while it is in a call", async () => {
+    const x = await make();
+    for (const phone of ["12345", "+1 415 555 0100", "58111 22233", "98111 2223"]) expect(await refused(x, { fast: true, phone }), phone).toEqual([400, "BAD_PHONE"]);
+    const t = await add(x); // the test number's test person: its sandbox parcel carries the sandbox's shared number
+    const [n] = await x.db.select({ data: ndrs.data }).from(ndrs).where(eq(ndrs.awb, (await callOf(x, t.conversationId))?.awb ?? ""));
+    const shared = (n?.data as { customer?: { phone?: string } } | undefined)?.customer?.phone ?? "";
+    expect(await refused(x, { fast: true, phone: shared })).toEqual([409, "TMS_NUMBER"]);
+    expect(await x.db.select().from(calls)).toHaveLength(1);
+
+    const a = await add(x, { fast: true, phone: TYPED });
+    expect((await (await x.desk()).post(`/api/console/calls/${a.id}/now`)).status).toBe(200);
+    expect(await refused(x, { fast: true, phone: TYPED })).toEqual([409, "IN_A_CALL"]);
+    await add(x, { fast: true, phone: OTHER }); // another tester isn't held up by it
+  });
+
+  it("three calls a number a day and twenty in all, counting only the calls Twilio placed", async () => {
+    const x = await make();
+    const desk = await x.desk();
+    const place = async (phone: string, answered = true) => {
+      const t = await add(x, { fast: true, phone });
+      expect((await desk.post(`/api/console/calls/${t.id}/now`)).status).toBe(200);
+      if (answered) await end(x);
+    };
+    if (!x.voice) throw new Error("no voice");
+    x.voice.fail = "Twilio's trial rings only verified numbers";
+    await place(TYPED, false); // refused by Twilio: not counted
+    x.voice.fail = null;
+    for (let i = 0; i < 3; i++) await place(TYPED);
+    expect(await refused(x, { fast: true, phone: TYPED })).toEqual([429, "NUMBER_LIMIT"]);
+
+    const rows = Array.from({ length: 17 }, (_, i) => ({ tenantId: x.live.id, ndrId: `cap-${i}`, awb: `DLVX9${String(i).padStart(5, "0")}`, conversationId: randomUUID(), testPerson: true, status: "ended", providerSid: `CA${i}`, dialledAt: x.now(), toHash: `other-${i}` }));
+    await x.db.insert(calls).values(rows);
+    expect(await refused(x, { fast: true, phone: OTHER })).toEqual([429, "DAY_LIMIT"]);
+    expect((await desk.post("/api/console/calls/test-person", { fast: true })).status).toBe(200); // the test number has no cap
+
+    x.advance(24 * 60 * MIN); // the next day in IST
+    await add(x, { fast: true, phone: TYPED });
+  });
+
+  it("a new test person replaces only the one still waiting for the same number, and the replaced one's number is gone", async () => {
+    const x = await make();
+    const a1 = await add(x, { fast: true, phone: TYPED });
+    const b = await add(x, { fast: true, phone: OTHER });
+    const own = await add(x);
+    const a2 = await add(x, { fast: true, phone: "+91 98111 22233" });
+    expect(await callOf(x, a1.conversationId)).toMatchObject({ status: "cancelled", outcome: "replaced", toSealed: null });
+    for (const t of [b, own, a2]) expect((await callOf(x, t.conversationId))?.status).toBe("waiting");
   });
 });
 

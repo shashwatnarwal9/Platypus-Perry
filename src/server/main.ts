@@ -17,7 +17,8 @@ const env = process.env;
 const owner = `${env.FLY_MACHINE_ID ?? hostname()}:${process.pid}`;
 // Ring Rescue (the calls brief), with TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN: a call to a customer still silent 30 min
 // after the reminder. Twilio reaches us at VOICE_PUBLIC_URL, the Fly app's own address by default. Only numbers on
-// VOICE_ALLOWED_NUMBERS (default: VOICE_TEST_TO) are ever dialled; both are read when a call is placed, never stored.
+// VOICE_ALLOWED_NUMBERS (default: VOICE_TEST_TO) are dialled, besides the number a tester types for their own test call;
+// both are read when a call is placed, never stored.
 // VOICE_TRIAL_UNSIGNED=true takes a trial account's unsigned TwiML fetches (docs/runbook.md).
 const numbers = (s: string | undefined) => (s ?? "").split(",").flatMap((n) => e164(n.trim()) ?? []);
 const voice: VoiceCfg | undefined =

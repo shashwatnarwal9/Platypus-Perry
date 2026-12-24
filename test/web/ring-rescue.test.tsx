@@ -96,6 +96,7 @@ describe("the live timers", () => {
 describe("the live events", () => {
   it("each callback is a step, in the brief's words", () => {
     expect(BOOKED.map(stepText)).toEqual(["Queued", "Dialling", "Ringing", "Answered", "Menu played", "Pressed 1: tomorrow evening", "Read back", "Pressed 1: confirmed", "Booked (TMS confirmed)", "Call ended (0:38)"]);
+    expect([e("call_test_person", 0, { fast: true }), e("call_test_person", 0, { fast: true, to: "+91 98•••33" })].map(stepText)).toEqual(["Test person added", "Test person added: calls +91 98•••33"]);
   });
 
   it("a new event shows up as a step with its time, and is read out to a screen reader", () => {
