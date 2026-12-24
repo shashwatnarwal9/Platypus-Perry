@@ -303,7 +303,7 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
   ctx.lang = ctx.brand ? within(turnLanguage(text, ctx.lang), ctx.brand.languages) : turnLanguage(text, ctx.lang);
   let proposal = conv.pendingProposal as Proposal | null;
   const { r, rules, uncertain, reader } = await read(d, conv, ctx, text, proposal);
-  await understood(d, conv, messageId, { reader, intents: r.intents, gloss_en: r.gloss_en, day: r.day, slot: r.slot, uncertain });
+  await understood(d, conv, messageId, { reader, intents: r.intents, gloss_en: r.gloss_en, day: r.day, slot: r.slot, uncertain, lang: ctx.lang });
   // The desk may have taken over, or handed back, while the message was read: act for whoever holds it now, on the
   // state they left (a desk write changes the facts).
   const [now] = await d.db.select().from(conversations).where(eq(conversations.id, conv.id));
@@ -331,7 +331,7 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
 async function understood(d: EngineDeps, conv: Conv, messageId: number, u: Record<string, unknown>) {
   log("message_in", { conversation_id: conv.id, reader: u.reader, intents: u.intents, uncertain: u.uncertain ?? false });
   await d.db.update(messages).set({ understood: u }).where(eq(messages.id, messageId));
-  await event(d, conv, "message_in", { reader: u.reader, intents: u.intents });
+  await event(d, conv, "message_in", { reader: u.reader, intents: u.intents, ...(u.lang ? { lang: u.lang } : {}) }); // the feed keeps each message's language
 }
 
 // Section 9.1 steps 4 and 5, and section 9.2's fallback chain.

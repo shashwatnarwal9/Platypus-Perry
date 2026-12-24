@@ -1,7 +1,7 @@
 // UI §12: the tracker's steps from conversation and ledger states, the Replayed mark only when a write was replayed,
 // and the phases people see.
 import { describe, expect, it } from "vitest";
-import { type ConversationView, display, trackerSteps, whyPanels } from "../../src/core/view.js";
+import { type ConversationView, display, stageCounts, trackerSteps, whyPanels } from "../../src/core/view.js";
 import { at, ev, msg, op, view } from "../helpers/view.js";
 
 const states = (v: ConversationView) => Object.fromEntries(trackerSteps(v).map((s) => [s.key, s.state]));
@@ -46,6 +46,16 @@ describe("tracker steps (UI §6)", () => {
     expect(trackerSteps(replayed).find((s) => s.key === "tms")?.replayed).toBe(true);
     const otherOp = view({ ...base, timeline: [ev(1, "tms_attempt", 6, { operation_id: "someone-else", status: 200, replayed: true })] });
     expect(trackerSteps(otherOp).find((s) => s.key === "tms")?.replayed).toBe(false);
+  });
+
+  // A write's answer carries no timeline (docs/tms-contract.md), so our copy of the shipment has no RTO_CONFIRMED
+  // event after our own return: the TMS confirmed it in its answer, and that counts. A re-attempt after it undoes it.
+  it("a return the TMS confirmed in its answer ends the tracker as Returned, and Live counts it; a later re-attempt undoes it", () => {
+    const back = view({ ops: [op("o1", "rto", "done", 6)], shipment: [] });
+    expect(trackerSteps(back).at(-1)).toMatchObject({ label: "Returned", state: "done", at: at(7) }); // when the write landed
+    expect(stageCounts([trackerSteps(back)]).returned).toBe(1);
+    const undone = view({ ops: [op("o1", "rto", "done", 6), op("o2", "reattempt", "done", 9)], shipment: [] });
+    expect(trackerSteps(undone).at(-1)).toMatchObject({ label: "Delivered", state: "todo" });
   });
 
   it("a return ends the tracker as Returned; a delivery from the courier as Delivered", () => {

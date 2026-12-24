@@ -526,7 +526,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       db.select({ tenantId: shipments.tenantId, awb: shipments.awb, state: shipments.state }).from(shipments).where(inArray(shipments.awb, top.length > 0 ? top.map((r) => r.awb) : ["-"])),
       // The feed: openers, replies, handoffs, the TMS's answers, replays and opt-outs. Read-backs and replies stay out.
       db.execute(sql`
-        select e.id, e.conversation_id, e.awb, e.kind, e.detail, e.at, c.language, o.op_type, o.body
+        select e.id, e.conversation_id, e.awb, e.kind, e.detail, e.at, coalesce(e.detail ->> 'lang', c.language) as language, o.op_type, o.body
         from timeline_events e
         join conversations c on c.id = e.conversation_id
         left join tms_operations o on o.id::text = e.detail ->> 'operation_id'

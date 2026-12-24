@@ -457,6 +457,37 @@ test("the timeline scrolls in its own box, level with the chat, opened at the la
   expect(m.tab).toBe(0);
 });
 
+// A message landing moved the whole page (scrollIntoView scrolls every box up to the window). Only the chat box
+// follows, and only when the reader was at its bottom.
+test("a message landing scrolls only the chat box, and only when it was at the bottom; the page stays put", async ({ page }) => {
+  await asMode(page, "desk");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const n = w.mock.addNdr(w.liveKey, { reason_code: "CUSTOMER_NOT_REACHABLE", customer: { name: "Page Stays", phone: "9000055555", preferred_language: "en" } });
+  await poll({ db: w.db, tms: w.engine.tms(w.live), tenantId: w.live.id, now: w.now });
+  const s = await startConversation(w.engine, w.live, n.awb, "live");
+  if (!s.ok) throw new Error(`start failed: ${s.status}`);
+  for (const text of ["hello", "who is this?", "what happened to my parcel", "ok", "hmm", "fine"]) await handleInbound(w.engine, s.conversationId, text);
+  await page.goto(`${base}/c/${s.conversationId}`);
+  const log = page.getByRole("log", { name: "Messages" });
+  await expect(log.getByText("fine", { exact: true })).toBeVisible();
+  const state = () =>
+    log.evaluate((el) => ({ page: Math.round(window.scrollY), gap: Math.round(el.scrollHeight - el.scrollTop - el.clientHeight), top: Math.round(el.scrollTop), scrolls: el.scrollHeight > el.clientHeight }));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(await state()).toMatchObject({ page: 0, scrolls: true });
+  expect((await state()).gap).toBeLessThan(40); // opened at the latest message
+
+  await handleInbound(w.engine, s.conversationId, "are you there");
+  await expect(log.getByText("are you there")).toBeVisible();
+  await expect.poll(async () => (await state()).gap).toBeLessThan(40); // it followed
+  expect((await state()).page).toBe(0); // the page didn't move
+
+  await log.evaluate((el) => el.scrollTo(0, 0)); // the reader scrolls up to read
+  await expect.poll(async () => (await state()).top).toBe(0);
+  await handleInbound(w.engine, s.conversationId, "hello again");
+  await expect(log.getByText("hello again")).toBeVisible();
+  expect(await state()).toMatchObject({ page: 0, top: 0 }); // left where they were reading
+});
+
 // Switching pages keeps what was typed and picked (the user's ask, 24 Dec): the top bar goes back to each page as it
 // was left, half-typed text waits in its box, and a mode's pages wait as they were while another mode works.
 test("switching pages keeps the queue's filters, the customer you were, half-typed replies and the brand search", async ({ page }) => {

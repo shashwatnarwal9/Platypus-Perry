@@ -11,13 +11,12 @@ import { NativeSelect, NativeSelectOption } from "../components/ui/native-select
 import { Progress } from "../components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { api } from "../lib/api";
-import { rupees } from "../lib/time";
+import { mins, rupees } from "../lib/time";
 import { cn, useSessionState } from "../lib/utils";
 
 type Res = M & { sources: string[]; days: number };
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
 const pct = (p: number | null) => (p === null ? "—" : `${Math.round(p)}%`);
-const mins = (m: number | null) => (m === null ? "—" : m < 120 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`);
 
 // Eval is the evaluators' traffic: its figures only, never its conversations (the console lists leave it out).
 const SOURCES: Source[] = ["live", "demo", "simulated", "eval"];

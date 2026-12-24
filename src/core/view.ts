@@ -159,7 +159,11 @@ export function trackerSteps(v: TrackerInput): Step[] {
   const replayed = v.timeline.some((e) => e.kind === "tms_attempt" && ids.has(String(e.detail.operation_id)) && e.detail.replayed === true);
   const firstLanded = earliest(landed.map((o) => o.updatedAt));
   const after = (event: string) => v.shipment.find((e) => e.event === event && (!firstLanded || e.at >= firstLanded));
-  const returned = v.shipment.find((e) => e.event === "RTO_CONFIRMED" || e.event === "RTO_DELIVERED");
+  // A write's answer carries no timeline, so our own return shows as a landed rto, and a re-attempt after it undoes
+  // it. With no such write of ours, the TMS's timeline decides.
+  const rtoEvent = v.shipment.find((e) => e.event === "RTO_CONFIRMED" || e.event === "RTO_DELIVERED");
+  const lastTurn = landed.filter((o) => o.opType === "rto" || o.opType === "reattempt").sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)).at(-1);
+  const returned = lastTurn ? (lastTurn.opType === "rto" ? { at: rtoEvent?.at ?? lastTurn.updatedAt } : undefined) : rtoEvent;
   const out = after("OUT_FOR_DELIVERY");
   const delivered = after("DELIVERED");
 

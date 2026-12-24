@@ -46,16 +46,25 @@ export const DateDivider = ({ label }: { label: string }) => (
 
 export function Thread({ messages, lang, className, live, customer, label = "Messages" }: { messages: Bubble[]; lang: Lang; className?: string; live?: boolean; customer?: boolean; label?: string }) {
   const local = new Intl.DateTimeFormat(`${LANG_ATTR[lang]}-IN`, { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
-  const end = React.useRef<HTMLDivElement>(null);
-  // Braces: scrollIntoView returns a Promise in current Chromium, and an effect may only return a cleanup function.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on each new message
-  React.useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
+  // Only this box scrolls, and only when the reader was at its bottom: scrollIntoView moved the whole page.
+  const box = React.useRef<HTMLDivElement>(null);
+  const atEnd = React.useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follow each new message
+  React.useLayoutEffect(() => {
+    if (box.current && atEnd.current) box.current.scrollTop = box.current.scrollHeight;
   }, [messages.length]);
   let last = "";
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling log must take focus so a keyboard can scroll it (axe scrollable-region-focusable)
-    <div className={cn("flex flex-col gap-4 overflow-y-auto p-4", className)} role="log" aria-live={live ? "polite" : "off"} aria-label={label} tabIndex={0}>
+    <div
+      ref={box}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling log must take focus so a keyboard can scroll it (axe scrollable-region-focusable)
+      tabIndex={0}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+      }}
+      className={cn("flex flex-col gap-4 overflow-y-auto p-4", className)}
+      role="log" aria-live={live ? "polite" : "off"} aria-label={label}>
       {messages.map((m, i) => {
         const d = IST_DAY.format(new Date(m.at));
         const divider = i > 0 && d !== last;
@@ -68,7 +77,6 @@ export function Thread({ messages, lang, className, live, customer, label = "Mes
           </React.Fragment>
         );
       })}
-      <div ref={end} />
     </div>
   );
 }

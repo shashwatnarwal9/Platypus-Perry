@@ -696,4 +696,26 @@ describe("Live tracking (UI §7: the stage counts, one tracker per live shipment
       await x.close();
     }
   });
+
+  it("each feed item keeps its own message's language when the customer switches; a return the TMS confirmed counts as Returned", async () => {
+    const x = await world({ at: "2026-12-21T05:00:10Z" });
+    try {
+      const b = await liveConv({ customer: { name: "Switches Language", phone: "9000012345", preferred_language: "hi" } }, x);
+      await handleInbound(x.engine, b.id, "tomorrow evening please"); // English from here on
+      const e = await liveConv({}, x);
+      await handleInbound(x.engine, e.id, "I never ordered this");
+      await handleInbound(x.engine, e.id, "yes, return it");
+      expect(x.mock.tenant(x.liveKey).shipments.get(e.n.awb)?.status).toBe("RTO_CONFIRMED");
+
+      const r = await (await x.desk()).get("/api/console/live");
+      const feed = r.body.feed as { conversationId: string; kind: string; lang: string }[];
+      expect(feed.filter((i) => i.conversationId === b.id).map((i) => [i.kind, i.lang])).toEqual([
+        ["message_in", "en"],
+        ["message_out", "hi"],
+      ]);
+      expect(r.body.stages.returned).toBe(1);
+    } finally {
+      await x.close();
+    }
+  });
 });

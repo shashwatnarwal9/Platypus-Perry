@@ -20,4 +20,7 @@ export function age(iso: string, now = Date.now()) {
   return `${Math.floor(min / 1440)} d`;
 }
 
+// "under 1 min", "42 min", "2 h 30 min"
+export const mins = (m: number | null) => (m === null ? "—" : m < 1 ? "under 1 min" : m < 120 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`);
+
 export const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
