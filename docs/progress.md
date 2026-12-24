@@ -1,6 +1,6 @@
 # Progress
 
-Updated 24 December 2026: **deployed on Fly, and every gate up to 6 passed.** `https://dellivery-ndr-rescue.fly.dev` runs `d8cc035` on one Machine in Singapore with Managed Postgres. On the public URL, T31 passes and `smoke` passes 12 of 12 with section 2's exact shapes; the webhook is registered and its first payload is in `docs/tms-contract.md`; the proxy cut none of the silent requests (`docs/decisions.md`). The five demo steps were rehearsed on production in Chromium, three times. Two captures of the production logs, with Try it, the webhook, three model turns and two smoke runs, hold none of the names, phones, street lines, phrases or keys the scan looks for (Phase 7, below). Gate 6 passed earlier on 23 Dec after ten confirmation passes (below). The re-probe on 24 Dec measured the Sunday code: `422 SUNDAY`. Phase 7 is under way: `bb0df85` is on GitHub, the 19 commits after it and the tag `v1.0` are local, waiting for your yes to push. Your four asks of 24 Dec (a tidier root, the timeline in its own scroll box, pages that keep what was typed, a Queue tab that keeps your place) are deployed. The last deploy, at 05:19 UTC on 24 Dec, restarted the 24-hour run: it ends at 05:20 UTC on 25 Dec.
+Updated 24 December 2026: **deployed on Fly, and every gate up to 6 passed.** `https://dellivery-ndr-rescue.fly.dev` runs `d8cc035` on one Machine in Singapore with Managed Postgres. On the public URL, T31 passes and `smoke` passes 12 of 12 with section 2's exact shapes; the webhook is registered and its first payload is in `docs/tms-contract.md`; the proxy cut none of the silent requests (`docs/decisions.md`). The five demo steps were rehearsed on production in Chromium, three times. Two captures of the production logs, with Try it, the webhook, three model turns and two smoke runs, hold none of the names, phones, street lines, phrases or keys the scan looks for (Phase 7, below). Gate 6 passed earlier on 23 Dec after ten confirmation passes (below). The re-probe on 24 Dec measured the Sunday code: `422 SUNDAY`. Phase 7 is under way: `0a528b6` is on GitHub, and CI passed on it; the 3 commits after it and the tag `v1.0` are local, waiting for your yes to push. Your four asks of 24 Dec (a tidier root, the timeline in its own scroll box, pages that keep what was typed, a Queue tab that keeps your place) are deployed. The last deploy, at 05:19 UTC on 24 Dec, restarted the 24-hour run: it ends at 05:20 UTC on 25 Dec.
 
 ## Gates
 
@@ -17,28 +17,12 @@ Updated 24 December 2026: **deployed on Fly, and every gate up to 6 passed.** `h
 
 ## Ready to push
 
-On GitHub, public: everything up to `bb0df85` (Phases 0 to 6 and the repo hygiene; see `git log`), pushed by you from GitHub Desktop on 23 Dec at 21:59 IST, and GitHub's CI passed on it (16:29 UTC). Waiting for your yes, a fast-forward from there:
+On GitHub, public: everything up to `0a528b6`, pushed by you from GitHub Desktop in three pushes: `bb0df85` (23 Dec, 21:59 IST), `bfc832c` (24 Dec, 00:34 IST) and `0a528b6` (24 Dec, 10:28 IST). GitHub's CI passed on each (16:34 and 19:06 UTC on 23 Dec, 05:01 UTC on 24 Dec). No tag is on GitHub. Waiting for your yes, a fast-forward from there:
 
-- `35316f0` test: T31 on the public URL (scripts/t31.mjs).
-- `c219413` chore: remove the Gate 0 timing route.
-- `80972aa` test: scan production logs for personal data (scripts/scan-logs.mjs).
-- `2d75c75` test: smoke checks the hooks' exact shapes from outside.
-- `c646e12` chore: register the webhook from inside the Machine; --ha=false in the deploy line.
-- `e7c41b2` docs: deployed on Fly; Gate 0 passed; T31, smoke, the webhook and the demo on production.
-- `e04d349` test: section 19's 24-hour check (scripts/fly-uptime.mjs).
-- `1ac0bec` test: the 24 Dec re-probe: a Sunday is 422 SUNDAY, the window follows IST.
-- `dda3d1e` fix: fly-uptime also counts the gap before the first call and after the last.
-- `49b4f90` test: scan-logs looks for the test parcels' names and fails on an empty group.
-- `5ecc77d` docs: the re-probe, the second log scan, and the tag v1.0.
-- `a26e7f9` docs: what is on GitHub, and what isn't yet.
-- `bfc832c` docs: the test count, and the last verify.
-- `a8860f8` chore: a tidier root: the web app's and the build's configs move into src, drizzle's into drizzle.
-- `4bce673` feat: the timeline scrolls in its own box.
-- `fcfa0dc` feat: pages keep what was typed and picked when you switch.
-- `0a528b6` docs: your three asks of 24 Dec, deployed; the 24-hour run restarted.
 - `d8cc035` feat: a Back to queue button, and the Queue tab goes back to the conversation you left.
-- The commit that adds this line: docs: your fourth ask of 24 Dec, deployed; the 24-hour run restarted again.
-- The tag `v1.0`, on that commit. It moved there from `0a528b6`, and before that from `bfc832c`; it was never pushed.
+- `fecbf87` docs: your fourth ask of 24 Dec, deployed; the 24-hour run restarted again.
+- The commit that adds this line: docs: what is on GitHub now.
+- The tag `v1.0`, on that commit. It moved there from `fecbf87`, `0a528b6` and `bfc832c` in turn, each time before any tag was pushed.
 
 ## Owed by the user
 
@@ -561,6 +545,6 @@ Done 24 December, 00:10 to 00:14 IST (18:40 UTC on the 23rd), when the window he
 
 ## Next step
 
-1. Your yes to push `main` and the tag `v1.0` (Ready to push, above): 19 commits after `bb0df85`. Then CI on GitHub. No deploys after the tag unless something is broken.
+1. Your yes to push `main` and the tag `v1.0` (Ready to push, above): 3 commits after `0a528b6`, and the tag. Then CI on GitHub. No deploys after the tag unless something is broken.
 2. The 24-hour run (section 19): Machine `78135d2c017508` started at 05:19:20 UTC on 24 Dec, when the deploy of `d8cc035` restarted the run. From 05:21 UTC on 25 Dec, `node scripts/fly-uptime.mjs 2026-12-24T05:19:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes, counting from the start time to the first call and from the last call to now (three minutes there, for a poll due). Each poll counts a call in `tms_rate`, whose rows are never deleted. Baseline at 05:21 UTC on 24 Dec: a call in 2 of 2 minutes since 05:19.
 3. UI §13: Telegram if you send a bot token (Owed by the user, item 9). The cut Home pieces stay cut.
