@@ -8,13 +8,16 @@ import type { HomeView } from "../../core/view";
 import { CorkBoard, Logo, PinnedNote } from "../components/frames";
 import { ErrorState, Loading } from "../components/states";
 import { Button } from "../components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { api } from "../lib/api";
 import { MODES, type Mode, setMode, startOf, useMode } from "../lib/mode";
-import { Link, lastUrl } from "../lib/router";
+import { entryPath, Link, lastUrl } from "../lib/router";
 import { cn } from "../lib/utils";
 
 const REPO = "https://github.com/shashwatnarwal9/platypus-perry";
 const WALKTHROUGH = "https://youtu.be/V6dU0IYLNZE";
+const OFFERED = "walkthrough-offered";
+let offered = false; // once a page load, also with storage off
 // What customers can choose, in the status colours where they mean the same (red needs a person, purple returned).
 const CHOICES: { key: keyof HomeView["today"]; label: string; icon: LucideIcon; strip: string; ink: string }[] = [
   { key: "newTime", label: "New time", icon: Clock, strip: "bg-amber", ink: "text-amber-text" },
@@ -40,6 +43,21 @@ export function Home() {
   React.useEffect(() => {
     document.title = "Dellivery NDR Rescue";
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView(); // the top bar's mode link
+  }, []);
+  // The walkthrough pops up once: on a first visit that starts on Home. Never on the way back from another page or
+  // after a mode switch (the router changes pages without a page load), and never on a later visit.
+  const [offer, setOffer] = React.useState(false);
+  const watch = React.useRef<HTMLAnchorElement>(null);
+  React.useEffect(() => {
+    if (offered || entryPath !== "/") return;
+    offered = true;
+    try {
+      if (localStorage.getItem(OFFERED)) return;
+      localStorage.setItem(OFFERED, "1");
+    } catch {
+      /* storage off: once a page load */
+    }
+    setOffer(true);
   }, []);
   return (
     <div className="min-h-screen">
@@ -82,9 +100,7 @@ export function Home() {
               </Button>
               <Button asChild variant="secondary">
                 <a href={WALKTHROUGH} target="_blank" rel="noopener noreferrer">
-                  <span aria-hidden className="grid size-6 place-items-center rounded-full bg-red text-on-ink">
-                    <Play className="size-3 fill-current" />
-                  </span>
+                  <PlayBadge />
                   See walkthrough
                   <span className="sr-only"> (YouTube, opens in a new tab)</span>
                 </a>
@@ -248,9 +264,42 @@ export function Home() {
           </nav>
         </div>
       </footer>
+
+      <Dialog open={offer} onOpenChange={setOffer}>
+        <DialogContent
+          onOpenAutoFocus={(e) => {
+            e.preventDefault(); // focus the video, not Not now, so Enter plays it
+            watch.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <p className="font-hand text-hand-sm text-red">new here?</p>
+            <DialogTitle>See the walkthrough</DialogTitle>
+            <DialogDescription>Six and a half minutes on YouTube: what the app does, before you try it.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="max-sm:flex-col-reverse">
+            <DialogClose asChild>
+              <Button variant="ghost">Not now</Button>
+            </DialogClose>
+            <Button asChild variant="primary">
+              <a ref={watch} href={WALKTHROUGH} target="_blank" rel="noopener noreferrer" onClick={() => setOffer(false)}>
+                <PlayBadge />
+                See walkthrough
+                <span className="sr-only"> (YouTube, opens in a new tab)</span>
+              </a>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
+
+const PlayBadge = () => (
+  <span aria-hidden className="grid size-6 place-items-center rounded-full bg-red text-on-ink">
+    <Play className="size-3 fill-current" />
+  </span>
+);
 
 // The hand-drawn underline: an inline SVG path.
 const Underlined = ({ children }: { children: React.ReactNode }) => (

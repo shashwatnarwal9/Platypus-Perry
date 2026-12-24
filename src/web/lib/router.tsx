@@ -20,6 +20,8 @@ if (typeof window !== "undefined") {
   window.addEventListener("popstate", notify);
   remember();
 }
+// The path this page load started on: Home offers the walkthrough only to a visit that starts there.
+export const entryPath = typeof window === "undefined" ? "" : location.pathname;
 export const lastUrl = (path: string) => {
   try {
     return path + (sessionStorage.getItem(`page:${path}`) ?? "");

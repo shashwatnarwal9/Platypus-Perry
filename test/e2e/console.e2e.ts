@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import { serve } from "@hono/node-server";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { DEFINITIONS, type Metrics, metricsPath } from "../../src/core/metrics.js";
 import type { Reading } from "../../src/core/parse.js";
 import type { HomeView } from "../../src/core/view.js";
@@ -123,6 +123,9 @@ async function asMode(page: Page, mode: Mode) {
   await setMode(page, mode);
 }
 const consoleNav = (page: Page) => page.getByRole("navigation", { name: "Console" });
+// Home offers the walkthrough once, on a first visit that starts there (its own test is below). The other tests that
+// start on Home arrive as if they had seen it.
+const seenOffer = (ctx: BrowserContext) => ctx.addInitScript(() => localStorage.setItem("walkthrough-offered", "1"));
 
 test("the desk: filter, open, take over in the middle of a bot turn, reply, book, hand back", async ({ page }) => {
   await page.clock.setFixedTime(w.now());
@@ -398,6 +401,7 @@ test("Home: the pilot's figures and nothing personal; the three ways in, and the
     ["home-phone", 360, 760],
   ] as const) {
     const ctx = await browser.newContext({ viewport: { width, height } });
+    await seenOffer(ctx);
     const page = await ctx.newPage();
     await page.goto(`${base}/`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Every failed delivery gets a second chance.");
@@ -417,6 +421,7 @@ test("Home: the pilot's figures and nothing personal; the three ways in, and the
     await ctx.close();
   }
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await seenOffer(ctx);
   const page = await ctx.newPage();
   await page.goto(`${base}/`);
   const modes = page.getByRole("region", { name: "Choose how you work" });
@@ -441,6 +446,7 @@ test("Home: See walkthrough is in the first screen at every width and opens the 
     [360, 760],
   ] as const) {
     const ctx = await browser.newContext({ viewport: { width, height } });
+    await seenOffer(ctx);
     const page = await ctx.newPage();
     await page.goto(`${base}/`);
     const watch = page.getByRole("link", { name: /^See walkthrough/u });
@@ -450,6 +456,66 @@ test("Home: See walkthrough is in the first screen at every width and opens the 
     await expect(watch).toHaveAttribute("rel", "noopener noreferrer");
     await ctx.close();
   }
+});
+
+// Home offers the walkthrough once: on a first visit that starts on Home. Not on the way back to Home from another page,
+// not after a mode switch, not on a later visit, and not when the visit starts on another page.
+test("Home: See walkthrough pops up on a first visit, and never on the way back, after a mode switch or on a later visit", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.clock.setFixedTime(w.now());
+  await page.goto(`${base}/`);
+  const offer = page.getByRole("dialog", { name: "See the walkthrough" });
+  await expect(offer).toBeVisible();
+  await expect(offer.getByRole("link", { name: /^See walkthrough/u })).toHaveAttribute("href", "https://youtu.be/V6dU0IYLNZE");
+  await expect(offer.getByRole("link", { name: /^See walkthrough/u })).toBeFocused(); // Enter plays it
+  await fonts(page);
+  await page.screenshot({ path: shot("home-walkthrough-offer") });
+  expect(await axe(page, "home-walkthrough-offer")).toEqual([]);
+  await offer.getByRole("button", { name: "Not now" }).click();
+  await expect(offer).toHaveCount(0);
+  const figures = page.locator("dl dd").first(); // the figures load after Home has mounted, so a late offer would be open by then
+
+  // Into a mode, back to the modes from the top bar, a switch, and Home again: no offer.
+  await page.getByRole("link", { name: "Start as the desk team" }).click();
+  await expect(page).toHaveURL(`${base}/queue`);
+  await page.getByRole("link", { name: "Mode: Desk team" }).click();
+  await expect(page).toHaveURL(`${base}/#modes`);
+  await expect(figures).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("link", { name: "Start as the ops head" }).click();
+  await expect(page).toHaveURL(`${base}/metrics`);
+  await consoleNav(page).getByRole("link", { name: "Home" }).click();
+  await expect(page).toHaveURL(`${base}/`);
+  await expect(figures).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload(); // a later visit
+  await expect(figures).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await ctx.close();
+
+  // A first visit that starts on another page: Home, reached from there, offers nothing.
+  const other = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const p = await other.newPage();
+  await asMode(p, "desk");
+  await p.goto(`${base}/queue`);
+  await consoleNav(p).getByRole("link", { name: "Home" }).click();
+  await expect(p).toHaveURL(`${base}/`);
+  await expect(p.locator("dl dd").first()).toBeVisible();
+  await expect(p.getByRole("dialog")).toHaveCount(0);
+  await other.close();
+
+  // At phone width the offer fits, its buttons stacked.
+  const phone = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  const pp = await phone.newPage();
+  await pp.goto(`${base}/`);
+  const small = pp.getByRole("dialog", { name: "See the walkthrough" });
+  await expect(small.getByRole("link", { name: /^See walkthrough/u })).toBeInViewport({ ratio: 1 });
+  await expect(small.getByRole("button", { name: "Not now" })).toBeInViewport({ ratio: 1 });
+  await fonts(pp);
+  await pp.screenshot({ path: shot("home-walkthrough-offer-phone") });
+  expect(await sideways(pp), "the offer scrolls sideways at phone width").toEqual([]);
+  await phone.close();
 });
 
 test("the first load is under 350 KB of gzipped JS", () => {
@@ -672,6 +738,7 @@ test("the desk's Reveal shows the phone and address with no password, and the au
 // page. A page of another mode, opened by its address, says whose it is and offers the switch.
 test("modes: the Desk team and the Ops head each see only their pages; another mode's page offers the switch; Home is everywhere", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await seenOffer(ctx);
   const page = await ctx.newPage();
   await page.clock.setFixedTime(w.now());
   const nav = consoleNav(page);
@@ -715,6 +782,7 @@ test("customer mode: pick a customer in the queue and reply as them; the desk se
   const id = s.conversationId;
   const problems: string[] = [];
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await seenOffer(ctx);
   const page = await ctx.newPage();
   await page.goto(`${base}/`);
   await page.getByRole("region", { name: "Choose how you work" }).getByRole("link", { name: "Start as a customer" }).click();
