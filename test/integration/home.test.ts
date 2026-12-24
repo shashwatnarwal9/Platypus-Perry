@@ -29,12 +29,12 @@ describe("Home (UI §7, §10)", () => {
     await conv(); // no reply yet
     await conv("I want to talk to a person");
     await conv("STOP");
-    const demo = await x.desk(); // Try it, from the desk with no sign-in
+    const demo = await x.desk(); // test parcels, from the desk with no sign-in
     await demo.post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "ta" }); // waiting for a reply
     const lost = (await demo.post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "en" })).body.id as string;
-    await demo.post(`/api/console/conversations/${lost}/simulate-loss`, { on: true });
     await handleInbound(x.engine, lost, "tomorrow evening");
-    await handleInbound(x.engine, lost, "yes"); // attempt 1 lost, attempt 2 replayed: one booking, not a double
+    x.mock.fail = { reads: 0, writes: 1, writeMode: "drop" }; // the booking lands and its answer is lost
+    await handleInbound(x.engine, lost, "yes"); // the retry with the same key is replayed: one booking, not a double
     // An eval run's booking counts nowhere.
     const key = x.mock.addTenant();
     const ev = (await x.start(x.mock.addNdr(key).awb, key)).body.conversation_id as string;

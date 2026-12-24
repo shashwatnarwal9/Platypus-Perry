@@ -162,7 +162,7 @@ function List({ rows, filtered, report }: { rows: LiveRow[]; filtered: boolean; 
           "Choose All to see every open shipment."
         ) : (
           <>
-            A shipment shows up here once the bot contacts the customer. <Link to="/try">Try it</Link> makes a test parcel.
+            A shipment shows up here once the bot contacts the customer.
           </>
         )}
       </Empty>

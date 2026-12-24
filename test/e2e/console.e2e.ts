@@ -128,7 +128,7 @@ test("the desk: filter, open, take over in the middle of a bot turn, reply, book
   await page.clock.setFixedTime(w.now());
   await page.goto(`${base}/queue`); // no sign-in and no mode yet: the queue is the Desk team's, so that is the mode
   await expect(page).toHaveURL(`${base}/queue`);
-  await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Queue", "Live tracking", "Try it"]);
+  await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Queue", "Live tracking"]);
   const rows = page.locator("tbody tr[data-row]");
   await expect(rows).toHaveCount(15);
   await expect(page.getByText("Not contacted in 30 min").first()).toBeVisible();
@@ -219,7 +219,7 @@ test("the desk: filter, open, take over in the middle of a bot turn, reply, book
 test("T30 on screen: the Metrics page shows the figures its query returns", async ({ page }) => {
   await asMode(page, "ops");
   await page.goto(`${base}/metrics`);
-  await expect(page.getByRole("radiogroup", { name: "Source" }).getByRole("radio")).toHaveText(["Live", "Try it", "Simulated", "Eval"]);
+  await expect(page.getByRole("radiogroup", { name: "Source" }).getByRole("radio")).toHaveText(["Live", "Test parcels", "Simulated", "Eval"]);
   const m = (await (await page.request.get(`${base}${metricsPath("live", 1)}`)).json()) as Metrics;
   expect(m.rescued.n).toBeGreaterThan(0); // the bot booked one, the desk another
   const card = (name: string) => page.getByRole("region", { name, exact: true });
@@ -279,20 +279,14 @@ const READY = {
   report: (p) => p.getByText("Built from stored records"),
   metrics: (p) => p.getByRole("heading", { name: "Rescues by hour" }),
   brands: (p) => p.locator('[data-preview="ta"]'),
-  try: (p) => p.locator('[data-author="bot"]').first(),
   customers: (p) => p.getByRole("img", { name: "QR code: t.me/dellivery_ndr_rescue_bot" }), // the card comes with the conversation, after the opener
   ui: (p) => p.getByRole("heading", { name: "Components" }),
+  gone: (p) => p.getByRole("heading", { name: "Not here" }),
   "other-mode": (p) => p.getByRole("button", { name: /^Switch to / }),
 } satisfies Record<string, (p: Page) => Locator>;
 
 test("every console screen: screenshots at 1440 × 900, 1366 × 768 and phone width; axe; no sideways scrolling at 1280 × 720", async ({ page }) => {
   await asMode(page, "desk");
-  // Try it, in the browser: a fresh sandbox NDR, its chat in the phone frame.
-  await page.goto(`${base}/try`);
-  await page.getByRole("button", { name: "Create a fresh sandbox NDR" }).click();
-  await expect(page).toHaveURL(/\/try\?c=/);
-  await expect(page.locator('[data-author="bot"]').first()).toBeVisible();
-  await expect(page.getByRole("region", { name: "Continue on Telegram" })).toHaveCount(0); // it moved to the Customers page (the user's ask, 24 Dec)
   // Each in its own mode; "other-mode" is the Ops head's Metrics opened as the Desk team.
   const screens: [keyof typeof READY, string, Mode][] = [
     ["queue", `${base}/queue`, "desk"],
@@ -301,7 +295,7 @@ test("every console screen: screenshots at 1440 × 900, 1366 × 768 and phone wi
     ["report", `${base}/c/${main.id}/report`, "ops"],
     ["metrics", `${base}/metrics`, "ops"],
     ["brands", `${base}/brands`, "ops"],
-    ["try", page.url(), "desk"],
+    ["gone", `${base}/try`, "desk"], // no Try it page any more (the user's ask, 24 Dec)
     ["customers", `${base}/customers?c=${main.id}`, "customer"],
     ["ui", `${base}/ui`, "desk"],
     ["other-mode", `${base}/metrics`, "desk"],
@@ -382,7 +376,7 @@ test("a customer's chat and the tracking page, from the bot's link", async ({ br
   expect(problems).toEqual([]);
 });
 
-test("Home (UI §7, §10): the pilot's figures and nothing personal; the three ways in, and Try it", async ({ browser }) => {
+test("Home (UI §7, §10): the pilot's figures and nothing personal; the three ways in, and the four small steps", async ({ browser }) => {
   const figures = (await (await w.app.request("/api/home")).json()) as HomeView;
   expect(figures.doubles).toBe(0); // UI §7: it should read 0
   const problems: string[] = [];
@@ -419,10 +413,10 @@ test("Home (UI §7, §10): the pilot's figures and nothing personal; the three w
   await expect(page).toHaveURL(`${base}/customers`);
   await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Customers"]);
   await page.goto(`${base}/`);
-  await page.getByRole("main").getByRole("link", { name: "Try it", exact: true }).click(); // the Desk team's page
-  await expect(page).toHaveURL(/\/try$/);
-  await expect(page.getByRole("button", { name: "Create a fresh sandbox NDR" })).toBeVisible();
-  await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Queue", "Live tracking", "Try it"]);
+  await page.getByRole("region", { name: "Test it in four small steps" }).getByRole("link", { name: "Make a test parcel" }).click(); // the Customers page
+  await expect(page).toHaveURL(`${base}/customers`);
+  await expect(page.getByRole("button", { name: "Make a test parcel" })).toBeVisible();
+  await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Customers"]);
   await ctx.close();
   expect(problems).toEqual([]);
 });
@@ -437,7 +431,7 @@ test("the first load is under 350 KB of gzipped JS (UI §11)", () => {
 
 // The timeline scrolls in its own box (the user's ask, 24 Dec): beside the chat it ends where the chat ends, it opens
 // at the latest note, and a keyboard can reach it to scroll.
-test("the timeline scrolls in its own box, level with the chat or the phone, opened at the latest note", async ({ page }) => {
+test("the timeline scrolls in its own box, level with the chat, opened at the latest note", async ({ page }) => {
   await asMode(page, "desk");
   const measure = (list: Locator) =>
     list.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight, top: Math.ceil(el.scrollTop), bottom: Math.round(el.getBoundingClientRect().bottom), tab: el.tabIndex }));
@@ -460,44 +454,40 @@ test("the timeline scrolls in its own box, level with the chat or the phone, ope
   expect(m.top + m.client).toBeGreaterThanOrEqual(m.scroll - 1);
   expect(m.bottom).toBe(await bottomOf(page.getByRole("region", { name: "Chat" })));
   expect(m.tab).toBe(0);
-
-  // Try it: level with the phone, however few notes there are yet.
-  const made = await page.request.post(`${base}/api/console/try`, { data: { reason: "CUSTOMER_NOT_REACHABLE", language: "en" } });
-  expect(made.status()).toBe(200);
-  await page.goto(`${base}/try?c=${(await made.json()).id}`);
-  const tryList = page.getByRole("list", { name: "Timeline" });
-  await expect(tryList.getByRole("listitem").first()).toBeVisible();
-  expect((await measure(tryList)).bottom).toBe(await bottomOf(page.locator(".rounded-phone")));
 });
 
 // Switching pages keeps what was typed and picked (the user's ask, 24 Dec): the top bar goes back to each page as it
 // was left, half-typed text waits in its box, and a mode's pages wait as they were while another mode works.
-test("switching pages keeps the queue's filters, Try it's test, half-typed replies and the brand search", async ({ page }) => {
+test("switching pages keeps the queue's filters, the customer you were, half-typed replies and the brand search", async ({ page }) => {
   await asMode(page, "desk");
   const nav = consoleNav(page);
   await page.goto(`${base}/queue`);
   await page.getByRole("combobox", { name: "Reason" }).selectOption("ADDRESS_ISSUE");
   await expect(page).toHaveURL(/reason=ADDRESS_ISSUE/);
-
-  await nav.getByRole("link", { name: "Try it" }).click();
-  await page.getByRole("combobox", { name: "Language" }).selectOption("en");
-  await page.getByRole("button", { name: "Create a fresh sandbox NDR" }).click();
-  await expect(page).toHaveURL(/\/try\?c=/);
-  const tryUrl = page.url();
-  const phoneBox = page.getByRole("textbox", { name: "Type a message" });
-  await phoneBox.fill("half a reply");
-
+  await nav.getByRole("link", { name: "Live tracking" }).click();
   await nav.getByRole("link", { name: "Queue" }).click();
   await expect(page).toHaveURL(/reason=ADDRESS_ISSUE/);
   await expect(page.getByRole("combobox", { name: "Reason" })).toHaveValue("ADDRESS_ISSUE");
 
-  await nav.getByRole("link", { name: "Try it" }).click();
-  await expect(page).toHaveURL(tryUrl);
-  await expect(page.getByRole("combobox", { name: "Language" })).toHaveValue("en");
+  // The customer's half-typed reply on the Customers page, and the customer you were.
+  const made = await page.request.post(`${base}/api/console/try`, { data: { reason: "CUSTOMER_NOT_REACHABLE", language: "en" } });
+  expect(made.status()).toBe(200);
+  const id = (await made.json()).id as string;
+  await nav.getByRole("link", { name: "Home" }).click();
+  await page.getByRole("link", { name: "Start as a customer" }).click();
+  await expect(page).toHaveURL(`${base}/customers`);
+  await page.goto(`${base}/customers?c=${id}`);
+  const phoneBox = page.getByRole("region", { name: "The customer's chat" }).getByRole("textbox", { name: "Type a message" });
+  await phoneBox.fill("half a reply");
+  await nav.getByRole("link", { name: "Home" }).click();
+  await page.getByRole("banner").getByRole("link", { name: "Continue as Customer" }).click();
+  await expect(page).toHaveURL(`${base}/customers?c=${id}`);
   await expect(phoneBox).toHaveValue("half a reply");
 
   // The desk's half-typed reply, kept per conversation.
-  await page.goto(`${base}/c/${new URL(tryUrl).searchParams.get("c")}`);
+  await nav.getByRole("link", { name: "Home" }).click();
+  await page.getByRole("link", { name: "Start as the desk team" }).click();
+  await page.goto(`${base}/c/${id}`);
   await page.getByRole("button", { name: /^Take over/ }).click();
   const deskBox = page.getByRole("textbox", { name: "Type to the customer" });
   await deskBox.fill("a desk draft");
@@ -538,8 +528,8 @@ test("the Queue tab goes back to the conversation you left, and Back to queue go
   await rows.first().click();
   await expect(page).toHaveURL(`${base}/c/${main.id}`);
 
-  await nav.getByRole("link", { name: "Try it" }).click();
-  await expect(page).toHaveURL(/\/try/);
+  await nav.getByRole("link", { name: "Live tracking" }).click();
+  await expect(page).toHaveURL(`${base}/live`);
   await nav.getByRole("link", { name: "Queue" }).click();
   await expect(page).toHaveURL(`${base}/c/${main.id}`);
 
@@ -578,16 +568,16 @@ test("modes: the Desk team and the Ops head each see only their pages; another m
   await page.goto(`${base}/`);
   await page.getByRole("link", { name: "Start as the desk team" }).click();
   await expect(page).toHaveURL(`${base}/queue`);
-  await expect(nav.getByRole("link")).toHaveText(["Home", "Queue", "Live tracking", "Try it"]);
+  await expect(nav.getByRole("link")).toHaveText(["Home", "Queue", "Live tracking"]);
   await expect(page.getByRole("link", { name: "Mode: Desk team" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Source" }).locator("option")).toHaveText(["Source: All", "Source: Live", "Source: Try it", "Source: Simulated"]); // never eval
+  await expect(page.getByRole("combobox", { name: "Source" }).locator("option")).toHaveText(["Source: All", "Source: Live", "Source: Test parcels", "Source: Simulated"]); // never eval
 
   await page.goto(`${base}/metrics`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page is for the Ops head");
   await expect(page.getByRole("radiogroup", { name: "Source" })).toHaveCount(0);
   await page.getByRole("button", { name: "Switch to Ops head" }).click();
   await expect(nav.getByRole("link")).toHaveText(["Home", "Metrics", "Live tracking", "Brands"]);
-  await expect(page.getByRole("radiogroup", { name: "Source" }).getByRole("radio")).toHaveText(["Live", "Try it", "Simulated", "Eval"]);
+  await expect(page.getByRole("radiogroup", { name: "Source" }).getByRole("radio")).toHaveText(["Live", "Test parcels", "Simulated", "Eval"]);
 
   // The Ops head's Live tracking opens each shipment's report, and the report goes back there.
   await nav.getByRole("link", { name: "Live tracking" }).click();
@@ -661,13 +651,17 @@ test("customer mode: pick a customer in the queue and reply as them; the desk se
   problems.push(...(await axe(page, "customers")));
   await desk.close();
 
-  // A fresh test parcel, for when nobody in the queue suits.
+  // A fresh test parcel, for when nobody in the queue suits: any reason, any language.
+  await picker.getByRole("combobox", { name: "Reason" }).selectOption("ADDRESS_ISSUE");
+  await picker.getByRole("combobox", { name: "Language" }).selectOption("ta");
   await picker.getByRole("button", { name: "Make a test parcel" }).click();
   await expect(page).not.toHaveURL(`${base}/customers?c=${id}`);
   await expect(page).toHaveURL(/\/customers\?c=[0-9a-f-]{36}$/u);
   const made = new URL(page.url()).searchParams.get("c") as string;
-  const chat = (await (await w.app.request(`/api/chat/${chatToken(made)}`)).json()) as { demo: boolean; ui: { demo: string } };
-  expect(chat.demo).toBe(true);
+  const chat = (await (await w.app.request(`/api/chat/${chatToken(made)}`)).json()) as { demo: boolean; language: string; ui: { demo: string } };
+  expect([chat.demo, chat.language]).toEqual([true, "ta"]);
+  const madeView = (await (await w.desk()).get(`/api/console/conversations/${made}`)).body as { reason: string; source: string };
+  expect([madeView.reason, madeView.source]).toEqual(["ADDRESS_ISSUE", "demo"]);
   await expect(phone.getByText(chat.ui.demo)).toBeVisible(); // "Demo · test parcel", in the chat's language
 
   // Home, and back to the same customer.

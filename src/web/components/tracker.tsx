@@ -1,4 +1,4 @@
-// UI §6 status tracker: horizontal (console, Try it), vertical (phones), and the list version (Live tracking). The same
+// UI §6 status tracker: horizontal (console), vertical (phones), and the list version (Live tracking). The same
 // short names everywhere, every done step with its time (UI §8.7). Steps come from trackerSteps() in core/view.ts.
 import { Check, X } from "lucide-react";
 import { STEP_KEYS, STEP_LABEL, type Step } from "../../core/view";

@@ -158,11 +158,7 @@ async function withLease<T>(d: EngineDeps, conversationId: string, waitMs: numbe
 const ledgerFor = async (d: EngineDeps, conv: Conv): Promise<LedgerDeps> => {
   const t = await d.tenant(conv.tenantId);
   if (!t) throw new Error("conversation without tenant");
-  const tms = d.tms(t);
-  // Try it's "Lose the TMS response" switch (section 12), on demo conversations only: each write's first answer is
-  // dropped, so the retry with the same key gets the TMS's replay.
-  if (conv.source !== "demo" || (conv.ctx as { loseResponse?: boolean }).loseResponse !== true) return { db: d.db, tms, tenantId: t.id, now: d.now };
-  return { db: d.db, tms: { ...tms, write: (awb, op, body, key, opts = {}) => tms.write(awb, op, body, key, { ...opts, loseFirstResponse: true }) }, tenantId: t.id, now: d.now };
+  return { db: d.db, tms: d.tms(t), tenantId: t.id, now: d.now };
 };
 // Row 33 with the brand's own delays (section 13); conversations from before brand config use the deployment's.
 const nextAction = (d: EngineDeps, phase: Phase, ctx: Ctx, reminded: boolean) =>
@@ -194,7 +190,7 @@ export type Started = { ok: true; conversationId: string; messages: Out } | { ok
 
 // Section 10 start: GET the NDR and the shipment in parallel (two calls), then the opener. Outreach passes the NDR
 // from the feed and the shipment it has just read (section 8), so it costs no more calls here.
-// Simulate and Try it make a sandbox NDR on the console's own account, where outreach works too. They claim it the
+// Simulate and the Customers page's test parcels make a sandbox NDR on the console's own account, where outreach works too. They claim it the
 // way outreach does, before anything else, so outreach never sends it a live opener and their turns never land in a
 // live conversation (section 12's source filter; Gate 6 review). False: someone claimed it first.
 export async function claimNdr(d: EngineDeps, tenant: Tenant, item: NdrItem): Promise<boolean> {
@@ -623,26 +619,6 @@ export async function deskWrite(d: EngineDeps, conversationId: string, by: strin
     return { ok: true, outcome: ex.outcome, ops: ex.ops };
   });
   return r ?? { ok: false, status: 409, code: "BUSY" };
-}
-
-// Try it's "Skip ahead": the reminder (or, after it, the hand-off) is due now. The due job does the rest.
-export async function skipAhead(d: EngineDeps, conversationId: string): Promise<boolean> {
-  const got = await d.db
-    .update(conversations)
-    .set({ nextActionAt: d.now() })
-    .where(and(eq(conversations.id, conversationId), eq(conversations.source, "demo"), sql`${conversations.nextActionAt} is not null`))
-    .returning({ id: conversations.id });
-  return got.length > 0;
-}
-
-// Try it's "Lose the TMS response" switch: read by ledgerFor on the next write.
-export async function simulateLoss(d: EngineDeps, conversationId: string, on: boolean): Promise<boolean> {
-  const got = await d.db
-    .update(conversations)
-    .set({ ctx: sql`jsonb_set(${conversations.ctx}, '{loseResponse}', ${on ? "true" : "false"}::jsonb)` })
-    .where(and(eq(conversations.id, conversationId), eq(conversations.source, "demo")))
-    .returning({ id: conversations.id });
-  return got.length > 0;
 }
 
 // ---- the due job (section 7: every 15 s) ----------------------------------------------------------------------

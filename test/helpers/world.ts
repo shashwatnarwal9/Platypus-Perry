@@ -25,7 +25,7 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
   };
   const llm = typeof o.llm === "function" ? o.llm(t.db, now) : (o.llm ?? null);
   const engine = wire({ db: t.db, tmsUrl: mock.url, llm, cfg: { ...CFG, ...o.cfg }, owner: "test", now, sleep });
-  // The console's own TMS tenant (TMS_API_KEY in production): Try it makes its sandbox NDRs there.
+  // The console's own TMS tenant (TMS_API_KEY in production): test parcels are its sandbox NDRs.
   const liveKey = mock.addTenant();
   let rung = 0; // doorbell rings
   const live = await tenantFor(t.db, liveKey, "live");

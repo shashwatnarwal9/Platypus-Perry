@@ -29,7 +29,7 @@ const TRAVELS: [string, string][] = [
   ["Confirmed", "We read it back. Nothing is written until they say yes."],
   ["Rebooked", "Written to the TMS exactly once, so the courier never gets it twice."],
 ];
-const STEPS = ["Pick a reason", "Pick a language", "Create a test parcel", "Reply as the customer"]; // UI §8.4
+const STEPS = ["Pick a reason", "Pick a language", "Make a test parcel", "Reply as the customer"]; // UI §8.4
 const navLink = "whitespace-nowrap border-b-2 border-transparent py-1 font-label font-semibold hover:border-hairline";
 
 export function Home() {
@@ -167,9 +167,9 @@ export function Home() {
 
         <section aria-labelledby="try-h" className="rounded-md border-2 border-ink bg-surface-card p-6 shadow-hard-lg">
           <h2 id="try-h" className="font-headline text-headline-md">
-            Try it in four small steps
+            Test it in four small steps
           </h2>
-          <p className="mt-1 max-w-[560px] text-muted">Pick a reason, pick a language, create a test parcel, then reply as the customer. Write the way people really write.</p>
+          <p className="mt-1 max-w-[560px] text-muted">Pick a reason, pick a language, make a test parcel, then reply as the customer. Write the way people really write.</p>
           <p className="font-hand text-hand-sm text-mustard">Tip: "parso subah" is enough</p>
           <ol className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {STEPS.map((t, i) => (
@@ -181,11 +181,11 @@ export function Home() {
           </ol>
           <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border-2 border-ink border-dashed p-6">
             <Button asChild variant="primary">
-              <Link to="/try" onClick={() => setMode("desk")}>
-                Try it
+              <Link to={lastUrl("/customers")} onClick={() => setMode("customer")}>
+                Make a test parcel
               </Link>
             </Button>
-            <p className="text-body-sm text-muted">It opens as the Desk team: the customer's chat, with the console's view of it beside.</p>
+            <p className="text-body-sm text-muted">It opens the Customers page: the customer's chat, their tracking and the Telegram link.</p>
           </div>
         </section>
 

@@ -1,5 +1,6 @@
 // UI §6 timeline notes, the Why panel (section 12) and the "TMS CONFIRMED" stamp. Notes come from the stored
-// timeline events, so the console, the report and Try it tell the same story.
+// timeline events, so the console and the report tell the same story. "lost" attempts
+// come from the old Try it page's simulated network loss: production still holds some.
 import * as React from "react";
 import { LANG_LABEL, type LiveFeedItem, REASON_LABEL, type ConversationView, type OpView, type Why, whyPanels } from "../../core/view";
 import { cn } from "../lib/utils";

@@ -1,23 +1,26 @@
 // The Customers page (the user's ask, 24 Dec): customer mode picks anyone the bot has written to and replies as them.
 // It is that customer's own web chat, through the same engine as the bot's link, so the desk and the ops head see
 // each message as it lands (the timeline, the queue, live tracking). Beside it are the customer's tracking page and
-// the Telegram start link, to go on there instead. ponytail: anyone can act as any customer here, like every mode;
-// the queue only lists the live tenant's, Try it's and the simulated ones, never eval.
+// the Telegram start link, to go on there instead. A test parcel, any reason and language, for when nobody suits (it
+// replaced the Try it page). ponytail: anyone can act as any customer here, like every mode; the queue only lists the
+// live tenant's, the test parcels and the simulated ones, never eval.
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, Send } from "lucide-react";
 import * as React from "react";
-import type { QueueRow } from "../../core/view";
+import { LANG_LABEL, type QueueRow, REASON_LABEL } from "../../core/view";
+import { PhoneFrame } from "../components/frames";
 import { Qr } from "../components/qr";
 import { Empty, ErrorState, Loading } from "../components/states";
 import { PhaseTag } from "../components/tags";
 import { Button } from "../components/ui/button";
+import { Label } from "../components/ui/label";
+import { NativeSelect, NativeSelectOption } from "../components/ui/native-select";
 import { api, errorText } from "../lib/api";
 import { Link, navigate, useSearch } from "../lib/router";
 import { cn, useSessionState } from "../lib/utils";
-import { HTML_LANG } from "./chat";
+import { CustomerChat, HTML_LANG } from "./chat";
 import { useConversation } from "./conversation";
 import { TrackSummary, useTrack } from "./track";
-import { Phone } from "./try";
 
 export function Customers() {
   const id = useSearch().get("c");
@@ -51,18 +54,20 @@ export function Customers() {
 }
 
 // Everyone in the queue the bot has written to (a new failed delivery has no chat until then), with a search. The
-// Queue's own query, so the two share what they fetched. A test parcel, for when nobody suits.
+// Queue's own query, so the two share what they fetched. A test parcel, any reason and language, for when nobody suits.
 function Picker({ selected }: { selected: string | null }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["queue", ""], queryFn: () => api<{ rows: QueueRow[] }>("/api/console/queue?"), placeholderData: keepPreviousData });
   const [find, setFind] = useSessionState("customers:find", "");
+  const [reason, setReason] = useSessionState("customers:reason", "CUSTOMER_NOT_REACHABLE");
+  const [language, setLanguage] = useSessionState("customers:language", "hinglish");
   const [made, setMade] = React.useState<{ busy: boolean; error?: string }>({ busy: false });
   const needle = find.trim().toLowerCase();
   const rows = (q.data?.rows ?? []).filter((r) => r.id && (!needle || r.customer.toLowerCase().includes(needle) || r.awb.toLowerCase().includes(needle)));
   const make = async () => {
     setMade({ busy: true });
     try {
-      const r = await api<{ id: string }>("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "hinglish" });
+      const r = await api<{ id: string }>("/api/console/try", { reason, language });
       void qc.invalidateQueries({ queryKey: ["queue"] });
       setMade({ busy: false });
       navigate(`/customers?c=${r.id}`);
@@ -86,7 +91,7 @@ function Picker({ selected }: { selected: string | null }) {
       ) : rows.length === 0 ? (
         <p className="text-body-sm text-muted">{needle ? "Nobody matches." : "The bot hasn't written to anyone yet."}</p>
       ) : (
-        <ul className="-mx-1 flex max-h-[280px] flex-col gap-1 overflow-y-auto px-1 py-1 lg:max-h-[440px]">
+        <ul className="-mx-1 flex max-h-[280px] flex-col gap-1 overflow-y-auto px-1 py-1 lg:max-h-[360px]">
           {rows.map((r) => {
             const on = r.id === selected;
             return (
@@ -106,15 +111,58 @@ function Picker({ selected }: { selected: string | null }) {
           })}
         </ul>
       )}
-      <Button onClick={make} disabled={made.busy}>
-        {made.busy ? "Making a test parcel" : "Make a test parcel"}
-      </Button>
-      {made.error && (
-        <p role="alert" className="text-body-sm text-red">
-          {made.error}
-        </p>
-      )}
+      <div className="flex flex-col gap-3 border-hairline border-t pt-3">
+        <h3 className="font-label font-semibold">Or a test parcel</h3>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="test-reason">Reason</Label>
+            <NativeSelect id="test-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="w-full">
+              {Object.entries(REASON_LABEL).map(([v, l]) => (
+                <NativeSelectOption key={v} value={v}>
+                  {l}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="test-language">Language</Label>
+            <NativeSelect id="test-language" value={language} onChange={(e) => setLanguage(e.target.value)} className="w-full">
+              {Object.entries(LANG_LABEL).map(([v, l]) => (
+                <NativeSelectOption key={v} value={v}>
+                  {l}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+        </div>
+        <Button onClick={make} disabled={made.busy}>
+          {made.busy ? "Making a test parcel" : "Make a test parcel"}
+        </Button>
+        {made.error && (
+          <p role="alert" className="text-body-sm text-red">
+            {made.error}
+          </p>
+        )}
+      </div>
     </section>
+  );
+}
+
+// The customer's chat in a phone, from the conversation's signed token.
+function Phone({ id }: { id: string | null }) {
+  const q = useConversation(id ?? "");
+  return (
+    <PhoneFrame>
+      {!id ? (
+        <div className="grid h-full place-items-center px-6 text-center text-muted">The customer's chat opens here.</div>
+      ) : q.isPending ? (
+        <Loading rows={4} />
+      ) : q.isError ? (
+        <ErrorState error={q.error} />
+      ) : (
+        <CustomerChat token={q.data.token} embedded />
+      )}
+    </PhoneFrame>
   );
 }
 

@@ -3,8 +3,8 @@ import type * as React from "react";
 import { useSyncExternalStore } from "react";
 
 const listeners = new Set<() => void>();
-// Each page's last query string, so the top bar goes back to a page as it was left: the Queue's filters, Try it's
-// test, the brand that was open. Per tab, like the history it follows.
+// Each page's last query string, so the top bar goes back to a page as it was left: the Queue's filters, the
+// customer you were, the brand that was open. Per tab, like the history it follows.
 const remember = () => {
   try {
     sessionStorage.setItem(`page:${location.pathname}`, location.search);

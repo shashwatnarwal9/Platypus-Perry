@@ -49,7 +49,7 @@ export function useLiveUpdates(qc: QueryClient, on: boolean) {
       void qc.invalidateQueries({ queryKey: ["live"] });
       void qc.invalidateQueries({ queryKey: ["metrics"] });
       for (const id of ids) void qc.invalidateQueries({ queryKey: ["conv", id] });
-      // A customer's chat and tracking open in the console (Try it, Customers) go by token, not id: refetch whichever is open.
+      // A customer's chat and tracking open in the console (the Customers page) go by token, not id: refetch whichever is open.
       void qc.invalidateQueries({ queryKey: ["chat"] });
       void qc.invalidateQueries({ queryKey: ["track"] });
     });

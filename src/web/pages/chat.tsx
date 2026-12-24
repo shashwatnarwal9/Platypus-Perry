@@ -89,7 +89,7 @@ export function HomeLink() {
   ) : null;
 }
 
-// Opens the tracking page; from Try it, in a new tab so the console stays.
+// Opens the tracking page; from the Customers page, in a new tab so the console stays.
 function TrackChip({ token, text, embedded }: { token: string; text: string; embedded: boolean }) {
   const cls = "inline-flex h-9 items-center gap-2 self-start rounded-full border-2 border-ink bg-note-mint px-4 font-button text-body-sm font-semibold hover:bg-note-butter";
   const body = (

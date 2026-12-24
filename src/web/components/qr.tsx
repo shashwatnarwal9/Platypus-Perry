@@ -1,4 +1,4 @@
-// A QR code as one SVG path (UI §6: Try it's Telegram link). uqr does the encoding; 4 modules of quiet zone.
+// A QR code as one SVG path (UI §6: the Customers page's Telegram link). uqr does the encoding; 4 modules of quiet zone.
 import { encode } from "uqr";
 
 export function Qr({ text, label, className }: { text: string; label: string; className?: string }) {

@@ -1,7 +1,7 @@
 // Section 12's console API. Nobody signs in (the user's ask, 24 Dec; docs/decisions.md): each visitor works as a desk
-// of their own, named for the audit log. The queue, one conversation, takeover and the desk's actions, reveal, Try it,
-// metrics, and the live feed. Reads use stored records only; the desk's writes and Try it are the only TMS calls made
-// from here.
+// of their own, named for the audit log. The queue, one conversation, takeover and the desk's actions, reveal, test
+// parcels, metrics, and the live feed. Reads use stored records only; the desk's writes and test parcels are the only
+// TMS calls made from here.
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
@@ -20,7 +20,7 @@ import { type ConversationView, display, type HomeView, LANDED, type LiveFeedIte
 import { BrandConfig, withDefaults } from "./brands.js";
 import { chatToken, telegramStart } from "./crypto.js";
 import type { OutreachMode } from "./feed.js";
-import { claimNdr, deskMessage, deskWrite, type EngineDeps, handBack, simulateLoss, skipAhead, startConversation, takeOver } from "./engine.js";
+import { claimNdr, deskMessage, deskWrite, type EngineDeps, handBack, startConversation, takeOver } from "./engine.js";
 import { log, maskPhones } from "./log.js";
 import { auditLog, brandConfigs, conversations, llmCalls, messages, ndrs, shipments, tenants, timelineEvents, tmsOperations } from "./schema.js";
 
@@ -28,14 +28,13 @@ import { auditLog, brandConfigs, conversations, llmCalls, messages, ndrs, shipme
 export type Listen = (onId: (id: string) => void) => Promise<() => Promise<void>>;
 export interface ConsoleOpts {
   sessionSecret?: string | undefined; // SESSION_SECRET: blank or unset, a random key and each restart renames every desk
-  liveTenantId?: string | undefined; // the TMS_API_KEY tenant: Try it makes its sandbox NDRs there
+  liveTenantId?: string | undefined; // the TMS_API_KEY tenant: test parcels are its sandbox NDRs
   secure: boolean; // Secure cookies (production)
   listen?: Listen | undefined;
-  kickDue?: () => void; // run the due job now (Try it's "Skip ahead")
   goLiveAt?: Date | undefined; // NDRs that failed before this are the seeded backlog (metrics)
   outreachMode?: OutreachMode | undefined; // which live NDRs are eligible (metrics)
   usdInr?: number | undefined; // USD_INR (section 17): the paid LLM figure's dollar rate
-  telegram?: { readonly username: string | null } | undefined; // the bot, once it answers: Try it's start link
+  telegram?: { readonly username: string | null } | undefined; // the bot, once it answers: the Customers page's start link
 }
 interface Session {
   email: string; // the audit log's actor: "Desk 3FA2"
@@ -216,7 +215,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   async function view(conv: typeof conversations.$inferSelect): Promise<ConversationView> {
     const [n] = await db.select().from(ndrs).where(and(eq(ndrs.tenantId, conv.tenantId), eq(ndrs.ndrId, conv.ndrId ?? "")));
     const item = (n?.data ?? {}) as { attempted_at?: string; attempt_no?: number; customer?: { name: string; phone: string } };
-    const ctx = conv.ctx as { facts: { first: string; name?: string; brand: string; item: string; amount: number; reason: string; remark: string; address: { line1: string; landmark: string | null; city: string; pincode: string }; paymentMode: string; status: string }; lang?: string; loseResponse?: boolean; brand?: BrandRules };
+    const ctx = conv.ctx as { facts: { first: string; name?: string; brand: string; item: string; amount: number; reason: string; remark: string; address: { line1: string; landmark: string | null; city: string; pincode: string }; paymentMode: string; status: string }; lang?: string; brand?: BrandRules };
     const f = ctx.facts;
     const [thread, timeline, ops, [ship]] = await Promise.all([
       db.select().from(messages).where(eq(messages.conversationId, conv.id)).orderBy(asc(messages.seq)),
@@ -275,7 +274,6 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       })),
       shipment: ((ship?.state as { timeline?: { event: string; at: string }[] } | undefined)?.timeline ?? []).map((e) => ({ event: e.event, at: e.at })),
       token: chatToken(conv.id),
-      simulateLoss: conv.source === "demo" && ctx.loseResponse === true,
       telegram: o.telegram?.username ? { link: `https://t.me/${o.telegram.username}?start=${telegramStart(conv.id)}`, linked: conv.telegramChatId !== null } : null,
       actions: Object.fromEntries(ACTIONS.map((a) => [a, allows(ctx.brand, a)])) as ConversationView["actions"],
       now: engine.now().toISOString(),
@@ -364,12 +362,12 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     return c.json({ name: f.name ?? customer?.name ?? f.first, phone: (customer?.phone ?? "").replace(/\D/gu, "").slice(-10), address: addressText(f.address, "en") });
   });
 
-  // ---- Try it ----------------------------------------------------------------------------------------------------
+  // ---- test parcels (the Customers page) ----------------------------------------------------------------------
   api.post("/try", async (c) => {
     const body = TryBody.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return err(400, "BAD_REQUEST", "Pick a reason and a language.");
     const tenant = o.liveTenantId ? await engine.tenant(o.liveTenantId) : undefined;
-    if (!tenant) return err(503, "NO_TMS", "Try it needs the console's TMS key (TMS_API_KEY).");
+    if (!tenant) return err(503, "NO_TMS", "Test parcels need the console's TMS key (TMS_API_KEY).");
     const tms = engine.tms(tenant);
     const deadline = engine.now().getTime() + 20_000;
     const { reason, language } = body.data;
@@ -382,20 +380,6 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     if (!s.ok) return err(503, "TMS_UNAVAILABLE", "The test parcel couldn't start. Try again.");
     log("try_it", { conversation_id: s.conversationId, reason, lang: language });
     return c.json({ id: s.conversationId, token: chatToken(s.conversationId) });
-  });
-  api.post("/try/:id/skip", async (c) => {
-    const conv = await conversationFor(c.req.param("id"));
-    if (conv?.source !== "demo") return notFound();
-    if (!(await skipAhead(engine, conv.id))) return err(409, "NOTHING_DUE", "Nothing is waiting on this test now.");
-    o.kickDue?.();
-    return c.json({ ok: true });
-  });
-  api.post("/conversations/:id/simulate-loss", async (c) => {
-    const conv = await conversationFor(c.req.param("id"));
-    if (conv?.source !== "demo") return notFound();
-    const on = ((await c.req.json().catch(() => null)) as { on?: unknown } | null)?.on === true;
-    await simulateLoss(engine, conv.id, on);
-    return c.json({ on });
   });
 
   // ---- brands (section 13): the console's own TMS account's brands, editable in the console and audited -------------

@@ -30,7 +30,7 @@ if (live?.kind === "live") {
 
 // UI §6: Telegram, with TELEGRAM_BOT_TOKEN. On Fly the bot's webhook points here; anywhere else setup only checks the
 // token, so a developer's run never takes the bot's updates away from production. Setup runs on every Machine (each
-// needs the bot's name for Try it's link) and again each minute until it works; the outbox, every 2 s, on one.
+// needs the bot's name for the Customers page's link) and again each minute until it works; the outbox, every 2 s, on one.
 const telegram = env.TELEGRAM_BOT_TOKEN ? telegramClient(env.TELEGRAM_BOT_TOKEN) : null;
 if (telegram) {
   const hookUrl = env.FLY_APP_NAME ? `https://${env.FLY_APP_NAME}.fly.dev/api/telegram/webhook` : null;
@@ -67,7 +67,6 @@ const app = createApp({
     liveTenantId: live?.kind === "live" ? live.id : undefined,
     secure: env.NODE_ENV === "production",
     listen: pg ? async (onId) => (await pg.listen("console", onId)).unlisten : undefined,
-    kickDue: () => void kick("due"),
     goLiveAt: env.GO_LIVE_AT ? new Date(env.GO_LIVE_AT) : undefined,
     outreachMode,
     usdInr: Number(env.USD_INR) || undefined,

@@ -1,4 +1,4 @@
-// UI §5 and §6: Telegram, a second way into the same engine (section 7). Try it shows a start link; Start links that
+// UI §5 and §6: Telegram, a second way into the same engine (section 7). The Customers page shows a start link; Start links that
 // Telegram chat to the conversation; from then on the chat's messages go through handleInbound like the web chat's,
 // and the outbox job sends the bot's and the desk's messages there. A fake Telegram API answers here.
 import { asc, eq } from "drizzle-orm";
@@ -72,7 +72,7 @@ describe("Telegram", () => {
     await vi.waitFor(() => expect(tg.sentSince(mark, 5550001)).toHaveLength(1)); // its answer, sent in the background
   });
 
-  it("Start with Try it's code links the chat: the opener goes there, then each reply, once; the log holds none of it", async () => {
+  it("Start with the page's code links the chat: the opener goes there, then each reply, once; the log holds none of it", async () => {
     const lines: string[] = [];
     const spy = vi.spyOn(console, "log").mockImplementation((s: string) => void lines.push(s));
     process.env.LOG = "on";

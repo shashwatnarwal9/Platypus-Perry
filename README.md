@@ -19,26 +19,25 @@ When a courier can't deliver a parcel, the TMS raises a non-delivery report (NDR
 
 ## Demo, in five minutes
 
-1. Open the home page. Under **Choose how you work** are three modes, and each shows only its own pages: the **customer** gets the Customers page, to reply as anyone in the queue, the **desk team** gets Queue, Live tracking and Try it, and the **ops head** gets Metrics, Live tracking and Brands. Home is the first tab on every page, to switch. Choose **Start as the desk team**, then **Try it**.
-2. **Try it.** Pick *Not reachable* and *Tamil*, then **Create a fresh sandbox NDR**. In the phone, reply `நாளை மாலை` ("tomorrow evening"). The bot reads the day and slot back in Tamil. Reply `ஆம்` ("yes"), and the timeline shows the re-attempt booked and confirmed by the TMS. The same works in Hindi: `कल शाम को भेज दीजिए`, then `हाँ`.
-3. **The pincode check.** Make a new test with *Address issue* and *English*. Reply `Flat 12, Lake View Apartments, near Shiv temple, 400001`. The TMS says it doesn't deliver to 400001, so the bot keeps the rest and asks for the pincode. Reply `400013`, then `yes`: the address is updated in the TMS.
-4. **Exactly once.** On a new test, turn on **Lose the TMS response** and book a day. The timeline shows the first attempt's response lost, the second sent with the same key and marked **Replayed** by the TMS, and one booking.
-5. **Be the customer.** On Home, choose **Start as a customer**, then pick anyone under **Customers in the queue**, or **Make a test parcel**, and reply in the phone as them. In another tab, as the desk team, open the same AWB from the **Queue**: each message shows there as it lands, with its timeline note, and the customer's tracking card moves when the booking lands. To carry on from your own phone, scan **Continue on Telegram** and press **Start**: the bot's last message arrives in Telegram, and what you reply there shows in the phone, the tracking card and the desk's timeline. Each tab keeps its own mode.
-6. **The desk team and the ops head.** On Home, **Start as the desk team**. **Queue** lists the conversations, most urgent first; open one to see the Why panel behind each write. **Live tracking** shows each open shipment's tracker, the count at each stage, and the latest events, updated as they happen. Then, on Home, **Start as the ops head**: **Metrics** shows each figure with its count, each shipment in **Live tracking** opens its report with the customer's name, phone and address, and **Brands** shows each brand's settings, with opener previews in four languages.
+1. Open the home page. Under **Choose how you work** are three modes, and each shows only its own pages: the **customer** gets the Customers page, to reply as anyone in the queue or as a test parcel, the **desk team** gets Queue and Live tracking, and the **ops head** gets Metrics, Live tracking and Brands. Home is the first tab on every page, to switch. Choose **Start as a customer**.
+2. **A test parcel in Tamil.** Under **Or a test parcel**, pick *Not reachable* and *Tamil*, then **Make a test parcel**. In the phone, reply `நாளை மாலை` ("tomorrow evening"). The bot reads the day and slot back in Tamil. Reply `ஆம்` ("yes"), and the tracking card beside the phone shows the new time, booked in the TMS. The same works in Hindi: `कल शाम को भेज दीजिए`, then `हाँ`.
+3. **The pincode check.** Make another test parcel with *Address issue* and *English*. Reply `Flat 12, Lake View Apartments, near Shiv temple, 400001`. The TMS says it doesn't deliver to 400001, so the bot keeps the rest and asks for the pincode. Reply `400013`, then `yes`: the address is updated in the TMS.
+4. **Anyone in the queue.** Pick anyone under **Customers in the queue** and reply in the phone as them. In another tab, as the desk team, open the same AWB from the **Queue**: each message shows there as it lands, with its timeline note, and the customer's tracking card moves when the booking lands. To carry on from your own phone, scan **Continue on Telegram** and press **Start**: the bot's last message arrives in Telegram, and what you reply there shows in the phone, the tracking card and the desk's timeline. Each tab keeps its own mode.
+5. **The desk team and the ops head.** On Home, **Start as the desk team**. **Queue** lists the conversations, most urgent first; open one to see the Why panel behind each write, with the idempotency key that keeps it to one TMS write. **Live tracking** shows each open shipment's tracker, the count at each stage, and the latest events, updated as they happen. Then, on Home, **Start as the ops head**: **Metrics** shows each figure with its count, each shipment in **Live tracking** opens its report with the customer's name, phone and address, and **Brands** shows each brand's settings, with opener previews in four languages.
 
 Nobody signs in. Whoever opens the console works as a desk of their own, named like *Desk 3FA2* in the audit log, and can do everything their mode's pages offer: live and test conversations, takeover, replies, booking, address fixes, prepaid, return, opt-out and brand settings, each through the bot's own write path. The modes choose the pages; the server doesn't check them. The report shows the customer's name, phone and address when it opens. The queue and the conversation mask them, and **Reveal** on the conversation shows them. Each look is in the audit log. Any desk can hand a conversation back to the bot, so a hold never outlives the browser that took it. The **eval conversations** never show on the console: automated tests run there, and a takeover would stop the bot in the middle of one. Their figures are in the ops head's Metrics.
 
-| Queue | Conversation, desk in control |
+| Customers | Queue |
 |---|---|
-| ![Queue](docs/design/app/queue-1440.png) | ![Conversation](docs/design/app/conversation-desk-1440.png) |
-| **Try it** | **Brands** |
-| ![Try it](docs/design/app/try-1440.png) | ![Brands](docs/design/app/brands-1440.png) |
-| **Metrics** | **Customers** |
-| ![Metrics](docs/design/app/metrics-1440.png) | ![Customers](docs/design/app/customers-1440.png) |
-| **Live tracking** | **Shipment report** |
-| ![Live tracking](docs/design/app/live-1440.png) | ![Shipment report](docs/design/app/report-1440.png) |
-| **Home** | **The tracking page** |
-| ![Home](docs/design/app/home-1440.png) | ![Tracking page](docs/design/app/track-360.png) |
+| ![Customers](docs/design/app/customers-1440.png) | ![Queue](docs/design/app/queue-1440.png) |
+| **Conversation, desk in control** | **Live tracking** |
+| ![Conversation](docs/design/app/conversation-desk-1440.png) | ![Live tracking](docs/design/app/live-1440.png) |
+| **Metrics** | **Brands** |
+| ![Metrics](docs/design/app/metrics-1440.png) | ![Brands](docs/design/app/brands-1440.png) |
+| **Shipment report** | **Home** |
+| ![Shipment report](docs/design/app/report-1440.png) | ![Home](docs/design/app/home-1440.png) |
+| **The tracking page** | |
+| ![Tracking page](docs/design/app/track-360.png) | |
 
 ## How it fits together
 
@@ -58,7 +57,7 @@ flowchart LR
   Console -->|desk actions, same checks| Ledger
 ```
 
-- **One engine for every channel.** `startConversation()` and `handleInbound()` in `src/server/engine.ts` are the only ways in. The eval hooks, the web chat, Telegram, Try it and `npm run simulate` all use them. Telegram's messages come in through a webhook, and an outbox job sends the bot's and the desk's replies there (`src/server/telegram.ts`).
+- **One engine for every channel.** `startConversation()` and `handleInbound()` in `src/server/engine.ts` are the only ways in. The eval hooks, the web chat, Telegram, the Customers page's test parcels and `npm run simulate` all use them. Telegram's messages come in through a webhook, and an outbox job sends the bot's and the desk's replies there (`src/server/telegram.ts`).
 - **A turn:** lease the conversation, read the message (rules, then the LLM), check control again, check the pincode, plan, then apply. Applying means one reply, or a proposal. A write happens only after a yes.
 - **Postgres holds the state.** It keeps the conversations, the ledger, the audit log, the TMS and LLM rate budgets (shared by every process), and the console's live feed (`LISTEN/NOTIFY`).
 - **Stack:** Node 24, TypeScript, Hono, postgres.js and Drizzle on Postgres; React 19, Vite and Tailwind for the console. Set up for one Fly Machine in Singapore with Fly Managed Postgres (`fly.toml`, `Dockerfile`).
@@ -112,7 +111,7 @@ Deploying: `docs/runbook.md` (Deploy) and `fly.toml`. Secrets go in with `node -
 |---|---|---|
 | `DATABASE_URL` | Yes | Postgres. On Fly, `fly mpg attach` sets it |
 | `APP_ENCRYPTION_KEY` | Yes | 32 or more random characters. Encrypts TMS keys at rest and keys the hashes of phones, AWBs and TMS keys |
-| `TMS_API_KEY` | For the console | The console's own sandbox TMS account: the feed, outreach, Try it, Brands, `npm run simulate` |
+| `TMS_API_KEY` | For the console | The console's own sandbox TMS account: the feed, outreach, test parcels, Brands, `npm run simulate` |
 | `SESSION_SECRET` | For the console | 32 or more random characters that sign the session cookie, which names each visitor's desk. Without it, desk names change at each restart |
 | `EVAL_HOOKS_ENABLED` | For the hooks | `true` turns on the two eval hooks (on in `fly.toml`) |
 | `WEBHOOK_SECRET` | No | The TMS webhook's secret path segment: `/api/tms/webhook/<secret>`. Without it, polling alone finds NDRs |
@@ -152,7 +151,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 
 ## Tests and evals
 
-- **588 tests in 34 files**, plus **17 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, Telegram against a fake Telegram API (the secret header, linking, the outbox, a blocked bot), the console's components, the desk flow in Chromium with no sign-in, the three modes (each mode's tabs, a page from another mode offering the switch), the Customers page (a reply as the customer reaching the desk's conversation open in another tab, and the customer's tracking moving as the booking lands), the report showing the customer's details, axe on every screen, no sideways scrolling at 1280 × 720 or on a phone, the timeline's own scroll box, pages that keep what was typed and picked when you switch, and a Queue tab that goes back to the conversation you left. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
+- **585 tests in 34 files**, plus **17 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, Telegram against a fake Telegram API (the secret header, linking, the outbox, a blocked bot), the console's components, the desk flow in Chromium with no sign-in, the three modes (each mode's tabs, a page from another mode offering the switch), the Customers page (a reply as the customer reaching the desk's conversation open in another tab, the customer's tracking moving as the booking lands, and a test parcel in the reason and language picked), the report showing the customer's details, axe on every screen, no sideways scrolling at 1280 × 720 or on a phone, the timeline's own scroll box, pages that keep what was typed and picked when you switch, and a Queue tab that goes back to the conversation you left. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
 - **The mock TMS** (`test/mock-tms/server.ts`) reproduces the measured contract: last-page appends, shifting pages, the 50 cap, clock-minute limits, tenant-wide keys that silently replay an old body, 409 after an opt-out. It can also fail reads with 500s and make writes that commit and then return 500, hang or drop. One contract suite runs on it in CI and against the live sandbox.
 - **On the public URL** (23 Dec): `smoke` 12 of 12 in four languages, hook latency p50 293 ms. T31: a turn that waited out a 429 answered valid JSON after 48.6 s, and the TMS shows one booking. A request silent for 65 s still came through Fly's proxy (`docs/decisions.md`).
 
@@ -171,8 +170,8 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 |---|---|
 | Conversation agent (20) | Rules reader `src/core/parse.ts`, model reader `src/server/llm.ts`, policy `src/core/policy.ts`, templates `src/core/templates.ts`, turn `src/server/engine.ts`. Tests: `test/integration/agent.test.ts`, `test/integration/samples.test.ts`, `test/eval/hard.ts`; results in `docs/eval-report.md`. Telegram: `src/server/telegram.ts`, `test/integration/telegram.test.ts` |
 | TMS integration (15) | `src/server/tms.ts` (retries, `Retry-After`, deadlines), `src/server/rate.ts` (Postgres rate tiers), `src/server/feed.ts` (pagination that survives appends and shifts, webhook, sweep). `test/integration/tms-client.test.ts` (T01, T07, T08), `rate.test.ts` (the rate tiers), `feed.test.ts` (T13, T14), `test/contract/tms.contract.test.ts`, `docs/tms-contract.md` |
-| Write-back (15) | `src/server/ledger.ts`: one key per confirmed decision (`{awb}:{op}:{operation_id}`), replay detection, reconciliation. The due job that finishes a pending write with its stored key: `runDue` and `resumeProposal` in `src/server/engine.ts`. Timeline and Why panel: `src/core/view.ts`, page `/c/:id`. `test/integration/ledger.test.ts` (T02 to T05, T09 to T12), T06 in `test/integration/agent.test.ts`, the "Lose the TMS response" switch on `/try` |
-| Ops console (15) | `/queue`, `/live`, `/c/:id`, `/c/:id/report`, `/metrics`, `/brands`, `/try`, each in its mode (`src/web/lib/mode.ts`); API `src/server/console.ts`. `test/integration/console.test.ts` (T29 takeover mid-turn), `test/integration/metrics.test.ts` (T30), `test/e2e/console.e2e.ts` |
+| Write-back (15) | `src/server/ledger.ts`: one key per confirmed decision (`{awb}:{op}:{operation_id}`), replay detection, reconciliation. The due job that finishes a pending write with its stored key: `runDue` and `resumeProposal` in `src/server/engine.ts`. Timeline and Why panel: `src/core/view.ts`, page `/c/:id`. `test/integration/ledger.test.ts` (T02 to T05, T09 to T12), T06 in `test/integration/agent.test.ts`, the chaos eval (`npm run eval -- chaos`) |
+| Ops console (15) | `/customers`, `/queue`, `/live`, `/c/:id`, `/c/:id/report`, `/metrics`, `/brands`, each in its mode (`src/web/lib/mode.ts`); API `src/server/console.ts`. `test/integration/console.test.ts` (T29 takeover mid-turn), `test/integration/metrics.test.ts` (T30), `test/e2e/console.e2e.ts` |
 | Engineering (15) | This README, `docs/runbook.md`, `docs/decisions.md`, CI `.github/workflows/ci.yml`, `fly.toml`, `Dockerfile`, `src/server/main.ts` (graceful shutdown, jobs, health) |
 | Discovery (10) | `docs/discovery.md`, held to 900 words by `test/unit/discovery.test.ts` |
 | Safety (10) | Masking `src/core/mask.ts`, promise guard `promiseGuard` in `src/core/templates.ts`, exact `STOP` in `src/core/parse.ts`, opt-outs in `src/server/engine.ts`, log redaction `src/server/log.ts`. `test/unit/mask.test.ts`, `test/integration/logs.test.ts`, `test/unit/templates.test.ts`, T20 to T23 in `test/integration/agent.test.ts` |

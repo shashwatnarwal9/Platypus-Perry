@@ -19,7 +19,6 @@ import { Live } from "./pages/live";
 import { Queue } from "./pages/queue";
 import { Report } from "./pages/report";
 import { Track } from "./pages/track";
-import { TryIt } from "./pages/try";
 
 const Metrics = lazy(() => import("./pages/metrics"));
 const Brands = lazy(() => import("./pages/brands"));
@@ -76,8 +75,6 @@ function Console({ path }: { path: string }) {
               <Metrics />
             ) : path === "/brands" ? (
               <Brands />
-            ) : path === "/try" ? (
-              <TryIt />
             ) : path === "/ui" ? (
               <UiPreview />
             ) : (

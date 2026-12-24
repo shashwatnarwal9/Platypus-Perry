@@ -1,5 +1,5 @@
 // Section 12's console API, which nobody signs in to (the user's ask, 24 Dec): the desk's session, what the desk may see,
-// the queue, takeover and hand-back, the desk's actions through the same write path, reveal and the audit log, Try it,
+// the queue, takeover and hand-back, the desk's actions through the same write path, reveal and the audit log, test parcels,
 // and the live feed. T29 is here too.
 import { and, eq } from "drizzle-orm";
 import { generateSignedCookie } from "hono/cookie";
@@ -89,7 +89,7 @@ describe("access: nobody signs in (the user's ask, 24 Dec)", () => {
 });
 
 describe("what the desk sees", () => {
-  it("live, Try it and simulated conversations; never eval, even when asked: the evaluators' tests run there", async () => {
+  it("live, test-parcel and simulated conversations; never eval, even when asked: the evaluators' tests run there", async () => {
     const liveC = await liveConv();
     const evalKey = w.mock.addTenant();
     const evalN = w.mock.addNdr(evalKey);
@@ -587,7 +587,7 @@ describe("reveal (section 11.2)", () => {
   });
 });
 
-describe("Try it (section 12)", () => {
+describe("test parcels (section 12; the Customers page)", () => {
   it("makes a fresh sandbox NDR and a demo conversation with its opener; the chat link works", async () => {
     const desk = await w.desk();
     const r = await desk.post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "hi" });
@@ -598,10 +598,10 @@ describe("Try it (section 12)", () => {
     expect(chat.messages[0].text).toMatch(/[\u0900-\u097F]/u); // the opener, in Devanagari
   });
 
-  it("outreach running in the middle of Try it never takes the test parcel: one demo conversation (Gate 6 confirmation review)", async () => {
+  it("outreach running while a test parcel is made never takes it: one demo conversation (Gate 6 confirmation review)", async () => {
     const x = await world({ at: "2026-12-21T05:00:10Z" });
     try {
-      // The race, made certain: the poll stores the new NDR and outreach runs while Try it waits on its shipment read.
+      // The race, made certain: the poll stores the new NDR and outreach runs while the test parcel waits on its shipment read.
       const real = x.engine.tms;
       let raced = false;
       x.engine.tms = (t) => {
@@ -628,37 +628,6 @@ describe("Try it (section 12)", () => {
     }
   });
 
-  it("skip ahead: the reminder goes out on the next due run", async () => {
-    const desk = await w.desk();
-    const { id } = (await desk.post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "en" })).body;
-    expect((await desk.post(`/api/console/try/${id}/skip`)).status).toBe(200);
-    await w.due();
-    const last = (await w.db.select().from(messages).where(eq(messages.conversationId, id)).orderBy(messages.seq)).at(-1);
-    expect(last?.templateIds).toContain("remind");
-  });
-
-  it("lose the TMS response: attempt 1 lost, attempt 2 replayed, one booking", async () => {
-    const desk = await w.desk();
-    const { id, token } = (await desk.post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "en" })).body;
-    expect((await desk.post(`/api/console/conversations/${id}/simulate-loss`, { on: true })).status).toBe(200);
-    const say = (text: string) => w.app.request(`/api/chat/${token}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
-    await say("tomorrow evening");
-    await say("yes");
-    const attempts = await w.db.select().from(timelineEvents).where(and(eq(timelineEvents.conversationId, id), eq(timelineEvents.kind, "tms_attempt"))).orderBy(timelineEvents.id);
-    expect(attempts.map((a) => a.detail)).toMatchObject([
-      { op: "reattempt", status: "lost", replayed: false },
-      { op: "reattempt", status: 200, replayed: true },
-    ]);
-    const awb = (await row(id))?.awb as string;
-    expect(w.mock.tenant(w.liveKey).shipments.get(awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").length).toBe(1);
-    expect(await w.db.select({ s: tmsOperations.status }).from(tmsOperations).where(eq(tmsOperations.conversationId, id))).toEqual([{ s: "done" }]);
-  });
-
-  it("only demo conversations can lose a response", async () => {
-    const c = await liveConv();
-    const ops = await w.desk();
-    expect((await ops.post(`/api/console/conversations/${c.id}/simulate-loss`, { on: true })).status).toBe(404);
-  });
 });
 
 describe("live feed (section 12: LISTEN/NOTIFY)", () => {

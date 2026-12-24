@@ -39,7 +39,6 @@ export function view(over: Partial<ConversationView> = {}): ConversationView {
     shipment: [],
     token: "t",
     telegram: null,
-    simulateLoss: false,
     actions: { reattempt: true, address: true, prepaid: true, rto: true },
     now: at(0),
     ...over,
