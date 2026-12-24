@@ -101,7 +101,7 @@ fly ssh console --app dellivery-ndr-rescue -C "node -e \"fetch('https://api.tele
 ```
 
 - **No Telegram card on Try it.** The log says `telegram_setup_failed` with `getMe` (a bad token: revoke and set a new one) or `setWebhook`. Setup runs again every minute.
-- **Messages don't arrive in Telegram.** `telegram_send_failed` gives the status. 403: the customer blocked the bot, and the chat is unlinked; the web link still works. 429: Telegram's flood limit, and the next run carries on.
+- **Messages don't arrive in Telegram.** `telegram_send_failed` gives the status. 403 (the customer blocked the bot) or 400 (a chat Telegram doesn't know): the chat is unlinked, and the web link still works. 401: the token was revoked; set the new one. 429: Telegram's flood limit, and the next run carries on.
 - **Turn it off.** `fly secrets unset TELEGRAM_BOT_TOKEN`. The webhook route goes (404) and Try it shows no card. Telegram retries a while, then drops the updates.
 
 ## Turn outreach off

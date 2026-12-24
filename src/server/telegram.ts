@@ -97,7 +97,8 @@ async function link(d: EngineDeps, id: string, chat: string): Promise<boolean> {
 }
 
 // The outbox (the "telegram" job, every 2 s, on one Machine at a time under its lease). A failed send waits for the
-// next run. A 403 is a customer who blocked the bot: the chat is unlinked, and the web link still works.
+// next run. A 403 (the customer blocked the bot) or a 400 (a chat Telegram doesn't know) unlinks the chat, so it
+// isn't tried every 2 s for ever; the web link still works. A 401 is our token, not the chat: nothing is unlinked.
 // ponytail: a crash between a send and its count sends that message once more; Telegram has no idempotency key.
 export async function deliver(d: { db: Db; now: () => Date }, tg: Pick<Telegram, "call">) {
   const due = await d.db
@@ -115,7 +116,7 @@ export async function deliver(d: { db: Db; now: () => Date }, tg: Pick<Telegram,
     if (!r.ok) {
       stuck.add(m.id);
       log("telegram_send_failed", { conversation_id: m.id, status: r.status });
-      if (r.status === 403) await d.db.update(conversations).set({ telegramChatId: null }).where(eq(conversations.id, m.id));
+      if (r.status === 400 || r.status === 403) await d.db.update(conversations).set({ telegramChatId: null }).where(eq(conversations.id, m.id));
       if (r.status === 429) break; // Telegram's flood limit: the next run goes on
       continue;
     }

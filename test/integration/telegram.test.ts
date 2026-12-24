@@ -168,6 +168,21 @@ describe("Telegram", () => {
     expect((await w.app.request(`/api/chat/${v.token}`)).status).toBe(200);
   });
 
+  it("a chat Telegram doesn't know (400) is unlinked too, so it isn't tried every 2 s for ever; our own token failing (401) unlinks nobody", async () => {
+    const desk = await w.desk();
+    const gone = await linked(desk, 5551007);
+    const kept = await linked(desk, 5551008);
+    tg.fail.push({ method: "sendMessage", status: 400, description: "Bad Request: chat not found", chat: "5551007" });
+    tg.fail.push({ method: "sendMessage", status: 401, description: "Unauthorized", chat: "5551008" });
+    await deliver(w.engine, tg.client);
+    expect(await linkedChat(gone)).toBeNull();
+    expect(await linkedChat(kept)).toBe("5551008");
+    const mark = tg.calls.length;
+    await deliver(w.engine, tg.client);
+    expect(tg.sentSince(mark, 5551007)).toEqual([]);
+    expect(tg.sentSince(mark, 5551008)).toHaveLength(1); // the opener, once the token works again
+  });
+
   it("setup: getMe, then setWebhook with the secret, until both answer; with no webhook URL, getMe alone", async () => {
     const t = fakeTelegram();
     t.fail.push({ method: "getMe", status: 502 });
