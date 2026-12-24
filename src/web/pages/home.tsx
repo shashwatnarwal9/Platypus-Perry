@@ -2,7 +2,7 @@
 // head), and the pilot's figures from /api/home: numbers only, never a name, phone, address,
 // AWB or message. Left out for time: the pilot polaroids, the weather card and the rider row.
 import { useQuery } from "@tanstack/react-query";
-import { Clock, Hand, Headphones, type LucideIcon, MapPin, Undo2, Wallet } from "lucide-react";
+import { Clock, Hand, Headphones, type LucideIcon, MapPin, Play, Undo2, Wallet } from "lucide-react";
 import * as React from "react";
 import type { HomeView } from "../../core/view";
 import { CorkBoard, Logo, PinnedNote } from "../components/frames";
@@ -14,6 +14,7 @@ import { Link, lastUrl } from "../lib/router";
 import { cn } from "../lib/utils";
 
 const REPO = "https://github.com/shashwatnarwal9/platypus-perry";
+const WALKTHROUGH = "https://youtu.be/V6dU0IYLNZE";
 // What customers can choose, in the status colours where they mean the same (red needs a person, purple returned).
 const CHOICES: { key: keyof HomeView["today"]; label: string; icon: LucideIcon; strip: string; ink: string }[] = [
   { key: "newTime", label: "New time", icon: Clock, strip: "bg-amber", ink: "text-amber-text" },
@@ -75,9 +76,20 @@ export function Home() {
             <p className="max-w-[560px] text-body-lg text-muted">
               When a courier can't deliver, we message the customer in their language, fix the problem with them and rebook the courier, exactly once.
             </p>
-            <Button asChild variant="primary">
-              <a href="#modes">Choose how you work</a>
-            </Button>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button asChild variant="primary">
+                <a href="#modes">Choose how you work</a>
+              </Button>
+              <Button asChild variant="secondary">
+                <a href={WALKTHROUGH} target="_blank" rel="noopener noreferrer">
+                  <span aria-hidden className="grid size-6 place-items-center rounded-full bg-red text-on-ink">
+                    <Play className="size-3 fill-current" />
+                  </span>
+                  See walkthrough
+                  <span className="sr-only"> (YouTube, opens in a new tab)</span>
+                </a>
+              </Button>
+            </div>
           </div>
           <CorkBoard label="Examples">
             <PinnedNote className="-rotate-1 sm:mr-10">

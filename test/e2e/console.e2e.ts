@@ -434,6 +434,24 @@ test("Home: the pilot's figures and nothing personal; the three ways in, and the
   expect(problems).toEqual([]);
 });
 
+test("Home: See walkthrough is in the first screen at every width and opens the video in a new tab", async ({ browser }) => {
+  for (const [width, height] of [
+    [1440, 900],
+    [1366, 768],
+    [360, 760],
+  ] as const) {
+    const ctx = await browser.newContext({ viewport: { width, height } });
+    const page = await ctx.newPage();
+    await page.goto(`${base}/`);
+    const watch = page.getByRole("link", { name: /^See walkthrough/u });
+    await expect(watch, `whole and unscrolled at ${width} × ${height}`).toBeInViewport({ ratio: 1 });
+    await expect(watch).toHaveAttribute("href", "https://youtu.be/V6dU0IYLNZE");
+    await expect(watch).toHaveAttribute("target", "_blank");
+    await expect(watch).toHaveAttribute("rel", "noopener noreferrer");
+    await ctx.close();
+  }
+});
+
 test("the first load is under 350 KB of gzipped JS", () => {
   const html = readFileSync("dist/web/index.html", "utf8");
   const files = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.js)"/gu)].map((m) => m[1] as string);
