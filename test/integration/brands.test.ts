@@ -213,6 +213,11 @@ describe("the Brands screen's API (section 13: editable in the console and audit
     const h = await ops.get(`/api/console/brands/${encodeURIComponent("The Souled Store")}/history`);
     expect(h.body.history.map((x: { by: string }) => x.by)).toEqual(["fatima@example.com", "ritu@example.com"]);
     expect(h.body.history[0].changes).toEqual({ tone: ["warm", "formal"] });
+    // The open console never shows a signed-in person's email: "Ops" in its place.
+    const open = await w.signIn("open");
+    expect((await open.get("/api/console/brands")).body.brands.find((b: { brand: string }) => b.brand === "The Souled Store").changedBy).toBe("Ops");
+    const seen = await open.get(`/api/console/brands/${encodeURIComponent("The Souled Store")}/history`);
+    expect(seen.body.history.map((x: { by: string }) => x.by)).toEqual(["Ops", "Ops"]);
     const audit = await w.db.select().from(auditLog).where(eq(auditLog.action, "brand_config"));
     expect(audit.length).toBeGreaterThanOrEqual(2);
   });

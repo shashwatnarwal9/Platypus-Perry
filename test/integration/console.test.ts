@@ -115,6 +115,23 @@ describe("what each session sees", () => {
     expect(seenByOps).not.toContain(evalId);
     expect(ids((await ops.get("/api/console/queue?source=eval")).body)).toContain(evalId);
   });
+
+  it("a signed-in person's email never reaches the open desk: it reads Ops, as holder, in the timeline and feed, and in a refusal", async () => {
+    const c = await liveConv();
+    const ops = await w.signIn("ops", "lead@example.com");
+    expect((await ops.post(`/api/console/conversations/${c.id}/takeover`)).status).toBe(200);
+    const open = await w.signIn("open");
+    const v = (await open.get(`/api/console/conversations/${c.id}`)).body as ConversationView;
+    expect(v.controlBy).toBe("Ops");
+    expect(v.timeline.find((e) => e.kind === "takeover")?.detail.by).toBe("Ops");
+    const refused = await open.post(`/api/console/conversations/${c.id}/takeover`);
+    expect([refused.status, refused.body.error?.message]).toEqual([409, "Ops holds this conversation."]);
+    for (const path of ["/api/console/queue", "/api/console/live", `/api/console/conversations/${c.id}`]) {
+      expect(JSON.stringify((await open.get(path)).body), path).not.toContain("lead@example.com");
+    }
+    expect((await ops.get(`/api/console/conversations/${c.id}`)).body.controlBy).toBe("lead@example.com"); // ops still see who
+    expect((await ops.post(`/api/console/conversations/${c.id}/handback`)).status).toBe(200);
+  });
 });
 
 describe("queue (section 12)", () => {

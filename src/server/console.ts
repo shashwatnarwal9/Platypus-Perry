@@ -147,6 +147,10 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   // What a session may see: the desk with no sign-in everything but eval, where the evaluators' tests run and a
   // takeover would stop the bot mid-test; ops everything, eval only when asked.
   const visible = (s: Session): Source[] => (s.open ? DESK_SOURCES : ALL_SOURCES);
+  // Who acted, as a session may see it: a signed-in person's work email stays off the open console ("Ops" in its
+  // place); desk names like "Desk 3FA2" show as they are.
+  const shown = (s: Session, actor: string | null) => (s.open && actor?.includes("@") ? "Ops" : actor);
+  const shownDetail = (s: Session, d: Record<string, unknown>) => (typeof d.by === "string" ? { ...d, by: shown(s, d.by) } : d);
   const conversationFor = async (s: Session, id: string) => {
     if (!z.uuid().safeParse(id).success) return undefined;
     const [conv] = await db
@@ -233,7 +237,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
           r.phase !== "closed",
       )
       .sort(order);
-    return c.json({ now: engine.now().toISOString(), rows, total: rows.length, needsPerson: rows.filter((r) => r.phase === "needs_person").length, brands: [...new Set(all.map((r) => r.brand))].sort() });
+    return c.json({ now: engine.now().toISOString(), rows: rows.map((r) => ({ ...r, controlBy: shown(who, r.controlBy) })), total: rows.length, needsPerson: rows.filter((r) => r.phase === "needs_person").length, brands: [...new Set(all.map((r) => r.brand))].sort() });
   });
 
   // ---- one conversation ----------------------------------------------------------------------------------------
@@ -306,18 +310,22 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   }
   const notFound = () => err(404, "NOT_FOUND", "No such conversation.");
   api.get("/conversations/:id", async (c) => {
-    const conv = await conversationFor(c.get("who"), c.req.param("id"));
-    return conv ? c.json(await view(conv)) : notFound();
+    const who = c.get("who");
+    const conv = await conversationFor(who, c.req.param("id"));
+    if (!conv) return notFound();
+    const v = await view(conv);
+    return c.json({ ...v, controlBy: shown(who, v.controlBy), timeline: v.timeline.map((e) => ({ ...e, detail: shownDetail(who, e.detail) })) });
   });
 
   // ---- takeover and the desk's actions ---------------------------------------------------------------------------
-  const fail = (r: { status: number; code: string; holder?: string | null | undefined; reason?: string | undefined; brand?: string | undefined }) => {
+  const fail = (who: Session, r: { status: number; code: string; holder?: string | null | undefined; reason?: string | undefined; brand?: string | undefined }) => {
+    const holder = shown(who, r.holder ?? null);
     const message =
       r.code === "HELD"
-        ? `${r.holder ?? "Someone else"} holds this conversation.`
+        ? `${holder ?? "Someone else"} holds this conversation.`
         : r.code === "NOT_HOLDER"
-          ? r.holder
-            ? `${r.holder} holds this conversation.`
+          ? holder
+            ? `${holder} holds this conversation.`
             : "Take over first."
           : r.code === "OPTED_OUT"
             ? "The customer opted out: nothing more can be sent."
@@ -333,7 +341,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const conv = await conversationFor(who, c.req.param("id"));
     if (!conv) return notFound();
     const r = await takeOver(engine, conv.id, who.email);
-    if (!r.ok) return fail(r);
+    if (!r.ok) return fail(who, r);
     if (conv.control === "bot") await audit(who.email, "takeover", conv.id);
     return c.json(r);
   });
@@ -342,7 +350,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const conv = await conversationFor(who, c.req.param("id"));
     if (!conv) return notFound();
     const r = await handBack(engine, conv.id, who.email);
-    if (!r.ok) return fail(r);
+    if (!r.ok) return fail(who, r);
     await audit(who.email, "handback", conv.id);
     return c.json(r);
   });
@@ -353,7 +361,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const body = DeskText.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return err(400, "BAD_REQUEST", 'Send {"text": string}, 1 to 2000 characters.');
     const r = await deskMessage(engine, conv.id, who.email, body.data.text);
-    if (!r.ok) return fail(r);
+    if (!r.ok) return fail(who, r);
     await audit(who.email, "desk_message", conv.id);
     return c.json(r);
   });
@@ -365,7 +373,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     if (!body.success) return err(400, "BAD_REQUEST", body.error.issues[0]?.message ?? "Bad action.");
     const a = body.data;
     const r = await deskWrite(engine, conv.id, who.email, a.action === "address" ? { ...a, landmark: a.landmark ?? null } : a);
-    if (!r.ok) return fail(r);
+    if (!r.ok) return fail(who, r);
     await audit(who.email, "desk_write", conv.id, { action: a.action, outcome: r.outcome });
     return c.json(r);
   });
@@ -429,7 +437,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const names = [...new Set([...seen.map((r) => r.brand), ...rows.map((r) => r.brand)])].filter(Boolean).sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
     const brands = names.map((brand) => {
       const row = rows.find((r) => r.brand === brand);
-      return { brand, custom: Boolean(row), config: withDefaults(brand, row?.config ?? {}, engine.cfg), changedBy: row?.updatedBy ?? null, changedAt: iso(row?.updatedAt) };
+      return { brand, custom: Boolean(row), config: withDefaults(brand, row?.config ?? {}, engine.cfg), changedBy: shown(c.get("who"), row?.updatedBy ?? null), changedAt: iso(row?.updatedAt) };
     });
     return c.json({ brands });
   });
@@ -453,7 +461,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       // Compared as values: jsonb keeps keys in its own order.
       (Object.keys(next) as (keyof typeof next)[]).filter((k) => !isDeepStrictEqual(before[k], next[k])).map((k) => [k, [before[k], next[k]]]),
     );
-    if (Object.keys(changes).length === 0) return c.json({ brand, config: before, changedBy: row?.updatedBy ?? null, changedAt: iso(row?.updatedAt) });
+    if (Object.keys(changes).length === 0) return c.json({ brand, config: before, changedBy: shown(who, row?.updatedBy ?? null), changedAt: iso(row?.updatedAt) });
     const at = engine.now();
     await db
       .insert(brandConfigs)
@@ -469,7 +477,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       .from(auditLog)
       .where(and(eq(auditLog.action, "brand_config"), sql`${auditLog.detail} ->> 'brand' = ${brand}`))
       .orderBy(desc(auditLog.at), desc(auditLog.id));
-    return c.json({ history: rows.map((r) => ({ by: r.actor, at: iso(r.at), changes: (r.detail as { changes?: unknown }).changes ?? {} })) });
+    return c.json({ history: rows.map((r) => ({ by: shown(c.get("who"), r.actor), at: iso(r.at), changes: (r.detail as { changes?: unknown }).changes ?? {} })) });
   });
 
   // ---- metrics (section 12): the counts beside every percentage, per source ------------------------------------
@@ -534,7 +542,8 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   // The tracker is trackerSteps() on the same records as the conversation page, read in bulk.
   // ponytail: the newest 200 open shipments by last activity; page past that.
   api.get("/live", async (c) => {
-    const sources = visible(c.get("who")).filter((s) => s !== "eval");
+    const who = c.get("who");
+    const sources = visible(who).filter((s) => s !== "eval");
     const open = (await queueRows(sources)).filter((r) => r.id !== null && r.phase !== "closed");
     const lastAt = (r: QueueRow) => r.last?.at || r.failedAt;
     const top = open.sort((a, b) => lastAt(b).localeCompare(lastAt(a))).slice(0, 200);
@@ -614,7 +623,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
         awb: String(e.awb),
         lang: langOf(e.language as string | null, null),
         kind: String(e.kind),
-        detail: (typeof e.detail === "string" ? JSON.parse(e.detail) : e.detail) as Record<string, unknown>,
+        detail: shownDetail(who, (typeof e.detail === "string" ? JSON.parse(e.detail) : e.detail) as Record<string, unknown>),
         at: iso(e.at as Date) ?? "",
         op: e.op_type ? { opType: e.op_type as OpType, body: (typeof e.body === "string" ? JSON.parse(e.body) : e.body) as Record<string, unknown> } : null,
       }),
