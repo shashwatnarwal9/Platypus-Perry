@@ -1,12 +1,12 @@
-// Section 12's console API. It needs no sign-in (the user's ask, 24 Dec; docs/decisions.md): a visitor works as a desk of
-// their own, and the ops password adds reveal and the eval conversations. The queue, one conversation, takeover and the
-// desk's actions, reveal, Try it, metrics, and the live feed. Reads use stored records only; the desk's writes and Try it
-// are the only TMS calls made from here.
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+// Section 12's console API. Nobody signs in (the user's ask, 24 Dec; docs/decisions.md): each visitor works as a desk
+// of their own, named for the audit log. The queue, one conversation, takeover and the desk's actions, reveal, Try it,
+// metrics, and the live feed. Reads use stored records only; the desk's writes and Try it are the only TMS calls made
+// from here.
+import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
-import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
+import { getSignedCookie, setSignedCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
@@ -27,8 +27,7 @@ import { auditLog, brandConfigs, conversations, llmCalls, messages, ndrs, shipme
 // Hears the "console" NOTIFY channel (migration 0004) and calls back with a conversation id; resolves to unlisten.
 export type Listen = (onId: (id: string) => void) => Promise<() => Promise<void>>;
 export interface ConsoleOpts {
-  sessionSecret?: string | undefined; // SESSION_SECRET: blank or unset, a random key and sign-ins end at each restart
-  opsPassword?: string | undefined; // OPS_PASSWORD: adds reveal and the eval conversations; without it nobody signs in
+  sessionSecret?: string | undefined; // SESSION_SECRET: blank or unset, a random key and each restart renames every desk
   liveTenantId?: string | undefined; // the TMS_API_KEY tenant: Try it makes its sandbox NDRs there
   secure: boolean; // Secure cookies (production)
   listen?: Listen | undefined;
@@ -38,15 +37,14 @@ export interface ConsoleOpts {
   usdInr?: number | undefined; // USD_INR (section 17): the paid LLM figure's dollar rate
 }
 interface Session {
-  email: string; // the audit log's actor: the work email, or "Desk 3FA2" for a visitor who never signed in
-  open: boolean; // never signed in: everything but reveal and the eval conversations
+  email: string; // the audit log's actor: "Desk 3FA2"
   exp: number;
 }
 
 const COOKIE = "ndr_session";
 const SESSION_MS = 12 * 3_600_000;
 const DESK_SOURCES: Source[] = ["live", "demo", "simulated"];
-const ALL_SOURCES: Source[] = ["live", "demo", "simulated", "eval"];
+const ALL_SOURCES: Source[] = ["live", "demo", "simulated", "eval"]; // eval: in the metrics only
 const err = (status: number, code: string, message: string) => Response.json({ error: { code, message } }, { status });
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
 const shortName = (name: string) => {
@@ -54,7 +52,6 @@ const shortName = (name: string) => {
   const last = rest.at(-1);
   return last ? `${first} ${last[0]?.toUpperCase()}.` : first;
 };
-const sha = (s: string) => createHash("sha256").update(s).digest();
 // db.execute gives postgres.js's row list in production and PGlite's { rows } in tests.
 const rowsOf = (r: unknown) => (Array.isArray(r) ? r : (r as { rows: unknown[] }).rows) as Record<string, unknown>[];
 const LANGS = new Set(["en", "hi", "hinglish", "ta"]);
@@ -63,7 +60,6 @@ const langOf = (c: string | null | undefined, preferred: string | null | undefin
   return (LANGS.has(l) ? l : "en") as Lang;
 };
 
-const SignIn = z.object({ email: z.email().max(200), password: z.string().min(1).max(200) });
 const DeskText = z.object({ text: z.string().trim().min(1).max(2000) });
 const Action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("book"), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u), slot: z.enum(["morning", "afternoon", "evening"]) }),
@@ -85,7 +81,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   const audit = (actor: string, action: string, conversationId: string | null, detail: Record<string, unknown> = {}) =>
     db.insert(auditLog).values({ actor, action, conversationId, detail, at: engine.now() });
 
-  // ---- sign-in -----------------------------------------------------------------------------------------------
+  // ---- the desk's session ----------------------------------------------------------------------------------------
   const setSession = async (c: Context, s: Omit<Session, "exp">): Promise<Session> => {
     const session = { ...s, exp: Date.now() + SESSION_MS };
     await setSignedCookie(c, COOKIE, JSON.stringify(session), secret, { httpOnly: true, secure: o.secure, sameSite: "Lax", path: "/", maxAge: SESSION_MS / 1000 });
@@ -95,43 +91,21 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const raw = await getSignedCookie(c, secret, COOKIE);
     if (!raw) return null;
     try {
-      const s = JSON.parse(raw) as Session;
-      return typeof s.email === "string" && typeof s.open === "boolean" && typeof s.exp === "number" && s.exp > Date.now() ? s : null;
+      // An ops sign-in from before 24 Dec ("open": false, a work email) is no session now: it gets a desk name.
+      const s = JSON.parse(raw) as Session & { open?: boolean };
+      return typeof s.email === "string" && typeof s.exp === "number" && s.exp > Date.now() && s.open !== false ? s : null;
     } catch {
       return null;
     }
   };
-  // ponytail: one failure counter for the whole process. 20 wrong passwords in 10 minutes close ops sign-in until
-  // the window ends (the console still works without it); per-address counting if that ever locks out real people.
-  let fails: number[] = [];
   // The console's own paths only: this app is mounted at /api, so "*" would also guard the eval hooks and the TMS
   // webhook, whose callers may send JSON as text/plain or with no content-type at all.
-  app.use("/auth/*", csrf());
   app.use("/console/*", csrf());
-  app.post("/auth/signin", async (c) => {
-    const body = SignIn.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return err(400, "BAD_REQUEST", "Send a work email and the password.");
-    if (!o.opsPassword) return err(503, "OPS_SIGNIN_OFF", "Ops sign-in isn't set up here. The console works without it.");
-    fails = fails.filter((t) => t > Date.now() - 600_000);
-    if (fails.length >= 20) return err(429, "TOO_MANY", "Too many wrong passwords. Try again in a few minutes.");
-    if (!timingSafeEqual(sha(body.data.password), sha(o.opsPassword))) {
-      fails.push(Date.now());
-      return err(401, "BAD_PASSWORD", "That password isn't right.");
-    }
-    const email = body.data.email.trim().toLowerCase();
-    await audit(email, "sign_in", null);
-    await setSession(c, { email, open: false });
-    return c.json({ email, open: false });
-  });
-  app.post("/auth/signout", (c) => {
-    deleteCookie(c, COOKIE, { path: "/" });
-    return c.json({ ok: true });
-  });
 
   const api = new Hono<{ Variables: { who: Session } }>();
   api.use("*", async (c, next) => {
     // No session yet: the visitor becomes a desk of their own, named for the audit log. Nothing is stored until they act.
-    const s = (await sessionOf(c)) ?? (await setSession(c, { email: `Desk ${randomBytes(2).toString("hex").toUpperCase()}`, open: true }));
+    const s = (await sessionOf(c)) ?? (await setSession(c, { email: `Desk ${randomBytes(2).toString("hex").toUpperCase()}` }));
     c.set("who", s);
     c.header("cache-control", "no-store");
     await next();
@@ -141,22 +115,20 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   api.get("/me", async (c) => {
     const [last] = engine.llm ? await db.select({ outcome: llmCalls.outcome }).from(llmCalls).orderBy(desc(llmCalls.at)).limit(1) : [];
     const llm = !engine.llm || (last && last.outcome !== "ok") ? "degraded" : "ok";
-    return c.json({ email: c.get("who").email, open: c.get("who").open, llm });
+    return c.json({ email: c.get("who").email, llm });
   });
 
-  // What a session may see: the desk with no sign-in everything but eval, where the evaluators' tests run and a
-  // takeover would stop the bot mid-test; ops everything, eval only when asked.
-  const visible = (s: Session): Source[] => (s.open ? DESK_SOURCES : ALL_SOURCES);
-  // Who acted, as a session may see it: a signed-in person's work email stays off the open console ("Ops" in its
+  // Who acted, as the desk sees it: a work email from an ops sign-in before 24 Dec stays off the console ("Ops" in its
   // place); desk names like "Desk 3FA2" show as they are.
-  const shown = (s: Session, actor: string | null) => (s.open && actor?.includes("@") ? "Ops" : actor);
-  const shownDetail = (s: Session, d: Record<string, unknown>) => (typeof d.by === "string" ? { ...d, by: shown(s, d.by) } : d);
-  const conversationFor = async (s: Session, id: string) => {
+  const shown = (actor: string | null) => (actor?.includes("@") ? "Ops" : actor);
+  const shownDetail = (d: Record<string, unknown>) => (typeof d.by === "string" ? { ...d, by: shown(d.by) } : d);
+  // Never an eval conversation: the evaluators' tests run there, and a takeover would stop the bot mid-test.
+  const conversationFor = async (id: string) => {
     if (!z.uuid().safeParse(id).success) return undefined;
     const [conv] = await db
       .select()
       .from(conversations)
-      .where(and(eq(conversations.id, id), inArray(conversations.source, visible(s))));
+      .where(and(eq(conversations.id, id), inArray(conversations.source, DESK_SOURCES)));
     return conv;
   };
 
@@ -217,10 +189,9 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     Number(b.phase === "needs_person") - Number(a.phase === "needs_person") || Number(b.attempt >= 2) - Number(a.attempt >= 2) || b.cod - a.cod || a.failedAt.localeCompare(b.failedAt);
 
   api.get("/queue", async (c) => {
-    const who = c.get("who");
     const q = c.req.query();
     const asked = (q.source ?? "").split(",").filter((s): s is Source => (ALL_SOURCES as string[]).includes(s));
-    const sources = asked.length > 0 ? asked.filter((s) => visible(who).includes(s)) : visible(who).filter((s) => s !== "eval");
+    const sources = asked.length > 0 ? asked.filter((s) => DESK_SOURCES.includes(s)) : DESK_SOURCES;
     const only = q.ids ? q.ids.split(",").filter((i) => z.uuid().safeParse(i).success) : undefined;
     if (sources.length === 0 || (q.ids !== undefined && only?.length === 0)) return c.json({ rows: [], total: 0, needsPerson: 0, brands: [] });
     const all = await queueRows(sources, only);
@@ -237,7 +208,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
           r.phase !== "closed",
       )
       .sort(order);
-    return c.json({ now: engine.now().toISOString(), rows: rows.map((r) => ({ ...r, controlBy: shown(who, r.controlBy) })), total: rows.length, needsPerson: rows.filter((r) => r.phase === "needs_person").length, brands: [...new Set(all.map((r) => r.brand))].sort() });
+    return c.json({ now: engine.now().toISOString(), rows: rows.map((r) => ({ ...r, controlBy: shown(r.controlBy) })), total: rows.length, needsPerson: rows.filter((r) => r.phase === "needs_person").length, brands: [...new Set(all.map((r) => r.brand))].sort() });
   });
 
   // ---- one conversation ----------------------------------------------------------------------------------------
@@ -310,16 +281,15 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   }
   const notFound = () => err(404, "NOT_FOUND", "No such conversation.");
   api.get("/conversations/:id", async (c) => {
-    const who = c.get("who");
-    const conv = await conversationFor(who, c.req.param("id"));
+    const conv = await conversationFor(c.req.param("id"));
     if (!conv) return notFound();
     const v = await view(conv);
-    return c.json({ ...v, controlBy: shown(who, v.controlBy), timeline: v.timeline.map((e) => ({ ...e, detail: shownDetail(who, e.detail) })) });
+    return c.json({ ...v, controlBy: shown(v.controlBy), timeline: v.timeline.map((e) => ({ ...e, detail: shownDetail(e.detail) })) });
   });
 
   // ---- takeover and the desk's actions ---------------------------------------------------------------------------
-  const fail = (who: Session, r: { status: number; code: string; holder?: string | null | undefined; reason?: string | undefined; brand?: string | undefined }) => {
-    const holder = shown(who, r.holder ?? null);
+  const fail = (r: { status: number; code: string; holder?: string | null | undefined; reason?: string | undefined; brand?: string | undefined }) => {
+    const holder = shown(r.holder ?? null);
     const message =
       r.code === "HELD"
         ? `${holder ?? "Someone else"} holds this conversation.`
@@ -327,7 +297,9 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
           ? holder
             ? `${holder} holds this conversation.`
             : "Take over first."
-          : r.code === "OPTED_OUT"
+          : r.code === "NOT_HELD"
+            ? "The bot has this conversation already."
+            : r.code === "OPTED_OUT"
             ? "The customer opted out: nothing more can be sent."
             : r.code === "PROMISE"
               ? `Not sent: ${r.reason}. Nobody may promise a refund, a discount or free delivery.`
@@ -338,50 +310,50 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   };
   api.post("/conversations/:id/takeover", async (c) => {
     const who = c.get("who");
-    const conv = await conversationFor(who, c.req.param("id"));
+    const conv = await conversationFor(c.req.param("id"));
     if (!conv) return notFound();
     const r = await takeOver(engine, conv.id, who.email);
-    if (!r.ok) return fail(who, r);
+    if (!r.ok) return fail(r);
     if (conv.control === "bot") await audit(who.email, "takeover", conv.id);
     return c.json(r);
   });
   api.post("/conversations/:id/handback", async (c) => {
     const who = c.get("who");
-    const conv = await conversationFor(who, c.req.param("id"));
+    const conv = await conversationFor(c.req.param("id"));
     if (!conv) return notFound();
     const r = await handBack(engine, conv.id, who.email);
-    if (!r.ok) return fail(who, r);
+    if (!r.ok) return fail(r);
     await audit(who.email, "handback", conv.id);
     return c.json(r);
   });
   api.post("/conversations/:id/messages", async (c) => {
     const who = c.get("who");
-    const conv = await conversationFor(who, c.req.param("id"));
+    const conv = await conversationFor(c.req.param("id"));
     if (!conv) return notFound();
     const body = DeskText.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return err(400, "BAD_REQUEST", 'Send {"text": string}, 1 to 2000 characters.');
     const r = await deskMessage(engine, conv.id, who.email, body.data.text);
-    if (!r.ok) return fail(who, r);
+    if (!r.ok) return fail(r);
     await audit(who.email, "desk_message", conv.id);
     return c.json(r);
   });
   api.post("/conversations/:id/actions", async (c) => {
     const who = c.get("who");
-    const conv = await conversationFor(who, c.req.param("id"));
+    const conv = await conversationFor(c.req.param("id"));
     if (!conv) return notFound();
     const body = Action.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return err(400, "BAD_REQUEST", body.error.issues[0]?.message ?? "Bad action.");
     const a = body.data;
     const r = await deskWrite(engine, conv.id, who.email, a.action === "address" ? { ...a, landmark: a.landmark ?? null } : a);
-    if (!r.ok) return fail(who, r);
+    if (!r.ok) return fail(r);
     await audit(who.email, "desk_write", conv.id, { action: a.action, outcome: r.outcome });
     return c.json(r);
   });
+  // Section 11.2: the queue and the conversation mask the phone and address; this shows them, and the audit log says who
+  // saw them. The report asks for them when it opens (the user's ask, 24 Dec).
   api.post("/conversations/:id/reveal", async (c) => {
     const who = c.get("who");
-    // A customer's phone and address stay behind the password: the console itself is open to anyone with the link.
-    if (who.open) return err(403, "OPS_PASSWORD", "Showing a customer's phone and address needs the ops password.");
-    const conv = await conversationFor(who, c.req.param("id"));
+    const conv = await conversationFor(c.req.param("id"));
     if (!conv) return notFound();
     const [n] = await db.select().from(ndrs).where(and(eq(ndrs.tenantId, conv.tenantId), eq(ndrs.ndrId, conv.ndrId ?? "")));
     const f = (conv.ctx as { facts: { name?: string; first: string; address: { line1: string; landmark: string | null; city: string; pincode: string } } }).facts;
@@ -410,14 +382,14 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     return c.json({ id: s.conversationId, token: chatToken(s.conversationId) });
   });
   api.post("/try/:id/skip", async (c) => {
-    const conv = await conversationFor(c.get("who"), c.req.param("id"));
+    const conv = await conversationFor(c.req.param("id"));
     if (conv?.source !== "demo") return notFound();
     if (!(await skipAhead(engine, conv.id))) return err(409, "NOTHING_DUE", "Nothing is waiting on this test now.");
     o.kickDue?.();
     return c.json({ ok: true });
   });
   api.post("/conversations/:id/simulate-loss", async (c) => {
-    const conv = await conversationFor(c.get("who"), c.req.param("id"));
+    const conv = await conversationFor(c.req.param("id"));
     if (conv?.source !== "demo") return notFound();
     const on = ((await c.req.json().catch(() => null)) as { on?: unknown } | null)?.on === true;
     await simulateLoss(engine, conv.id, on);
@@ -437,7 +409,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const names = [...new Set([...seen.map((r) => r.brand), ...rows.map((r) => r.brand)])].filter(Boolean).sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
     const brands = names.map((brand) => {
       const row = rows.find((r) => r.brand === brand);
-      return { brand, custom: Boolean(row), config: withDefaults(brand, row?.config ?? {}, engine.cfg), changedBy: shown(c.get("who"), row?.updatedBy ?? null), changedAt: iso(row?.updatedAt) };
+      return { brand, custom: Boolean(row), config: withDefaults(brand, row?.config ?? {}, engine.cfg), changedBy: shown(row?.updatedBy ?? null), changedAt: iso(row?.updatedAt) };
     });
     return c.json({ brands });
   });
@@ -461,7 +433,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       // Compared as values: jsonb keeps keys in its own order.
       (Object.keys(next) as (keyof typeof next)[]).filter((k) => !isDeepStrictEqual(before[k], next[k])).map((k) => [k, [before[k], next[k]]]),
     );
-    if (Object.keys(changes).length === 0) return c.json({ brand, config: before, changedBy: shown(who, row?.updatedBy ?? null), changedAt: iso(row?.updatedAt) });
+    if (Object.keys(changes).length === 0) return c.json({ brand, config: before, changedBy: shown(row?.updatedBy ?? null), changedAt: iso(row?.updatedAt) });
     const at = engine.now();
     await db
       .insert(brandConfigs)
@@ -477,14 +449,14 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       .from(auditLog)
       .where(and(eq(auditLog.action, "brand_config"), sql`${auditLog.detail} ->> 'brand' = ${brand}`))
       .orderBy(desc(auditLog.at), desc(auditLog.id));
-    return c.json({ history: rows.map((r) => ({ by: shown(c.get("who"), r.actor), at: iso(r.at), changes: (r.detail as { changes?: unknown }).changes ?? {} })) });
+    return c.json({ history: rows.map((r) => ({ by: shown(r.actor), at: iso(r.at), changes: (r.detail as { changes?: unknown }).changes ?? {} })) });
   });
 
   // ---- metrics (section 12): the counts beside every percentage, per source ------------------------------------
+  // Eval counts only when asked for, so it never mixes into the pilot's figures; its numbers name nobody.
   api.get("/metrics", async (c) => {
-    const who = c.get("who");
     const asked = (c.req.query("source") ?? "").split(",").filter((s): s is Source => (ALL_SOURCES as string[]).includes(s));
-    const sources = asked.length > 0 ? asked.filter((s) => visible(who).includes(s)) : visible(who).filter((s) => s !== "eval");
+    const sources = asked.length > 0 ? asked : DESK_SOURCES;
     const days = Number(c.req.query("days") ?? 0) || 0; // 0: all time
     return c.json(await metricsFor(sources, days));
   });
@@ -542,8 +514,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   // The tracker is trackerSteps() on the same records as the conversation page, read in bulk.
   // ponytail: the newest 200 open shipments by last activity; page past that.
   api.get("/live", async (c) => {
-    const who = c.get("who");
-    const sources = visible(who).filter((s) => s !== "eval");
+    const sources = DESK_SOURCES;
     const open = (await queueRows(sources)).filter((r) => r.id !== null && r.phase !== "closed");
     const lastAt = (r: QueueRow) => r.last?.at || r.failedAt;
     const top = open.sort((a, b) => lastAt(b).localeCompare(lastAt(a))).slice(0, 200);
@@ -623,7 +594,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
         awb: String(e.awb),
         lang: langOf(e.language as string | null, null),
         kind: String(e.kind),
-        detail: shownDetail(who, (typeof e.detail === "string" ? JSON.parse(e.detail) : e.detail) as Record<string, unknown>),
+        detail: shownDetail((typeof e.detail === "string" ? JSON.parse(e.detail) : e.detail) as Record<string, unknown>),
         at: iso(e.at as Date) ?? "",
         op: e.op_type ? { opType: e.op_type as OpType, body: (typeof e.body === "string" ? JSON.parse(e.body) : e.body) as Record<string, unknown> } : null,
       }),

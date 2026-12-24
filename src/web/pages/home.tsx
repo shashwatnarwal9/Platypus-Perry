@@ -1,6 +1,6 @@
-// Home (UI §7, §10): public, no sign-in. Fixed text, three example notes, and the pilot's figures from /api/home:
-// numbers only, never a name, phone, address, AWB or message. Left out for time (UI §13's cut list, item 1): the
-// pilot polaroids, the weather card and the rider row.
+// Home (UI §7, §10): public, no sign-in. Fixed text, three example notes, the three ways in (customer, desk team, ops
+// head: the user's ask, 24 Dec), and the pilot's figures from /api/home: numbers only, never a name, phone, address,
+// AWB or message. Left out for time (UI §13's cut list, item 1): the pilot polaroids, the weather card and the rider row.
 import { useQuery } from "@tanstack/react-query";
 import { Clock, Hand, Headphones, type LucideIcon, MapPin, Undo2, Wallet } from "lucide-react";
 import * as React from "react";
@@ -9,7 +9,8 @@ import { CorkBoard, Logo, PinnedNote } from "../components/frames";
 import { ErrorState, Loading } from "../components/states";
 import { Button } from "../components/ui/button";
 import { api, errorText } from "../lib/api";
-import { Link, navigate } from "../lib/router";
+import { MODES, type Mode, setCustomerChat, setMode, startOf, useMode } from "../lib/mode";
+import { Link, lastUrl, navigate } from "../lib/router";
 import { cn } from "../lib/utils";
 
 const REPO = "https://github.com/shashwatnarwal9/platypus-perry";
@@ -33,15 +34,21 @@ const navLink = "whitespace-nowrap border-b-2 border-transparent py-1 font-label
 
 export function Home() {
   const home = useQuery({ queryKey: ["home"], queryFn: () => api<HomeView>("/api/home"), refetchInterval: 30_000 });
+  const mode = useMode();
+  const start = mode && startOf(mode);
   React.useEffect(() => {
     document.title = "Dellivery NDR Rescue";
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView(); // the top bar's mode link
   }, []);
-  // The console needs no sign-in, so the customer card goes straight to a fresh test parcel's chat.
+  // A customer gets a fresh test parcel's chat, kept so that coming back as the customer opens the same one.
   const [chat, setChat] = React.useState<{ busy: boolean; error?: string }>({ busy: false });
-  const tryChat = async () => {
+  const startCustomer = async () => {
     setChat({ busy: true });
     try {
-      navigate(`/chat/${(await api<{ token: string }>("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "hinglish" })).token}`);
+      const { token } = await api<{ token: string }>("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "hinglish" });
+      setCustomerChat(token);
+      setMode("customer");
+      navigate(`/chat/${token}`);
     } catch (e) {
       setChat({ busy: false, error: errorText(e) });
     }
@@ -61,18 +68,12 @@ export function Home() {
             <Link to="/" aria-current="page" className={cn(navLink, "border-ink hover:border-ink")}>
               Home
             </Link>
-            <Link to="/queue" className={navLink}>
-              Queue
-            </Link>
-            <Link to="/live" className={navLink}>
-              Live tracking
-            </Link>
             <a href="#how" className={navLink}>
               How it works
             </a>
           </nav>
           <Button asChild variant="primary" className="ml-auto">
-            <Link to="/queue">Open the console</Link>
+            {mode && start ? <Link to={start}>Continue as {MODES[mode].label}</Link> : <a href="#modes">Choose a mode</a>}
           </Button>
         </div>
       </header>
@@ -87,14 +88,9 @@ export function Home() {
             <p className="max-w-[560px] text-body-lg text-muted">
               When a courier can't deliver, we message the customer in their language, fix the problem with them and rebook the courier, exactly once.
             </p>
-            <div className="flex flex-wrap gap-3">
-              <Button asChild variant="primary">
-                <Link to="/queue">Open the console</Link>
-              </Button>
-              <Button asChild>
-                <Link to="/try">Try it</Link>
-              </Button>
-            </div>
+            <Button asChild variant="primary">
+              <a href="#modes">Choose how you work</a>
+            </Button>
             <p className="text-body-sm text-muted">
               Phone numbers and addresses are masked before any AI reads a message.
               <br />
@@ -126,6 +122,40 @@ export function Home() {
               <p className="text-body-sm text-muted">English · switched to prepaid</p>
             </PinnedNote>
           </CorkBoard>
+        </section>
+
+        <section id="modes" aria-labelledby="modes-h" className="flex scroll-mt-6 flex-col gap-6">
+          <div>
+            <h2 id="modes-h" className="font-display text-display-lg">
+              Choose how you work
+            </h2>
+            <p className="text-muted">Each way in shows only its own pages. Home is the first tab on every page, to switch.</p>
+          </div>
+          <ul className="grid gap-6 md:grid-cols-3">
+            <RoleCard no={1} title="Customers" strip="bg-red" current={mode === "customer"}>
+              <p>Reply in your own words. Follow your parcel to the door.</p>
+              <Button variant="link" className="self-start px-0" onClick={startCustomer} disabled={chat.busy}>
+                {chat.busy ? "Making a test parcel" : "Start as a customer"} <span aria-hidden>→</span>
+              </Button>
+              {chat.error && (
+                <p role="alert" className="text-body-sm text-red">
+                  {chat.error}
+                </p>
+              )}
+            </RoleCard>
+            <RoleCard no={2} title="Desk team" strip="bg-green" current={mode === "desk"}>
+              <p>Every conversation on one screen. Take over in one click.</p>
+              <Enter mode="desk" to={lastUrl("/queue")}>
+                Start as the desk team
+              </Enter>
+            </RoleCard>
+            <RoleCard no={3} title="Ops head" strip="bg-ink" current={mode === "ops"}>
+              <p>Rescue rate, cost per rescue and a report for every shipment.</p>
+              <Enter mode="ops" to={lastUrl("/metrics")}>
+                Start as the ops head
+              </Enter>
+            </RoleCard>
+          </ul>
         </section>
 
         <section aria-labelledby="live-h" className="rounded-md border-2 border-ink bg-surface-card p-6 shadow-hard">
@@ -169,15 +199,11 @@ export function Home() {
           </ol>
           <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border-2 border-ink border-dashed p-6">
             <Button asChild variant="primary">
-              <Link to="/try">Try it</Link>
+              <Link to="/try" onClick={() => setMode("desk")}>
+                Try it
+              </Link>
             </Button>
-            <p className="text-body-sm text-muted">
-              No sign-in: you work as the desk, with every action. The{" "}
-              <Link to="/signin" className="font-semibold text-blue underline underline-offset-4">
-                ops password
-              </Link>{" "}
-              adds Reveal and the eval conversations.
-            </p>
+            <p className="text-body-sm text-muted">It opens as the Desk team: the customer's chat, with the console's view of it beside.</p>
           </div>
         </section>
 
@@ -216,35 +242,6 @@ export function Home() {
           </ol>
         </section>
 
-        <ul className="grid gap-6 md:grid-cols-3">
-          <RoleCard no={1} title="Customers" strip="bg-red">
-            <p>Reply in your own words. Follow your parcel to the door.</p>
-            <Button variant="link" className="self-start px-0" onClick={tryChat} disabled={chat.busy}>
-              {chat.busy ? "Making a test parcel" : "Try the customer chat"} <span aria-hidden>→</span>
-            </Button>
-            {chat.error && (
-              <p role="alert" className="text-body-sm text-red">
-                {chat.error}
-              </p>
-            )}
-          </RoleCard>
-          <RoleCard no={2} title="Desk team" strip="bg-green">
-            <p>Every conversation on one screen. Take over in one click.</p>
-            <Button asChild variant="link" className="self-start px-0">
-              <Link to="/queue">
-                Open the queue <span aria-hidden>→</span>
-              </Link>
-            </Button>
-          </RoleCard>
-          <RoleCard no={3} title="Ops head" strip="bg-ink">
-            <p>Rescue rate, cost per rescue and a report for every shipment.</p>
-            <Button asChild variant="link" className="self-start px-0">
-              <Link to="/live">
-                See live tracking <span aria-hidden>→</span>
-              </Link>
-            </Button>
-          </RoleCard>
-        </ul>
       </main>
 
       <footer className="mx-auto max-w-[1120px] px-6 pb-10">
@@ -320,13 +317,25 @@ const Num = ({ n, small = false }: { n: number; small?: boolean }) => (
   </span>
 );
 
-function RoleCard({ no, title, strip, children }: { no: number; title: string; strip: string; children: React.ReactNode }) {
+function RoleCard({ no, title, strip, current, children }: { no: number; title: string; strip: string; current: boolean; children: React.ReactNode }) {
   return (
     <li className="relative flex flex-col gap-2 rounded-md border-2 border-ink bg-surface-card p-6 pt-7 text-muted shadow-hard">
       <span aria-hidden className={cn("absolute inset-x-0 top-0 h-1.5 rounded-t-[3px]", strip)} />
-      <p className="font-hand text-hand-sm text-mustard">No. {no}</p>
-      <h2 className="font-headline text-headline-md text-ink">{title}</h2>
+      <p className="font-hand text-hand-sm text-mustard">
+        No. {no}
+        {current && " · your mode now"}
+      </p>
+      <h3 className="font-headline text-headline-md text-ink">{title}</h3>
       {children}
     </li>
   );
 }
+
+// Into a console mode: the mode is set as the link is followed.
+const Enter = ({ mode, to, children }: { mode: Mode; to: string; children: string }) => (
+  <Button asChild variant="link" className="self-start px-0">
+    <Link to={to} onClick={() => setMode(mode)}>
+      {children} <span aria-hidden>→</span>
+    </Link>
+  </Button>
+);

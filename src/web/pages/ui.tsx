@@ -1,4 +1,4 @@
-// /ui (UI §6): every component, in every state, behind sign-in. Sample values are made up for this page.
+// /ui (UI §6): every component, in every state, for the desk team and the ops head. Sample values are made up for this page.
 import { CalendarDays, Plus } from "lucide-react";
 import * as React from "react";
 import { DESK_RULE, RULE, type Step, type Why } from "../../core/view";
@@ -234,7 +234,7 @@ export default function UiPreview() {
       <Block title="Chat">
         <div className="grid gap-6 lg:grid-cols-2">
           <Card className="overflow-hidden">
-            <DeskBanner by="desk@example.com" mine onHandBack={() => {}} />
+            <DeskBanner by="Desk 3FA2" mine onHandBack={() => {}} />
             <Thread messages={THREAD} lang="hinglish" className="max-h-[420px]" />
             <div className="flex flex-col gap-3 border-t border-hairline p-3">
               <Chips chips={["kal subah", "kal shaam", "STOP"]} onPick={() => {}} lang="hinglish" />
@@ -243,7 +243,7 @@ export default function UiPreview() {
           </Card>
           <div className="flex flex-col gap-4">
             <DateDivider label="22 Dec" />
-            <DeskBanner by="lead@example.com" mine={false} />
+            <DeskBanner by="Desk 0B7C" mine={false} onHandBack={() => {}} />
             <Composer placeholder="The bot is handling this. Take over to type." sendLabel="Send" disabled onSend={() => {}} />
             <Chips chips={["Yes", "No", "STOP"]} onPick={() => {}} disabled lang="en" />
           </div>

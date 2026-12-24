@@ -162,12 +162,12 @@ export const tmsRate = pgTable(
   (t) => [primaryKey({ columns: [t.keyHash, t.minute] })],
 );
 
-// Section 11.2: who looked at what. Reveals, sign-ins, takeovers, the desk's messages and writes.
+// Section 11.2: who looked at what. Reveals, takeovers, hand-backs, the desk's messages and writes.
 export const auditLog = pgTable(
   "audit_log",
   {
     id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
-    actor: text("actor").notNull(), // the signed-in email, or "demo"
+    actor: text("actor").notNull(), // a desk's name ("Desk 3FA2"); rows from before 24 Dec hold an ops email or "demo"
     action: text("action").notNull(),
     conversationId: uuid("conversation_id"),
     detail: jsonb("detail").notNull().default({}),

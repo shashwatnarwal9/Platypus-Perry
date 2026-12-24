@@ -29,7 +29,7 @@ describe("Home (UI §7, §10)", () => {
     await conv(); // no reply yet
     await conv("I want to talk to a person");
     await conv("STOP");
-    const demo = await x.signIn("open"); // Try it, from the desk with no sign-in
+    const demo = await x.desk(); // Try it, from the desk with no sign-in
     await demo.post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "ta" }); // waiting for a reply
     const lost = (await demo.post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "en" })).body.id as string;
     await demo.post(`/api/console/conversations/${lost}/simulate-loss`, { on: true });

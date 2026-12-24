@@ -525,19 +525,20 @@ export async function takeOver(d: EngineDeps, conversationId: string, by: string
   return { ok: false, status: 409, code: "HELD", holder: conv.controlBy };
 }
 
-// The holder gives it back. The desk has dealt with whatever it was called for, so the flag goes too.
+// Any desk gives it back, not just the holder (the user's ask, 24 Dec): nobody signs in, so a holder who closes the
+// browser never comes back for it. The desk has dealt with whatever it was called for, so the flag goes too.
 export async function handBack(d: EngineDeps, conversationId: string, by: string): Promise<{ ok: true; controlVersion: number } | DeskFail> {
   const [got] = await d.db
     .update(conversations)
     .set({ control: "bot", controlVersion: sql`${conversations.controlVersion} + 1`, controlBy: null, needsHuman: false, needsHumanReason: null, updatedAt: d.now() })
-    .where(and(eq(conversations.id, conversationId), eq(conversations.control, "human"), eq(conversations.controlBy, by)))
+    .where(and(eq(conversations.id, conversationId), eq(conversations.control, "human")))
     .returning();
   if (got) {
     await event(d, got, "handback", { by });
     return { ok: true, controlVersion: got.controlVersion };
   }
   const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, conversationId));
-  return conv ? { ok: false, status: 409, code: "NOT_HOLDER", holder: conv.controlBy } : { ok: false, status: 404, code: "NOT_FOUND" };
+  return conv ? { ok: false, status: 409, code: "NOT_HELD" } : { ok: false, status: 404, code: "NOT_FOUND" };
 }
 
 const holding = (conv: Conv | undefined, by: string): DeskFail | null =>

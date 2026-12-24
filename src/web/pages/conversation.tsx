@@ -1,6 +1,7 @@
 // One conversation (section 12; UI §7): tracker, thread, shipment and actions, timeline with the Why panel. Two
-// states: the bot in control, and the desk in control (banner, live composer, Hand back). The desk's actions go
-// through the same write path and checks as the bot's.
+// states: the bot in control, and the desk in control (banner, live composer, Hand back). Only the holder types, but
+// any desk can hand back (the user's ask, 24 Dec). The desk's actions go through the same write path and checks as
+// the bot's.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CalendarDays, FileText, MapPin, Wallet } from "lucide-react";
 import * as React from "react";
@@ -18,7 +19,7 @@ import { Input } from "../components/ui/input";
 import { Kbd } from "../components/ui/kbd";
 import { Label } from "../components/ui/label";
 import { NativeSelect, NativeSelectOption } from "../components/ui/native-select";
-import { ApiError, api, errorText } from "../lib/api";
+import { api, errorText } from "../lib/api";
 import { Link, lastUrl } from "../lib/router";
 import { day, rupees } from "../lib/time";
 
@@ -122,13 +123,13 @@ function ConversationBody({ v, me }: { v: ConversationView; me: Me }) {
         <div className="flex flex-col gap-6">
           <Shipment v={v} />
           <div className="flex flex-col gap-3">
-            {mine ? (
+            {v.control === "human" ? (
               <Button variant="secondary" onClick={handBack}>
                 Hand back to the bot
               </Button>
             ) : (
-              <Button variant="primary" className="justify-between" onClick={takeOver} disabled={someoneElse || closed}>
-                {someoneElse ? `${v.controlBy} has it` : "Take over"}
+              <Button variant="primary" className="justify-between" onClick={takeOver} disabled={closed}>
+                Take over
                 <Kbd className="bg-on-ink/20 text-on-ink">T</Kbd>
               </Button>
             )}
@@ -147,25 +148,12 @@ function ConversationBody({ v, me }: { v: ConversationView; me: Me }) {
 
 function Shipment({ v }: { v: ConversationView }) {
   const [shown, setShown] = React.useState<{ name: string; phone: string; address: string } | null>(null);
-  const [err, setErr] = React.useState<React.ReactNode>(null);
+  const [err, setErr] = React.useState<string | null>(null);
   const reveal = async () => {
     try {
       setShown(await api(`/api/console/conversations/${v.id}/reveal`, {}));
     } catch (e) {
-      // The console needs no sign-in, but a customer's details do: offer it, and come back here after.
-      const signIn = e instanceof ApiError && e.code === "OPS_PASSWORD";
-      setErr(
-        signIn ? (
-          <>
-            {e.message}{" "}
-            <Link to={`/signin?next=${encodeURIComponent(location.pathname)}`} className="font-semibold text-blue underline underline-offset-4">
-              Sign in
-            </Link>
-          </>
-        ) : (
-          errorText(e)
-        ),
-      );
+      setErr(errorText(e));
     }
   };
   const rows: [string, React.ReactNode][] = [

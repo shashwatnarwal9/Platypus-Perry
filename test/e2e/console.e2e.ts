@@ -1,7 +1,7 @@
 // Gate 5 (section 12; UI §11, §12): the console in real Chromium against the in-process app. The desk's flow: filter,
 // open, take over in the middle of a bot turn, reply, book, hand back. Then every screen at 1440 × 900, 1366 × 768 and
 // phone width: screenshots for the gate report in test-results/screens, an axe check, no sideways scrolling at
-// 1280 × 720. Needs `vite build` first (npm run test:e2e).
+// 1280 × 720. Then the three modes picked on Home (the user's ask, 24 Dec). Needs `vite build` first (npm run test:e2e).
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
@@ -15,8 +15,9 @@ import { chatToken } from "../../src/server/crypto.js";
 import { handleInbound, startConversation } from "../../src/server/engine.js";
 import { poll } from "../../src/server/feed.js";
 import type { LlmReader } from "../../src/server/llm.js";
-import { llmCalls } from "../../src/server/schema.js";
-import { OPS_PASSWORD, type World, world } from "../helpers/world.js";
+import { and, eq } from "drizzle-orm";
+import { auditLog, llmCalls } from "../../src/server/schema.js";
+import { type World, world } from "../helpers/world.js";
 
 test.describe.configure({ mode: "serial" });
 
@@ -104,18 +105,22 @@ async function axe(page: Page, name: string) {
   const r = await new AxeBuilder({ page }).analyze();
   return r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${name}: ${v.id} ×${v.nodes.length}: ${v.nodes.slice(0, 3).map((x) => x.target.join(" ")).join(" | ")}`);
 }
-async function signedIn(page: Page) {
-  const { cookie } = await w.signIn("ops", "ravi@example.com");
-  const at = cookie.indexOf("=");
-  await page.context().addCookies([{ name: cookie.slice(0, at), value: cookie.slice(at + 1), url: base }]);
-  await page.clock.setFixedTime(w.now()); // the page's clock is the app's frozen clock, so ages agree with the flags
+// Nobody signs in (the user's ask, 24 Dec): each page is a desk of its own. Its mode, picked on Home and kept in
+// localStorage, is set here straight. The page's clock is the app's frozen clock, so ages agree with the flags.
+type Mode = "customer" | "desk" | "ops";
+const setMode = (page: Page, mode: Mode) => page.evaluate((m) => localStorage.setItem("mode", m), mode);
+async function asMode(page: Page, mode: Mode) {
+  await page.clock.setFixedTime(w.now());
+  await page.goto(`${base}/api/health`); // this origin, for its storage
+  await setMode(page, mode);
 }
+const consoleNav = (page: Page) => page.getByRole("navigation", { name: "Console" });
 
 test("the desk: filter, open, take over in the middle of a bot turn, reply, book, hand back", async ({ page }) => {
   await page.clock.setFixedTime(w.now());
-  await page.goto(`${base}/queue`); // no sign-in: whoever opens the site is the desk (the user's ask, 24 Dec)
+  await page.goto(`${base}/queue`); // no sign-in and no mode yet: the queue is the Desk team's, so that is the mode
   await expect(page).toHaveURL(`${base}/queue`);
-  await expect(page.getByText("access · sandbox only")).toHaveCount(0);
+  await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Queue", "Live tracking", "Try it"]);
   const rows = page.locator("tbody tr[data-row]");
   await expect(rows).toHaveCount(15);
   await expect(page.getByText("Not contacted in 30 min").first()).toBeVisible();
@@ -190,14 +195,23 @@ test("the desk: filter, open, take over in the middle of a bot turn, reply, book
   await expect(page).toHaveURL(`${base}/c/${main.id}/report`);
   await expect(page.getByText("One booking")).toBeVisible();
   await expect(page.getByText("Opening this page made no TMS or AI call.")).toBeVisible();
+  // The customer's name and phone, shown as it opens (the user's ask, 24 Dec); the audit log says who saw them.
+  await expect(page.locator("article dl dd").first()).toHaveText("Desk Flow");
+  await expect(page.locator("article dl dd").nth(1)).toHaveText("9000077777");
+  await expect(page.getByRole("switch")).toHaveCount(0);
   expect({ tms: w.mock.requests.length, ai: reads }).toEqual(seen);
+  expect(await w.db.select().from(auditLog).where(and(eq(auditLog.conversationId, main.id), eq(auditLog.action, "reveal")))).toHaveLength(1);
+  await expect(consoleNav(page).getByRole("link", { name: "Home" })).toBeVisible();
+  await page.getByRole("link", { name: "← Back to conversation" }).click();
+  await expect(page).toHaveURL(`${base}/c/${main.id}`);
 });
 
 // T30 on screen: the cards show what the page's own query returns; test/integration/metrics.test.ts checks that
 // query against SQL.
 test("T30 on screen: the Metrics page shows the figures its query returns", async ({ page }) => {
-  await signedIn(page);
+  await asMode(page, "ops");
   await page.goto(`${base}/metrics`);
+  await expect(page.getByRole("radiogroup", { name: "Source" }).getByRole("radio")).toHaveText(["Live", "Try it", "Simulated", "Eval"]);
   const m = (await (await page.request.get(`${base}${metricsPath("live", 1)}`)).json()) as Metrics;
   expect(m.rescued.n).toBeGreaterThan(0); // the bot booked one, the desk another
   const card = (name: string) => page.getByRole("region", { name, exact: true });
@@ -213,7 +227,7 @@ test("T30 on screen: the Metrics page shows the figures its query returns", asyn
 
 // Section 13 on screen: the editor, the previews that follow the unsaved form, the save and its audit trail.
 test("Brands: the preview follows the form; saving applies it and the change is in the history", async ({ page }) => {
-  await signedIn(page);
+  await asMode(page, "ops");
   await page.goto(`${base}/brands`);
   const first = page.getByRole("navigation", { name: "Brands" }).getByRole("link").first();
   await expect(first).toHaveAttribute("aria-current", "page");
@@ -238,7 +252,8 @@ test("Brands: the preview follows the form; saving applies it and the change is 
   await expect(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
   const saved = (await (await page.request.get(`${base}/api/console/brands`)).json()) as { brands: { brand: string; config: { tone: string; languages: string[]; actions: { rto: boolean } } }[] };
   expect(saved.brands.find((b) => b.brand === brand)?.config).toMatchObject({ tone: "formal", languages: ["en", "hi", "hinglish"], actions: { rto: false } });
-  await page.getByRole("button", { name: /^Last changed by ravi@example\.com at / }).click();
+  const me = (await (await page.request.get(`${base}/api/console/me`)).json()) as { email: string }; // this page's desk
+  await page.getByRole("button", { name: new RegExp(`^Last changed by ${me.email} at `) }).click();
   const history = page.getByRole("dialog");
   await expect(history).toContainText("Tone: Warm → Formal");
   await expect(history).toContainText("Languages: English, हिंदी, Hinglish, தமிழ் → English, हिंदी, Hinglish");
@@ -258,27 +273,31 @@ const READY = {
   brands: (p) => p.locator('[data-preview="ta"]'),
   try: (p) => p.locator('[data-author="bot"]').first(),
   ui: (p) => p.getByRole("heading", { name: "Components" }),
+  "other-mode": (p) => p.getByRole("button", { name: /^Switch to / }),
 } satisfies Record<string, (p: Page) => Locator>;
 
 test("every console screen: screenshots at 1440 × 900, 1366 × 768 and phone width; axe; no sideways scrolling at 1280 × 720", async ({ page }) => {
-  await signedIn(page);
+  await asMode(page, "desk");
   // Try it, in the browser: a fresh sandbox NDR, its chat in the phone frame.
   await page.goto(`${base}/try`);
   await page.getByRole("button", { name: "Create a fresh sandbox NDR" }).click();
   await expect(page).toHaveURL(/\/try\?c=/);
   await expect(READY.try(page)).toBeVisible();
-  const screens: [keyof typeof READY, string][] = [
-    ["queue", `${base}/queue`],
-    ["live", `${base}/live`],
-    ["conversation", `${base}/c/${main.id}`],
-    ["report", `${base}/c/${main.id}/report`],
-    ["metrics", `${base}/metrics`],
-    ["brands", `${base}/brands`],
-    ["try", page.url()],
-    ["ui", `${base}/ui`],
+  // Each in its own mode; "other-mode" is the Ops head's Metrics opened as the Desk team.
+  const screens: [keyof typeof READY, string, Mode][] = [
+    ["queue", `${base}/queue`, "desk"],
+    ["live", `${base}/live`, "ops"],
+    ["conversation", `${base}/c/${main.id}`, "desk"],
+    ["report", `${base}/c/${main.id}/report`, "ops"],
+    ["metrics", `${base}/metrics`, "ops"],
+    ["brands", `${base}/brands`, "ops"],
+    ["try", page.url(), "desk"],
+    ["ui", `${base}/ui`, "desk"],
+    ["other-mode", `${base}/metrics`, "desk"],
   ];
   const problems: string[] = [];
-  for (const [name, url] of screens) {
+  for (const [name, url, mode] of screens) {
+    await setMode(page, mode);
     for (const [width, height] of [
       [1366, 768],
       [1440, 900],
@@ -300,7 +319,7 @@ test("every console screen: screenshots at 1440 × 900, 1366 × 768 and phone wi
 });
 
 test("LLM degraded: the top bar says so while the model's last call failed (section 9.2 rule 7)", async ({ page }) => {
-  await signedIn(page);
+  await asMode(page, "desk");
   let n = 0;
   const call = (outcome: string) => w.db.insert(llmCalls).values({ conversationId: null, model: "m", outcome, ms: 1, at: new Date(w.now().getTime() + ++n * 1000) });
   const badge = page.getByRole("status").filter({ hasText: "LLM degraded" });
@@ -318,27 +337,14 @@ test("LLM degraded: the top bar says so while the model's last call failed (sect
   await expect(badge).toHaveCount(0);
 });
 
-test("signed out: the sign-in page, a customer's chat and the tracking page", async ({ browser }) => {
+// A customer from the bot's link has picked no mode: their pages carry nothing but the templates' words, no Home link.
+test("a customer's chat and the tracking page, from the bot's link", async ({ browser }) => {
   const problems: string[] = [];
-  for (const [name, width, height] of [
-    ["signin", 1440, 900],
-    ["signin-phone", 390, 844],
-  ] as const) {
-    const ctx = await browser.newContext({ viewport: { width, height } }); // axe wants a page from its own context
-    const page = await ctx.newPage();
-    await page.goto(`${base}/signin`);
-    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Demo access" })).toHaveCount(0);
-    await fonts(page);
-    await page.screenshot({ path: shot(name), fullPage: true });
-    expect.soft(await sideways(page), `${name} scrolls sideways`).toEqual([]);
-    problems.push(...(await axe(page, name)));
-    await ctx.close();
-  }
   const ctx = await browser.newContext({ viewport: { width: 360, height: 760 } }); // the narrowest phone UI §11 names
   const page = await ctx.newPage();
   await page.goto(`${base}/chat/${chatToken(main.id)}`);
   await expect(page.locator('[data-author="bot"]').first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Home" })).toHaveCount(0);
   await fonts(page);
   await page.screenshot({ path: shot("chat-360"), fullPage: true });
   expect.soft(await sideways(page), "the chat scrolls sideways at 360 px").toEqual([]);
@@ -354,6 +360,7 @@ test("signed out: the sign-in page, a customer's chat and the tracking page", as
   await tp.getByRole("link", { name: tv.ui.title }).click();
   await expect(tp.getByRole("heading", { level: 1, name: tv.ui.title })).toBeVisible();
   await expect(tp.getByRole("listitem")).toHaveCount(4); // attempted, booked, out, delivered
+  await expect(tp.getByRole("link", { name: "Home" })).toHaveCount(0);
   await fonts(tp);
   await tp.screenshot({ path: shot("track-360"), fullPage: true });
   expect.soft(await sideways(tp), "the tracking page scrolls sideways at 360 px").toEqual([]);
@@ -364,7 +371,7 @@ test("signed out: the sign-in page, a customer's chat and the tracking page", as
   expect(problems).toEqual([]);
 });
 
-test("Home (UI §7, §10): the pilot's figures and nothing personal; its buttons open the console, Try it and a test chat", async ({ browser }) => {
+test("Home (UI §7, §10): the pilot's figures and nothing personal; the three ways in, and Try it", async ({ browser }) => {
   const figures = (await (await w.app.request("/api/home")).json()) as HomeView;
   expect(figures.doubles).toBe(0); // UI §7: it should read 0
   const problems: string[] = [];
@@ -394,20 +401,20 @@ test("Home (UI §7, §10): the pilot's figures and nothing personal; its buttons
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   await page.goto(`${base}/`);
-  await page.getByRole("button", { name: "Try the customer chat" }).click();
+  const modes = page.getByRole("region", { name: "Choose how you work" });
+  await expect(modes.getByRole("heading", { level: 3 })).toHaveText(["Customers", "Desk team", "Ops head"]);
+  await expect(page.getByRole("banner").getByRole("link", { name: "Choose a mode" })).toBeVisible(); // nothing picked yet
+  await modes.getByRole("button", { name: "Start as a customer" }).click();
   await expect(page).toHaveURL(/\/chat\/[^/]+$/);
   const chat = (await (await w.app.request(`/api/chat/${new URL(page.url()).pathname.split("/").at(-1)}`)).json()) as { demo: boolean; ui: { demo: string } };
   expect(chat.demo).toBe(true);
   await expect(page.getByText(chat.ui.demo)).toBeVisible(); // "Demo · test parcel", in the chat's language
   await expect(page.locator('[data-author="bot"]').first()).toBeVisible();
   await page.goto(`${base}/`);
-  await page.getByRole("banner").getByRole("link", { name: "Open the console" }).click();
-  await expect(page).toHaveURL(`${base}/queue`);
-  await expect(page.locator("tbody tr[data-row]").first()).toBeVisible();
-  await page.goto(`${base}/`);
-  await page.getByRole("main").getByRole("link", { name: "Try it", exact: true }).first().click();
+  await page.getByRole("main").getByRole("link", { name: "Try it", exact: true }).click(); // the Desk team's page
   await expect(page).toHaveURL(/\/try$/);
   await expect(page.getByRole("button", { name: "Create a fresh sandbox NDR" })).toBeVisible();
+  await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Queue", "Live tracking", "Try it"]);
   await ctx.close();
   expect(problems).toEqual([]);
 });
@@ -423,7 +430,7 @@ test("the first load is under 350 KB of gzipped JS (UI §11)", () => {
 // The timeline scrolls in its own box (the user's ask, 24 Dec): beside the chat it ends where the chat ends, it opens
 // at the latest note, and a keyboard can reach it to scroll.
 test("the timeline scrolls in its own box, level with the chat or the phone, opened at the latest note", async ({ page }) => {
-  await signedIn(page);
+  await asMode(page, "desk");
   const measure = (list: Locator) =>
     list.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight, top: Math.ceil(el.scrollTop), bottom: Math.round(el.getBoundingClientRect().bottom), tab: el.tabIndex }));
   const bottomOf = async (l: Locator) => {
@@ -456,10 +463,10 @@ test("the timeline scrolls in its own box, level with the chat or the phone, ope
 });
 
 // Switching pages keeps what was typed and picked (the user's ask, 24 Dec): the top bar goes back to each page as it
-// was left, and half-typed text waits in its box.
+// was left, half-typed text waits in its box, and a mode's pages wait as they were while another mode works.
 test("switching pages keeps the queue's filters, Try it's test, half-typed replies and the brand search", async ({ page }) => {
-  await signedIn(page);
-  const nav = page.getByRole("navigation", { name: "Console" });
+  await asMode(page, "desk");
+  const nav = consoleNav(page);
   await page.goto(`${base}/queue`);
   await page.getByRole("combobox", { name: "Reason" }).selectOption("ADDRESS_ISSUE");
   await expect(page).toHaveURL(/reason=ADDRESS_ISSUE/);
@@ -472,12 +479,6 @@ test("switching pages keeps the queue's filters, Try it's test, half-typed repli
   const phoneBox = page.getByRole("textbox", { name: "Type a message" });
   await phoneBox.fill("half a reply");
 
-  await nav.getByRole("link", { name: "Brands" }).click();
-  await page.getByRole("textbox", { name: "Search brands" }).fill("wake");
-  const nameBox = page.getByLabel("Display name");
-  const savedName = await nameBox.inputValue();
-  await nameBox.fill("Not saved yet");
-
   await nav.getByRole("link", { name: "Queue" }).click();
   await expect(page).toHaveURL(/reason=ADDRESS_ISSUE/);
   await expect(page.getByRole("combobox", { name: "Reason" })).toHaveValue("ADDRESS_ISSUE");
@@ -486,10 +487,6 @@ test("switching pages keeps the queue's filters, Try it's test, half-typed repli
   await expect(page).toHaveURL(tryUrl);
   await expect(page.getByRole("combobox", { name: "Language" })).toHaveValue("en");
   await expect(phoneBox).toHaveValue("half a reply");
-
-  await nav.getByRole("link", { name: "Brands" }).click();
-  await expect(page.getByRole("textbox", { name: "Search brands" })).toHaveValue("wake");
-  await expect(nameBox).toHaveValue("Not saved yet");
 
   // The desk's half-typed reply, kept per conversation.
   await page.goto(`${base}/c/${new URL(tryUrl).searchParams.get("c")}`);
@@ -500,23 +497,30 @@ test("switching pages keeps the queue's filters, Try it's test, half-typed repli
   await page.goBack();
   await expect(deskBox).toHaveValue("a desk draft");
 
-  // Signing out forgets it all, for whoever works in this tab next: back in the queue, as a desk with no sign-in.
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(`${base}/queue`);
-  await expect(page.getByRole("link", { name: "Sign in with the ops password" })).toBeVisible();
-  await signedIn(page);
-  await page.goto(`${base}/brands`);
-  await expect(page.getByRole("textbox", { name: "Search brands" })).toHaveValue("");
-  await expect(nameBox).toHaveValue(savedName);
-  await nav.getByRole("link", { name: "Queue" }).click();
-  await expect(page).toHaveURL(`${base}/queue`);
+  // The Ops head's Brands page keeps its search and unsaved edits the same way.
+  await nav.getByRole("link", { name: "Home" }).click();
+  await page.getByRole("link", { name: "Start as the ops head" }).click();
+  await expect(page).toHaveURL(/\/metrics/);
+  await nav.getByRole("link", { name: "Brands" }).click();
+  await page.getByRole("textbox", { name: "Search brands" }).fill("wake");
+  const nameBox = page.getByLabel("Display name");
+  await nameBox.fill("Not saved yet");
+  await nav.getByRole("link", { name: "Metrics" }).click();
+  await nav.getByRole("link", { name: "Brands" }).click();
+  await expect(page.getByRole("textbox", { name: "Search brands" })).toHaveValue("wake");
+  await expect(nameBox).toHaveValue("Not saved yet");
+
+  // Back to the desk: its queue is as it was left.
+  await nav.getByRole("link", { name: "Home" }).click();
+  await page.getByRole("link", { name: "Start as the desk team" }).click();
+  await expect(page).toHaveURL(/reason=ADDRESS_ISSUE/);
 });
 
 // The Queue tab keeps your place (the user's ask, 24 Dec): leave a conversation for another page and the Queue tab
 // brings it back; "Back to queue" goes to the list as it was left.
 test("the Queue tab goes back to the conversation you left, and Back to queue goes to the list", async ({ page }) => {
-  await signedIn(page);
-  const nav = page.getByRole("navigation", { name: "Console" });
+  await asMode(page, "desk");
+  const nav = consoleNav(page);
   const rows = page.locator("tbody tr[data-row]");
   await page.goto(`${base}/queue`);
   await page.getByRole("textbox", { name: "Search AWB" }).fill(main.awb.slice(-6).toLowerCase());
@@ -526,8 +530,8 @@ test("the Queue tab goes back to the conversation you left, and Back to queue go
   await rows.first().click();
   await expect(page).toHaveURL(`${base}/c/${main.id}`);
 
-  await nav.getByRole("link", { name: "Metrics" }).click();
-  await expect(page).toHaveURL(/\/metrics/);
+  await nav.getByRole("link", { name: "Try it" }).click();
+  await expect(page).toHaveURL(/\/try/);
   await nav.getByRole("link", { name: "Queue" }).click();
   await expect(page).toHaveURL(`${base}/c/${main.id}`);
 
@@ -545,27 +549,81 @@ test("the Queue tab goes back to the conversation you left, and Back to queue go
   await expect(page).toHaveURL(listUrl);
 });
 
-// No sign-in (the user's ask, 24 Dec): the site opens as the desk. A customer's full phone and address still need the
-// ops password; Reveal says so and links to the sign-in, which comes back to the conversation.
-test("no sign-in: the console opens as the desk; Reveal asks for the ops password and the sign-in comes back", async ({ browser }) => {
+// Nobody signs in (the user's ask, 24 Dec), so Reveal needs no password: the audit log says which desk looked.
+test("the desk's Reveal shows the phone and address with no password, and the audit log records it", async ({ page }) => {
+  await asMode(page, "desk");
+  const before = (await w.db.select().from(auditLog).where(and(eq(auditLog.conversationId, main.id), eq(auditLog.action, "reveal")))).length;
+  await page.goto(`${base}/c/${main.id}`);
+  await page.getByRole("button", { name: "Reveal" }).click();
+  await expect(page.getByText("Revealed for Desk Flow. This is in the audit log.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Shipment" })).toContainText("9000077777");
+  expect(await w.db.select().from(auditLog).where(and(eq(auditLog.conversationId, main.id), eq(auditLog.action, "reveal")))).toHaveLength(before + 1);
+});
+
+// The three modes (the user's ask, 24 Dec): picked on Home, each sees only its own pages, and Home is a tab on every
+// page. A page of another mode, opened by its address, says whose it is and offers the switch.
+test("modes: the Desk team and the Ops head each see only their pages; another mode's page offers the switch; Home is everywhere", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   await page.clock.setFixedTime(w.now());
-  await page.goto(`${base}/metrics`); // the desk's sources: no eval without the password, and test parcels are "Try it"
-  await expect(page.getByRole("radiogroup", { name: "Source" }).getByRole("radio")).toHaveText(["Live", "Try it", "Simulated"]);
-  await page.goto(`${base}/queue`);
-  await expect(page.getByRole("combobox", { name: "Source" }).locator("option")).toHaveText(["Source: All", "Source: Live", "Source: Try it", "Source: Simulated"]);
-  await page.goto(`${base}/c/${main.id}`);
-  await expect(page).toHaveURL(`${base}/c/${main.id}`);
-  await page.getByRole("button", { name: "Reveal" }).click();
-  await expect(page.getByRole("alert")).toContainText("needs the ops password");
-  await page.getByRole("alert").getByRole("link", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(`${base}/signin?next=${encodeURIComponent(`/c/${main.id}`)}`);
-  await page.getByLabel("Work email").fill("ravi@example.com");
-  await page.getByLabel("Password").fill(OPS_PASSWORD);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(`${base}/c/${main.id}`);
-  await page.getByRole("button", { name: "Reveal" }).click();
-  await expect(page.getByText("This is in the audit log.")).toBeVisible();
+  const nav = consoleNav(page);
+  await page.goto(`${base}/`);
+  await page.getByRole("link", { name: "Start as the desk team" }).click();
+  await expect(page).toHaveURL(`${base}/queue`);
+  await expect(nav.getByRole("link")).toHaveText(["Home", "Queue", "Live tracking", "Try it"]);
+  await expect(page.getByRole("link", { name: "Mode: Desk team" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Source" }).locator("option")).toHaveText(["Source: All", "Source: Live", "Source: Try it", "Source: Simulated"]); // never eval
+
+  await page.goto(`${base}/metrics`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page is for the Ops head");
+  await expect(page.getByRole("radiogroup", { name: "Source" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Switch to Ops head" }).click();
+  await expect(nav.getByRole("link")).toHaveText(["Home", "Metrics", "Live tracking", "Brands"]);
+  await expect(page.getByRole("radiogroup", { name: "Source" }).getByRole("radio")).toHaveText(["Live", "Try it", "Simulated", "Eval"]);
+
+  // The Ops head's Live tracking opens each shipment's report, and the report goes back there.
+  await nav.getByRole("link", { name: "Live tracking" }).click();
+  await page.getByRole("region", { name: "Open shipments" }).getByRole("link", { name: main.awb }).click();
+  await expect(page).toHaveURL(`${base}/c/${main.id}/report`);
+  await expect(page.locator("article dl dd").first()).toHaveText("Desk Flow");
+  await page.getByRole("link", { name: "← Back to live tracking" }).click();
+  await expect(page).toHaveURL(`${base}/live`);
+
+  await nav.getByRole("link", { name: "Home" }).click();
+  await expect(page).toHaveURL(`${base}/`);
+  await page.getByRole("banner").getByRole("link", { name: "Continue as Ops head" }).click();
+  await expect(page).toHaveURL(`${base}/metrics`);
   await ctx.close();
+});
+
+test("customer mode: Home starts the customer's chat; it and the tracking page carry Home; a console page offers only the switch", async ({ browser }) => {
+  const problems: string[] = [];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  await page.goto(`${base}/`);
+  await page.getByRole("button", { name: "Start as a customer" }).click();
+  await expect(page).toHaveURL(/\/chat\/[^/]+$/);
+  const chatUrl = page.url();
+  await expect(page.locator('[data-author="bot"]').first()).toBeVisible();
+  await fonts(page);
+  await page.screenshot({ path: shot("chat-customer-mode-phone"), fullPage: true });
+  problems.push(...(await axe(page, "chat-customer-mode")));
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(page).toHaveURL(`${base}/`);
+  await page.getByRole("banner").getByRole("link", { name: "Continue as Customer" }).click();
+  await expect(page).toHaveURL(chatUrl); // the same chat, not another test parcel
+
+  await page.goto(`${base}/track/${chatToken(bookedId)}`);
+  await expect(page.getByRole("link", { name: "Home" })).toBeVisible();
+
+  await page.goto(`${base}/queue`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page is for the Desk team");
+  await expect(page.locator("tbody tr[data-row]")).toHaveCount(0);
+  await expect(consoleNav(page).getByRole("link")).toHaveText(["Home"]);
+  problems.push(...(await axe(page, "other-mode-customer")));
+  expect.soft(await sideways(page), "the switch scrolls sideways at phone width").toEqual([]);
+  await page.getByRole("link", { name: "Back to your chat" }).click();
+  await expect(page).toHaveURL(chatUrl);
+  await ctx.close();
+  expect(problems).toEqual([]);
 });

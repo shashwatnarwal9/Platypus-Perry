@@ -1,5 +1,6 @@
 // The customer's web chat (section 12; UI §7), phone-first. Every word on it comes from the templates, in the
-// customer's language. Chips send ordinary text through the same engine as typing. A signed link opens it.
+// customer's language, but Home in customer mode. Chips send ordinary text through the same engine as typing. A signed
+// link opens it.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Truck } from "lucide-react";
 import * as React from "react";
@@ -9,6 +10,7 @@ import { Chips, Composer, Thread } from "../components/chat";
 import { Logo } from "../components/frames";
 import { Loading } from "../components/states";
 import { api } from "../lib/api";
+import { useMode } from "../lib/mode";
 import { Link } from "../lib/router";
 import { cn } from "../lib/utils";
 
@@ -59,6 +61,7 @@ export function CustomerChat({ token, embedded = false }: { token: string; embed
           </p>
           <p className="truncate text-body-sm text-muted">{v.ui.header}</p>
         </div>
+        {!embedded && <HomeLink />}
       </header>
       {v.demo && <p className="bg-note-butter px-4 py-1.5 text-center font-label text-body-sm font-semibold text-amber-text">{v.ui.demo}</p>}
       <Thread messages={v.messages} lang={v.language} className="flex-1" live customer label={v.ui.messages} />
@@ -74,6 +77,16 @@ export function CustomerChat({ token, embedded = false }: { token: string; embed
       </div>
     </div>
   );
+}
+
+// Home, for someone who picked customer mode on Home; a customer from the bot's link has no mode and sees only the
+// templates' words (UI §9).
+export function HomeLink() {
+  return useMode() === "customer" ? (
+    <Link to="/" lang="en" className="ml-auto font-label text-body-sm font-semibold text-blue underline underline-offset-4">
+      Home
+    </Link>
+  ) : null;
 }
 
 // Opens the tracking page; from Try it, in a new tab so the console stays.

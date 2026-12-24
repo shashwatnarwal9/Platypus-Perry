@@ -1,5 +1,6 @@
 // Live tracking (UI §7): the stage counts, one list-version tracker per open shipment with a "Next" note, and the
-// live feed. The Queue's server-sent events refresh it (lib/live.ts).
+// live feed. The Queue's server-sent events refresh it (lib/live.ts). A shipment opens its conversation for the Desk
+// team and its report for the Ops head.
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { type LiveRow, type LiveView, SOURCE_LABEL, type StageKey } from "../../core/view";
@@ -10,6 +11,7 @@ import { TrackerHead, TrackerRow } from "../components/tracker";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { api } from "../lib/api";
 import { justChanged, useLiveState } from "../lib/live";
+import { useMode } from "../lib/mode";
 import { Link } from "../lib/router";
 import { age, day, when } from "../lib/time";
 import { cn, useSessionState } from "../lib/utils";
@@ -60,6 +62,7 @@ const GRID = "grid items-center gap-x-5 gap-y-3 lg:grid-cols-[minmax(140px,160px
 export function Live() {
   const q = useQuery({ queryKey: ["live"], queryFn: () => api<LiveView>("/api/console/live") });
   const [filter, setFilter] = useSessionState<string>("live:filter", "all");
+  const report = useMode() === "ops";
   if (q.isPending) return <Loading rows={6} label="Loading live shipments" />;
   if (q.isError) return <ErrorState error={q.error} retry={() => q.refetch()} />;
   const v = q.data;
@@ -80,7 +83,7 @@ export function Live() {
       <Stages v={v} />
       <div className="grid items-start gap-6 min-[1440px]:grid-cols-[minmax(0,1fr)_340px]">
         <Feed v={v} className="min-[1440px]:order-last" />
-        <List rows={rows} filtered={filter !== "all"} />
+        <List rows={rows} filtered={filter !== "all"} report={report} />
       </div>
     </div>
   );
@@ -151,7 +154,7 @@ function Stages({ v }: { v: LiveView }) {
   );
 }
 
-function List({ rows, filtered }: { rows: LiveRow[]; filtered: boolean }) {
+function List({ rows, filtered, report }: { rows: LiveRow[]; filtered: boolean; report: boolean }) {
   if (rows.length === 0)
     return (
       <Empty title={filtered ? "No shipments match this filter" : "No open shipments"}>
@@ -173,19 +176,19 @@ function List({ rows, filtered }: { rows: LiveRow[]; filtered: boolean }) {
       </div>
       <ul>
         {rows.map((r) => (
-          <Row key={r.id} r={r} />
+          <Row key={r.id} r={r} report={report} />
         ))}
       </ul>
     </section>
   );
 }
 
-function Row({ r }: { r: LiveRow }) {
+function Row({ r, report }: { r: LiveRow; report: boolean }) {
   const n = nextNote(r);
   return (
     <li className={cn(GRID, "border-b border-hairline px-3 py-4 last:border-b-0 lg:px-5", r.display === "needs_person" && "border-l-4 border-l-red", justChanged(r.id) && "animate-flash")}>
       <div className="min-w-0">
-        <Link to={`/c/${r.id}`} className="font-mono text-mono-sm underline-offset-2 hover:underline">
+        <Link to={report ? `/c/${r.id}/report` : `/c/${r.id}`} className="font-mono text-mono-sm underline-offset-2 hover:underline">
           {r.awb}
         </Link>
         <div className="mt-1 flex flex-wrap items-center gap-2">

@@ -12,7 +12,7 @@ import { Tracker } from "../components/tracker";
 import { api } from "../lib/api";
 import { Link } from "../lib/router";
 import { cn } from "../lib/utils";
-import { HTML_LANG, Unavailable } from "./chat";
+import { HomeLink, HTML_LANG, Unavailable } from "./chat";
 
 export interface TrackView {
   brand: string;
@@ -46,6 +46,7 @@ export function Track({ token }: { token: string }) {
           </p>
           <p className="truncate text-body-sm text-muted">{v.ui.header}</p>
         </div>
+        <HomeLink />
       </header>
       {v.demo && <p className="bg-note-butter px-4 py-1.5 text-center font-label text-body-sm font-semibold text-amber-text">{v.ui.demo}</p>}
       <main className="flex flex-col gap-6 px-5 py-6">

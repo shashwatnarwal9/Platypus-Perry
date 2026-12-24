@@ -125,12 +125,13 @@ export function Composer({ placeholder, sendLabel, disabled, onSend, lang = "en"
   );
 }
 
+// Any desk can hand back, not just the holder (the user's ask, 24 Dec).
 export const DeskBanner = ({ by, mine, onHandBack }: { by: string; mine: boolean; onHandBack?: () => void }) => (
   <div className="flex items-center justify-between gap-3 border-b-2 border-ink bg-note-butter px-4 py-2">
-    <span className="whitespace-nowrap font-label text-body-sm font-semibold">
+    <span className="min-w-0 font-label text-body-sm font-semibold">
       {mine ? "You are" : `${by} is`} in control · the bot is paused
     </span>
-    {mine && onHandBack && (
+    {onHandBack && (
       <Button size="sm" onClick={onHandBack}>
         Hand back
       </Button>

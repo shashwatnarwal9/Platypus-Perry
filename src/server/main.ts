@@ -27,8 +27,8 @@ if (live?.kind === "live") {
   );
 }
 
-// The console (section 12). Without SESSION_SECRET, sign-ins last until the next restart.
-if (!env.SESSION_SECRET) log("session_secret_missing", { hint: "set SESSION_SECRET, or sign-ins end at each restart" });
+// The console (section 12). Without SESSION_SECRET, every desk gets a new name at each restart.
+if (!env.SESSION_SECRET) log("session_secret_missing", { hint: "set SESSION_SECRET, or desk names change at each restart" });
 const pg = sql;
 
 let ready = false;
@@ -43,7 +43,6 @@ const app = createApp({
   doorbell: () => void kick("poll"),
   console: {
     sessionSecret: env.SESSION_SECRET,
-    opsPassword: env.OPS_PASSWORD,
     liveTenantId: live?.kind === "live" ? live.id : undefined,
     secure: env.NODE_ENV === "production",
     listen: pg ? async (onId) => (await pg.listen("console", onId)).unlisten : undefined,

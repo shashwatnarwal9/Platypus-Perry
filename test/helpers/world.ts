@@ -7,11 +7,12 @@ import type { LlmReader } from "../../src/server/llm.js";
 import { startMockTms } from "../mock-tms/server.js";
 import { testDb } from "./db.js";
 
-export const OPS_PASSWORD = "ops-test-password";
 export const WEBHOOK_SECRET = "world-webhook-secret-0123456789";
 const json = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 export const CFG: EngineCfg = { reminderAfterMin: 60, handoffAfterMin: 60, rtoUndoMin: 30, turnBudgetMs: 55_000 };
 export type Reply = { status: number; body: { conversation_id?: string; messages?: { text: string }[]; error?: { code: string } } };
+
+export const SESSION_SECRET = "test-session-secret-0123456789abcdef";
 
 export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm?: LlmReader | null | ((db: Db, now: () => Date) => LlmReader | null); cfg?: Partial<EngineCfg>; webRoot?: string; sessionSecret?: string }) {
   let clock = Date.parse(o.at);
@@ -38,20 +39,21 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
     doorbell: () => {
       rung++;
     },
-    console: { sessionSecret: o.sessionSecret ?? "test-session-secret-0123456789abcdef", opsPassword: OPS_PASSWORD, liveTenantId: live.id, secure: false, listen: t.listen, goLiveAt: new Date(o.at), outreachMode: "fresh" },
+    console: { sessionSecret: o.sessionSecret ?? SESSION_SECRET, liveTenantId: live.id, secure: false, listen: t.listen, goLiveAt: new Date(o.at), outreachMode: "fresh" },
   });
-  // A browser and its session cookie on every request: "ops" signed in with the password; "open" never signed in, and
-  // the console made its desk session on the first call (the user's ask, 24 Dec).
-  const signIn = async (kind: "ops" | "open" = "ops", email = "desk@example.com") => {
-    const res = kind === "ops" ? await app.request("/api/auth/signin", json({ email, password: OPS_PASSWORD })) : await app.request("/api/console/me");
-    if (res.status !== 200) throw new Error(`sign-in failed: ${res.status}`);
+  // A browser at the desk and its session cookie on every request. Nobody signs in (the user's ask, 24 Dec): the
+  // console makes the desk's session, and its name ("Desk 3FA2"), on the first call.
+  const desk = async () => {
+    const res = await app.request("/api/console/me");
+    if (res.status !== 200) throw new Error(`no desk session: ${res.status}`);
     const cookie = (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const { email } = (await res.json()) as { email: string };
     const call = async (path: string, init: RequestInit = {}) => {
       const r = await app.request(path, { ...init, headers: { cookie, ...(init.headers as Record<string, string>) } });
       const text = await r.text();
       return { status: r.status, body: text.trim() ? JSON.parse(text) : null };
     };
-    return { cookie, get: (path: string) => call(path), post: (path: string, body: unknown = {}) => call(path, json(body)) };
+    return { cookie, email, get: (path: string) => call(path), post: (path: string, body: unknown = {}) => call(path, json(body)) };
   };
   const post = async (path: string, body: unknown): Promise<Reply> => {
     const res = await app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
@@ -65,7 +67,7 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
     mock,
     live,
     liveKey,
-    signIn,
+    desk,
     engine,
     app,
     drain,

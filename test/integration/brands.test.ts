@@ -5,7 +5,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chatToken } from "../../src/server/crypto.js";
 import { startConversation } from "../../src/server/engine.js";
-import { auditLog, conversations, messages } from "../../src/server/schema.js";
+import { auditLog, brandConfigs, conversations, messages } from "../../src/server/schema.js";
 import type { NdrItem, Shipment } from "../mock-tms/server.js";
 import { type World, world } from "../helpers/world.js";
 
@@ -26,9 +26,9 @@ const config = (name: string, over: Record<string, unknown> = {}) => ({
   deskContact: {},
   ...over,
 });
-async function setBrand(name: string, over: Record<string, unknown> = {}, who = "ritu@example.com") {
-  const ops = await w.signIn("ops", who);
-  const r = await ops.post(`/api/console/brands/${encodeURIComponent(name)}`, config(name, over));
+// Saved from a desk of its own unless one is given: nobody signs in (the user's ask, 24 Dec).
+async function setBrand(name: string, over: Record<string, unknown> = {}, desk?: Awaited<ReturnType<World["desk"]>>) {
+  const r = await (desk ?? (await w.desk())).post(`/api/console/brands/${encodeURIComponent(name)}`, config(name, over));
   expect(r.status, JSON.stringify(r.body)).toBe(200);
   return r.body;
 }
@@ -124,7 +124,7 @@ describe("allowed actions (section 13: policy code enforces them)", () => {
     const row = await conv(c.id);
     expect([row?.needsHuman, row?.needsHumanReason, row?.pendingProposal]).toEqual([true, "return_not_allowed", null]);
 
-    const desk = await w.signIn("ops", "fatima@example.com");
+    const desk = await w.desk();
     expect((await desk.get(`/api/console/conversations/${c.id}`)).body.actions).toEqual({ ...ALL, rto: false }); // the page greys the button out
     expect((await desk.post(`/api/console/conversations/${c.id}/takeover`)).status).toBe(200);
     const r = await desk.post(`/api/console/conversations/${c.id}/actions`, { action: "rto", reason: "Customer asked to return" });
@@ -198,45 +198,48 @@ describe("languages, delays, tone and desk contact", () => {
 });
 
 describe("the Brands screen's API (section 13: editable in the console and audited)", () => {
-  it("lists the brands with their config, who changed each last, and the history of changes", async () => {
+  it("lists the brands with their config, which desk changed each last, and the history of changes", async () => {
     await begin({ brand: "Noise" });
-    await setBrand("The Souled Store", { displayName: "Souled Store" }, "ritu@example.com");
-    await setBrand("The Souled Store", { displayName: "Souled Store", tone: "formal" }, "fatima@example.com");
-    const ops = await w.signIn("ops");
-    const list = await ops.get("/api/console/brands");
+    const [ritu, fatima] = [await w.desk(), await w.desk()];
+    await setBrand("The Souled Store", { displayName: "Souled Store" }, ritu);
+    await setBrand("The Souled Store", { displayName: "Souled Store", tone: "formal" }, fatima);
+    const list = await ritu.get("/api/console/brands");
     expect(list.status).toBe(200);
     const row = (list.body.brands as { brand: string; config: { tone: string }; custom: boolean; changedBy: string | null }[]).find((b) => b.brand === "The Souled Store");
-    expect(row).toMatchObject({ custom: true, changedBy: "fatima@example.com", config: { tone: "formal" } });
+    expect(row).toMatchObject({ custom: true, changedBy: fatima.email, config: { tone: "formal" } });
     // A brand with NDRs and no config: the defaults.
     expect(list.body.brands.find((b: { brand: string }) => b.brand === "Noise")).toMatchObject({ custom: false, changedBy: null, config: config("Noise") });
 
-    const h = await ops.get(`/api/console/brands/${encodeURIComponent("The Souled Store")}/history`);
-    expect(h.body.history.map((x: { by: string }) => x.by)).toEqual(["fatima@example.com", "ritu@example.com"]);
+    const h = await ritu.get(`/api/console/brands/${encodeURIComponent("The Souled Store")}/history`);
+    expect(h.body.history.map((x: { by: string }) => x.by)).toEqual([fatima.email, ritu.email]);
     expect(h.body.history[0].changes).toEqual({ tone: ["warm", "formal"] });
-    // The open console never shows a signed-in person's email: "Ops" in its place.
-    const open = await w.signIn("open");
-    expect((await open.get("/api/console/brands")).body.brands.find((b: { brand: string }) => b.brand === "The Souled Store").changedBy).toBe("Ops");
-    const seen = await open.get(`/api/console/brands/${encodeURIComponent("The Souled Store")}/history`);
-    expect(seen.body.history.map((x: { by: string }) => x.by)).toEqual(["Ops", "Ops"]);
     const audit = await w.db.select().from(auditLog).where(eq(auditLog.action, "brand_config"));
     expect(audit.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("the desk with no sign-in changes a brand too, under its desk name; bad configs are refused with the reason", async () => {
-    const open = await w.signIn("open");
-    const me = (await open.get("/api/console/me")).body.email as string;
-    expect((await open.post("/api/console/brands/Plum", config("Plum", { tone: "formal" }))).status).toBe(200);
-    const plum = (await open.get("/api/console/brands")).body.brands.find((b: { brand: string }) => b.brand === "Plum");
-    expect(plum).toMatchObject({ changedBy: me, config: { tone: "formal" } });
+  it("an email from an old ops sign-in never shows on the Brands page: it reads Ops", async () => {
+    // Saved before 24 Dec, signed in with a work email. The audit log is append-only, so the old line goes in as it was.
+    const brand = "Old Sign-in Co";
+    await w.db.insert(brandConfigs).values({ tenantId: w.live.id, brand, config: config(brand, { tone: "formal" }), updatedBy: "fatima@example.com", updatedAt: w.now() });
+    await w.db.insert(auditLog).values({ actor: "fatima@example.com", action: "brand_config", conversationId: null, detail: { brand, changes: { tone: ["warm", "formal"] } }, at: w.now() });
+    const desk = await w.desk();
+    expect((await desk.get("/api/console/brands")).body.brands.find((b: { brand: string }) => b.brand === "Old Sign-in Co").changedBy).toBe("Ops");
+    expect((await desk.get("/api/console/brands/Old%20Sign-in%20Co/history")).body.history.map((x: { by: string }) => x.by)).toEqual(["Ops"]);
+  });
 
-    const ops = await w.signIn("ops");
-    expect((await ops.post("/api/console/brands/Plum", config("Plum", { languages: [] }))).status).toBe(400);
-    expect((await ops.post("/api/console/brands/Plum", config("Plum", { reminderAfterMin: 5 }))).status).toBe(400);
-    const promise = await ops.post("/api/console/brands/Plum", config("Free Delivery Store"));
+  it("any desk changes a brand, under its desk name; bad configs are refused with the reason", async () => {
+    const desk = await w.desk();
+    expect((await desk.post("/api/console/brands/Plum", config("Plum", { tone: "formal" }))).status).toBe(200);
+    const plum = (await desk.get("/api/console/brands")).body.brands.find((b: { brand: string }) => b.brand === "Plum");
+    expect(plum).toMatchObject({ changedBy: desk.email, config: { tone: "formal" } });
+
+    expect((await desk.post("/api/console/brands/Plum", config("Plum", { languages: [] }))).status).toBe(400);
+    expect((await desk.post("/api/console/brands/Plum", config("Plum", { reminderAfterMin: 5 }))).status).toBe(400);
+    const promise = await desk.post("/api/console/brands/Plum", config("Free Delivery Store"));
     expect([promise.status, promise.body.error?.code]).toEqual([422, "PROMISE"]);
-    const desk = await ops.post("/api/console/brands/Plum", config("Plum", { deskContact: { en: "Reply HELP for a refund." } }));
-    expect([desk.status, desk.body.error?.code]).toEqual([422, "PROMISE"]);
-    const off = await ops.post("/api/console/brands/Plum", config("Plum", { deskContact: { hi: "HELP लिखिए, 50 ऑफ मिलेगा।" } }));
+    const contact = await desk.post("/api/console/brands/Plum", config("Plum", { deskContact: { en: "Reply HELP for a refund." } }));
+    expect([contact.status, contact.body.error?.code]).toEqual([422, "PROMISE"]);
+    const off = await desk.post("/api/console/brands/Plum", config("Plum", { deskContact: { hi: "HELP लिखिए, 50 ऑफ मिलेगा।" } }));
     expect([off.status, off.body.error?.code]).toEqual([422, "PROMISE"]);
   });
 });

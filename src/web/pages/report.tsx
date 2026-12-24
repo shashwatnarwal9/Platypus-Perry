@@ -1,16 +1,17 @@
-// The shipment report (UI §7): what happened, from stored records only. Printing hides the bars and buttons.
-// "Copy as text" copies masked text unless Show details is on. Opening it makes no TMS or AI call.
+// The shipment report (UI §7): what happened, from stored records only. Printing hides the bars and buttons. The
+// customer's name, phone and address show as it opens (the user's ask, 24 Dec): a reveal, so the audit log records
+// who looked. "Copy as text" copies what the page shows. Opening it makes no TMS or AI call.
+import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { LANG_LABEL, type ConversationView, type OpView } from "../../core/view";
-import type { Me } from "../App";
 import { ErrorState, Loading } from "../components/states";
 import { ReplayedChip } from "../components/tags";
 import { buildNotes, landedText, type Note, Stamp } from "../components/timeline";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
-import { Switch } from "../components/ui/switch";
 import { api, errorText } from "../lib/api";
-import { Link } from "../lib/router";
+import type { Mode } from "../lib/mode";
+import { Link, lastUrl } from "../lib/router";
 import { date, hm, rupees, when } from "../lib/time";
 import { useConversation } from "./conversation";
 
@@ -55,9 +56,11 @@ function wentWrong(notes: Note[]) {
   return out;
 }
 
-export function Report({ id, me }: { id: string; me: Me }) {
+// mode: the Desk team goes back to the conversation, the Ops head to Live tracking, where it opened the report.
+export function Report({ id, mode }: { id: string; mode: Mode }) {
   const q = useConversation(id);
-  const [details, setDetails] = React.useState<{ name: string; phone: string; address: string } | null>(null);
+  // staleTime: one reveal per visit, not one per refetch.
+  const details = useQuery({ queryKey: ["reveal", id], queryFn: () => api<{ name: string; phone: string; address: string }>(`/api/console/conversations/${id}/reveal`, {}), staleTime: Number.POSITIVE_INFINITY });
   const [msg, setMsg] = React.useState<string | null>(null);
   React.useEffect(() => {
     if (q.data) document.title = `Report · ${q.data.awb}`;
@@ -71,19 +74,11 @@ export function Report({ id, me }: { id: string; me: Me }) {
   const stamp = stampFor(v);
   const wrong = wentWrong(notes);
   const generated = new Date().toISOString();
+  // Masked until the details arrive, and if they can't.
   const shown = {
-    customer: details?.name ?? "•••",
-    phone: details?.phone ?? "•••",
-    address: details?.address ?? v.address.masked,
-  };
-  const toggle = async (on: boolean) => {
-    setMsg(null);
-    if (!on) return setDetails(null);
-    try {
-      setDetails(await api(`/api/console/conversations/${v.id}/reveal`, {}));
-    } catch (e) {
-      setMsg(errorText(e));
-    }
+    customer: details.data?.name ?? v.customer,
+    phone: details.data?.phone ?? v.phone,
+    address: details.data?.address ?? v.address.masked,
   };
   const copy = async () => {
     const lines = [
@@ -91,30 +86,28 @@ export function Report({ id, me }: { id: string; me: Me }) {
       summary(v),
       `Customer: ${shown.customer} · Phone: ${shown.phone} · Address: ${shown.address} · COD: ${v.paymentMode === "COD" ? rupees(v.cod) : "prepaid"}`,
       "",
-      ...notes.map((n) => [when(n.at), n.who, n.title, n.detail, details ? quote(n) : undefined].filter(Boolean).join(" · ")),
+      ...notes.map((n) => [when(n.at), n.who, n.title, n.detail, quote(n)].filter(Boolean).join(" · ")),
       ...(wrong.length ? ["", "What went wrong and how it was fixed:", ...wrong] : []),
     ];
     await navigator.clipboard.writeText(lines.join("\n"));
-    setMsg(details ? "Copied, with details." : "Copied, masked.");
+    setMsg("Copied.");
   };
   return (
     <div className="min-h-screen">
       <div className="no-print sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-hairline bg-canvas px-6 py-3">
-        <Link to={`/c/${v.id}`} className="font-label font-semibold text-blue underline underline-offset-4">
-          ← Back to conversation
+        <Link to={mode === "ops" ? lastUrl("/live") : `/c/${v.id}`} className="font-label font-semibold text-blue underline underline-offset-4">
+          {mode === "ops" ? "← Back to live tracking" : "← Back to conversation"}
         </Link>
-        <span className="ml-auto flex items-center gap-2 font-label text-body-sm font-semibold">
-          <label htmlFor="details">Show details</label>
-          <Switch id="details" checked={details !== null} onCheckedChange={toggle} disabled={me.open} title={me.open ? "Showing customer details needs the ops password" : undefined} />
-        </span>
-        <Button onClick={copy}>Copy as text</Button>
+        <Button onClick={copy} className="ml-auto">
+          Copy as text
+        </Button>
         <Button variant="primary" onClick={() => window.print()}>
           Print / Save as PDF
         </Button>
       </div>
-      {msg && (
+      {(msg || details.isError) && (
         <p role="status" className="no-print mx-auto mt-4 max-w-[800px] rounded-md bg-note-butter px-4 py-2 text-body-sm">
-          {msg}
+          {msg ?? `The customer's details didn't load, so they stay masked. ${errorText(details.error)}`}
         </p>
       )}
       <article className="mx-auto my-8 max-w-[800px] rounded-md border-2 border-ink bg-surface-card px-6 py-10 shadow-hard-lg sm:px-12 print:my-0 print:border-0 print:shadow-none">

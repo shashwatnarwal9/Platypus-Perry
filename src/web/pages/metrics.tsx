@@ -19,10 +19,12 @@ const token = (name: string) => getComputedStyle(document.documentElement).getPr
 const pct = (p: number | null) => (p === null ? "—" : `${Math.round(p)}%`);
 const mins = (m: number | null) => (m === null ? "—" : m < 120 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`);
 
-export default function Metrics({ open }: { open: boolean }) {
-  const sources: Source[] = open ? ["live", "demo", "simulated"] : ["live", "demo", "simulated", "eval"]; // eval needs the ops password
+// Eval is the evaluators' traffic: its figures only, never its conversations (the console lists leave it out).
+const SOURCES: Source[] = ["live", "demo", "simulated", "eval"];
+
+export default function Metrics() {
   const [picked, setSource] = useSessionState<string>("metrics:source", "live");
-  const source = sources.find((s) => s === picked) ?? "live";
+  const source = SOURCES.find((s) => s === picked) ?? "live";
   const [days, setDays] = useSessionState("metrics:days", 1);
   const q = useQuery({ queryKey: ["metrics", source, days], queryFn: () => api<Res>(metricsPath(source, days)), placeholderData: keepPreviousData });
   React.useEffect(() => {
@@ -33,7 +35,7 @@ export default function Metrics({ open }: { open: boolean }) {
       <div className="flex flex-wrap items-center gap-4">
         <h1 className="font-display text-display-lg">Metrics</h1>
         <ToggleGroup type="single" value={source} onValueChange={(v) => v && setSource(v)} aria-label="Source" className="sm:ml-auto">
-          {sources.map((s) => (
+          {SOURCES.map((s) => (
             <ToggleGroupItem key={s} value={s}>
               {SOURCE_LABEL[s]}
             </ToggleGroupItem>

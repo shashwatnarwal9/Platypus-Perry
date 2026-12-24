@@ -40,8 +40,9 @@ const COLS = [
   ["Channel", "w-[80px] text-center"],
 ] as const;
 
-// open: no sign-in, so no eval conversations to filter for.
-export function Queue({ open }: { open: boolean }) {
+const SOURCES = Object.fromEntries(Object.entries(SOURCE_LABEL).filter(([k]) => k !== "eval")); // the desk never sees eval
+
+export function Queue() {
   const params = useSearch();
   const qs = params.toString();
   const q = useQuery({ queryKey: ["queue", qs], queryFn: () => api<QueueRes>(`/api/console/queue?${qs}`), placeholderData: keepPreviousData });
@@ -60,7 +61,7 @@ export function Queue({ open }: { open: boolean }) {
     reason: REASON_LABEL,
     brand: Object.fromEntries((q.data?.brands ?? []).map((b) => [b, b])),
     lang: LANG_LABEL,
-    source: open ? Object.fromEntries(Object.entries(SOURCE_LABEL).filter(([k]) => k !== "eval")) : SOURCE_LABEL,
+    source: SOURCES,
     channel: CHANNELS,
   };
   const active = FILTERS.filter((f) => params.get(f));
@@ -83,7 +84,7 @@ export function Queue({ open }: { open: boolean }) {
       <search className="flex flex-wrap items-center gap-2">
         {FILTERS.map((f) => (
           <NativeSelect key={f} aria-label={LABEL[f]} value={params.get(f) ?? ""} onChange={(e) => set(f, e.target.value)} className="h-10 [field-sizing:content]">
-            <NativeSelectOption value="">{f === "source" && !open ? "Source: all but eval" : `${LABEL[f]}: All`}</NativeSelectOption>
+            <NativeSelectOption value="">{LABEL[f]}: All</NativeSelectOption>
             {Object.entries(options[f]).map(([v, l]) => (
               <NativeSelectOption key={v} value={v}>
                 {LABEL[f]}: {l}

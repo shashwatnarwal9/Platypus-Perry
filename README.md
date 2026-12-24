@@ -2,7 +2,7 @@
 
 When a courier can't deliver a parcel, the TMS raises a non-delivery report (NDR). This service messages the customer within minutes, in their own language, finds out what went wrong, writes the fix to the TMS once the customer says yes, and hands the hard cases to the desk. It was built for Dellivery's pilot: 2,000 NDRs a day, a 31% return rate, and a 40-person desk that can't call everyone.
 
-**Live:** `https://dellivery-ndr-rescue.fly.dev`, one Machine in Singapore. The console opens without signing in.
+**Live:** `https://dellivery-ndr-rescue.fly.dev`, one Machine in Singapore. On Home you pick how you work: customer, desk team or ops head. Nobody signs in.
 
 ## What it does
 
@@ -17,13 +17,13 @@ When a courier can't deliver a parcel, the TMS raises a non-delivery report (NDR
 
 ## Demo, in five minutes
 
-1. Open the home page and choose **Try it**. There is no sign-in: you work as the desk, with every action.
+1. Open the home page. Under **Choose how you work** are three modes, and each shows only its own pages: the **customer** gets a test parcel's chat and its tracking page, the **desk team** gets Queue, Live tracking and Try it, and the **ops head** gets Metrics, Live tracking and Brands. Home is the first tab on every page, to switch. Choose **Start as the desk team**, then **Try it**.
 2. **Try it.** Pick *Not reachable* and *Tamil*, then **Create a fresh sandbox NDR**. In the phone, reply `நாளை மாலை` ("tomorrow evening"). The bot reads the day and slot back in Tamil. Reply `ஆம்` ("yes"), and the timeline shows the re-attempt booked and confirmed by the TMS. The same works in Hindi: `कल शाम को भेज दीजिए`, then `हाँ`.
 3. **The pincode check.** Make a new test with *Address issue* and *English*. Reply `Flat 12, Lake View Apartments, near Shiv temple, 400001`. The TMS says it doesn't deliver to 400001, so the bot keeps the rest and asks for the pincode. Reply `400013`, then `yes`: the address is updated in the TMS.
 4. **Exactly once.** On a new test, turn on **Lose the TMS response** and book a day. The timeline shows the first attempt's response lost, the second sent with the same key and marked **Replayed** by the TMS, and one booking.
-5. **The desk.** **Queue** lists the conversations, most urgent first; open one to see the Why panel behind each write. **Live tracking** shows each open shipment's tracker, the count at each stage, and the latest events, updated as they happen. **Metrics** shows each figure with its count. **Brands** shows each brand's settings, with opener previews in four languages.
+5. **The desk team and the ops head.** **Queue** lists the conversations, most urgent first; open one to see the Why panel behind each write. **Live tracking** shows each open shipment's tracker, the count at each stage, and the latest events, updated as they happen. Then, on Home, **Start as the ops head**: **Metrics** shows each figure with its count, each shipment in **Live tracking** opens its report with the customer's name, phone and address, and **Brands** shows each brand's settings, with opener previews in four languages.
 
-Whoever opens the console works as a desk of their own, named like *Desk 3FA2* in the audit log. The desk can do everything: live and test conversations, takeover, replies, booking, address fixes, prepaid, return, opt-out and brand settings, each through the bot's own write path. Two things need the ops password, which works with any work email. **Reveal** shows a customer's full phone and address, so it stays off a public link. The **eval conversations** are where automated tests run, and a takeover would stop the bot in the middle of one. The work email of whoever signed in never shows on the open console: there it reads *Ops*.
+Nobody signs in. Whoever opens the console works as a desk of their own, named like *Desk 3FA2* in the audit log, and can do everything their mode's pages offer: live and test conversations, takeover, replies, booking, address fixes, prepaid, return, opt-out and brand settings, each through the bot's own write path. The modes choose the pages; the server doesn't check them. The report shows the customer's name, phone and address when it opens. The queue and the conversation mask them, and **Reveal** on the conversation shows them. Each look is in the audit log. Any desk can hand a conversation back to the bot, so a hold never outlives the browser that took it. The **eval conversations** never show on the console: automated tests run there, and a takeover would stop the bot in the middle of one. Their figures are in the ops head's Metrics.
 
 | Queue | Conversation, desk in control |
 |---|---|
@@ -75,7 +75,7 @@ npm run verify                    # lint, typechecks, every test, the build, the
 To run the app, you need a Postgres database and a sandbox TMS key:
 
 ```sh
-cp .env.example .env    # then fill in DATABASE_URL, APP_ENCRYPTION_KEY, TMS_API_KEY, SESSION_SECRET, OPS_PASSWORD
+cp .env.example .env    # then fill in DATABASE_URL, APP_ENCRYPTION_KEY, TMS_API_KEY, SESSION_SECRET
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"    # a random value for each secret
 curl -s -X POST https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants \
   -H 'content-type: application/json' -d '{"name":"my-dellivery"}'    # a sandbox TMS key: "api_key"
@@ -110,8 +110,7 @@ Deploying: `docs/runbook.md` (Deploy) and `fly.toml`. Secrets go in with `node -
 | `DATABASE_URL` | Yes | Postgres. On Fly, `fly mpg attach` sets it |
 | `APP_ENCRYPTION_KEY` | Yes | 32 or more random characters. Encrypts TMS keys at rest and keys the hashes of phones, AWBs and TMS keys |
 | `TMS_API_KEY` | For the console | The console's own sandbox TMS account: the feed, outreach, Try it, Brands, `npm run simulate` |
-| `SESSION_SECRET` | For the console | 32 or more random characters that sign the session cookie. Without it, sign-ins end at each restart |
-| `OPS_PASSWORD` | For Reveal | The ops sign-in, with any work email. It adds Reveal and the eval conversations; the console works without it |
+| `SESSION_SECRET` | For the console | 32 or more random characters that sign the session cookie, which names each visitor's desk. Without it, desk names change at each restart |
 | `EVAL_HOOKS_ENABLED` | For the hooks | `true` turns on the two eval hooks (on in `fly.toml`) |
 | `WEBHOOK_SECRET` | No | The TMS webhook's secret path segment: `/api/tms/webhook/<secret>`. Without it, polling alone finds NDRs |
 | `OUTREACH_MODE` | No | `fresh` (default: NDRs that failed in the last 24 hours), `all` or `off` |
@@ -149,7 +148,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 
 ## Tests and evals
 
-- **574 tests in 33 files**, plus **15 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, the console's components, the desk flow in Chromium with no sign-in, Reveal asking for the ops password, axe on every screen, no sideways scrolling at 1280 × 720 or on a phone, the timeline's own scroll box, pages that keep what was typed and picked when you switch, and a Queue tab that goes back to the conversation you left. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
+- **574 tests in 33 files**, plus **17 Playwright tests**. They cover unit logic, the engine on PGlite against the mock TMS, the console's components, the desk flow in Chromium with no sign-in, the three modes (each mode's tabs, a page from another mode offering the switch, the customer's chat on a phone), the report showing the customer's details, axe on every screen, no sideways scrolling at 1280 × 720 or on a phone, the timeline's own scroll box, pages that keep what was typed and picked when you switch, and a Queue tab that goes back to the conversation you left. CI runs `npm run verify` on every push (`.github/workflows/ci.yml`).
 - **The mock TMS** (`test/mock-tms/server.ts`) reproduces the measured contract: last-page appends, shifting pages, the 50 cap, clock-minute limits, tenant-wide keys that silently replay an old body, 409 after an opt-out. It can also fail reads with 500s and make writes that commit and then return 500, hang or drop. One contract suite runs on it in CI and against the live sandbox.
 - **On the public URL** (23 Dec): `smoke` 12 of 12 in four languages, hook latency p50 293 ms. T31: a turn that waited out a 429 answered valid JSON after 48.6 s, and the TMS shows one booking. A request silent for 65 s still came through Fly's proxy (`docs/decisions.md`).
 
@@ -169,7 +168,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 | Conversation agent (20) | Rules reader `src/core/parse.ts`, model reader `src/server/llm.ts`, policy `src/core/policy.ts`, templates `src/core/templates.ts`, turn `src/server/engine.ts`. Tests: `test/integration/agent.test.ts`, `test/integration/samples.test.ts`, `test/eval/hard.ts`; results in `docs/eval-report.md` |
 | TMS integration (15) | `src/server/tms.ts` (retries, `Retry-After`, deadlines), `src/server/rate.ts` (Postgres rate tiers), `src/server/feed.ts` (pagination that survives appends and shifts, webhook, sweep). `test/integration/tms-client.test.ts` (T01, T07, T08), `rate.test.ts` (the rate tiers), `feed.test.ts` (T13, T14), `test/contract/tms.contract.test.ts`, `docs/tms-contract.md` |
 | Write-back (15) | `src/server/ledger.ts`: one key per confirmed decision (`{awb}:{op}:{operation_id}`), replay detection, reconciliation. The due job that finishes a pending write with its stored key: `runDue` and `resumeProposal` in `src/server/engine.ts`. Timeline and Why panel: `src/core/view.ts`, page `/c/:id`. `test/integration/ledger.test.ts` (T02 to T05, T09 to T12), T06 in `test/integration/agent.test.ts`, the "Lose the TMS response" switch on `/try` |
-| Ops console (15) | `/queue`, `/live`, `/c/:id`, `/c/:id/report`, `/metrics`, `/brands`, `/try`; API `src/server/console.ts`. `test/integration/console.test.ts` (T29 takeover mid-turn), `test/integration/metrics.test.ts` (T30), `test/e2e/console.e2e.ts` |
+| Ops console (15) | `/queue`, `/live`, `/c/:id`, `/c/:id/report`, `/metrics`, `/brands`, `/try`, each in its mode (`src/web/lib/mode.ts`); API `src/server/console.ts`. `test/integration/console.test.ts` (T29 takeover mid-turn), `test/integration/metrics.test.ts` (T30), `test/e2e/console.e2e.ts` |
 | Engineering (15) | This README, `docs/runbook.md`, `docs/decisions.md`, CI `.github/workflows/ci.yml`, `fly.toml`, `Dockerfile`, `src/server/main.ts` (graceful shutdown, jobs, health) |
 | Discovery (10) | `docs/discovery.md`, held to 900 words by `test/unit/discovery.test.ts` |
 | Safety (10) | Masking `src/core/mask.ts`, promise guard `promiseGuard` in `src/core/templates.ts`, exact `STOP` in `src/core/parse.ts`, opt-outs in `src/server/engine.ts`, log redaction `src/server/log.ts`. `test/unit/mask.test.ts`, `test/integration/logs.test.ts`, `test/unit/templates.test.ts`, T20 to T23 in `test/integration/agent.test.ts` |
@@ -188,6 +187,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 - **One reminder only.** The bot sends one reminder after an hour of silence. A morning-of-delivery reminder is an open question for the client.
 - **Sandbox NDRs share one phone number,** so their opt-outs are scoped by AWB.
 - **Masking can miss a name that nothing marks as a name.** Always masked: the customer's name from the TMS in Latin script, also with ji, bhai, ben, a possessive s or a Tanglish ending on it: -ku, -kum and -kaga (also with kk, u or both: -ukku, -kkum, -ukaga), -kitta, -kitte, -kita, -idam, -oda, -odu or -um, an ending that starts with a vowel also after a v or y glide (rahulji, rahuls, sureshkitta, meenavukku, raviyum, ravikkaga). A part that is also a common word ("das" is ten) needs a capital, an ending, "my name is" or "bol raha hoon", and "mani" right after a digit stays, since it is o'clock there ("5 manikku"). Also masked: the same name in Devanagari or Tamil script when it sounds the same (राहुल, ராகுல் for Rahul), in Tamil script also with -க்கு, -கிட்ட, -இடம் or -ஓட on it (ராகுலுக்கு); the Latin names on a bundled list; the name after "my name is" (up to two words); an unknown capitalised word mid-sentence; a word just before "bol raha hoon", "பேசுறேன்" or "speaking"; and a word after "mere bhai" (or another relative) with "ne" or "ko" after it. Any other name with none of these signs can reach the model: a rare name in lower-case Latin; in Hindi or Tamil script, the name of anyone but the customer (प्रिया को दे देना); and a name that is also a word the parser reads or one on our stop list (subha, "morning"; कमाल), which a cue takes only when it is the customer's name as the TMS writes it. So can the customer's own name with any other ending, such as the object ending (rahulai, meenava, ராகுலை) or Tamil-script -உம் and -க்காக (ராகுலும், ராகுலுக்காக), or in Hindi or Tamil script if it has only one consonant (Asha, Uma, Sai), sounds different from its Latin spelling (லட்சுமி, மீனாட்சி for Lakshmi, Meenakshi; दत्ता for Dutta; मोहम्मद for Mohammed), or is spelt like a common word we keep (बदल for Badal). A name joined to a number ("rahul/12") can reach the model too, and so can a word of the customer's TMS address joined to another word by a slash or hyphen ("gulmohar-wale") in a message that doesn't read as an address (`src/core/mask.ts`).
+- **The console has no sign-in.** Anyone with the link works as a desk, and the report shows the customer's name, phone and address. Every action and every look at those details is in the audit log. A real rollout puts the console behind Dellivery's own sign-on.
 - **No voice call** for customers who don't reply: it needs a telephony account.
 
 ## Docs

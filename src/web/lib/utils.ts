@@ -28,7 +28,7 @@ const load = <T>(key: string, initial: T): T => {
 };
 
 // useState that outlives the page: kept per tab in sessionStorage, so switching pages keeps what was typed or picked.
-// Signing out clears it. A new key reads that key's value; the key "" keeps the value in memory only.
+// A new key reads that key's value; the key "" keeps the value in memory only.
 export function useSessionState<T>(key: string, initial: T) {
   const [s, setS] = React.useState(() => ({ key, value: load(key, initial) }));
   const cur = s.key === key ? s : { key, value: load(key, initial) };

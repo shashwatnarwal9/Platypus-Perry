@@ -210,9 +210,9 @@ function same(api: Api, { m, deskMin, p, c, hours, reasons }: Awaited<ReturnType
 
 // The page asks for one source and a period (src/web/pages/metrics.tsx, through metricsPath), so T30 asks the same.
 describe("T30: metrics on screen equal SQL on a seeded database", () => {
-  it("the page's first view for ops, live in the last 24 h: each figure and its count", async () => {
-    const ops = await w.signIn("ops");
-    const r = await ops.get(metricsPath("live", 1));
+  it("the page's first view, live in the last 24 h: each figure and its count", async () => {
+    const desk = await w.desk();
+    const r = await desk.get(metricsPath("live", 1));
     expect(r.status).toBe(200);
     expect([r.body.sources, r.body.days]).toEqual([["live"], 1]);
     const s = await fromSql(["live"], "fresh", 1);
@@ -227,18 +227,14 @@ describe("T30: metrics on screen equal SQL on a seeded database", () => {
     expect([m.median_failed, m.median_opener, m.sent, deskMin, p, c]).toEqual([40, 37, 21, 100, 1000, 200]);
   });
 
-  it("every view the page offers: each source and period, for ops and for the desk with no sign-in", async () => {
-    const views = [
-      [await w.signIn("ops"), ["live", "demo", "simulated", "eval"]],
-      [await w.signIn("open"), ["live", "demo", "simulated"]],
-    ] as const;
-    for (const [who, sources] of views)
-      for (const source of sources)
-        for (const days of [1, 7, 0]) {
-          const r = await who.get(metricsPath(source, days));
-          expect(r.body.sources, `${source}, ${days}`).toEqual([source]);
-          same(r.body, await fromSql([source], "fresh", days), `${source}, ${days} days`);
-        }
+  it("every view the page offers: each source and period, eval included (the Ops head's figures; no sign-in since 24 Dec)", async () => {
+    const desk = await w.desk();
+    for (const source of ["live", "demo", "simulated", "eval"] as const)
+      for (const days of [1, 7, 0]) {
+        const r = await desk.get(metricsPath(source, days));
+        expect(r.body.sources, `${source}, ${days}`).toEqual([source]);
+        same(r.body, await fromSql([source], "fresh", days), `${source}, ${days} days`);
+      }
 
     // By hand: the period counts (the NDR that failed two days ago is in the last 7 days, not the last 24 h), and the
     // eval tenant's conversation shows under eval with its tokens.
@@ -248,10 +244,9 @@ describe("T30: metrics on screen equal SQL on a seeded database", () => {
     expect([e.m.eligible, e.m.resolved, e.p]).toEqual([1, 1, 9999]);
   });
 
-  it("the desk with no sign-in never sees eval traffic", async () => {
-    const open = await w.signIn("open");
-    const mine = (await open.get(metricsPath("eval", 0))).body; // asks for more than it may see
-    expect([mine.sources, mine.eligible]).toEqual([[], 0]);
-    expect((await open.get("/api/console/metrics")).body.sources).toEqual(["live", "demo", "simulated"]); // no source: all it may see
+  it("eval traffic is never mixed in: it counts only when asked for", async () => {
+    const desk = await w.desk();
+    expect((await desk.get("/api/console/metrics")).body.sources).toEqual(["live", "demo", "simulated"]); // no source: all but eval
+    expect((await desk.get(metricsPath("eval", 0))).body.eligible).toBeGreaterThan(0);
   });
 });

@@ -31,7 +31,7 @@ it("an error in a console route is logged by its name only: Drizzle puts a faile
   const lines: string[] = [];
   const spyLog = vi.spyOn(console, "log").mockImplementation((s: string) => void lines.push(String(s)));
   const spyErr = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => void lines.push(a.map(String).join(" ")));
-  const desk = await w.signIn("ops");
+  const desk = await w.desk();
   const db = w.db as unknown as Record<"select" | "execute", unknown>;
   const [select, execute] = [db.select, db.execute];
   process.env.LOG = "on";
