@@ -203,7 +203,6 @@ export function TelegramCard({ t }: { t: { link: string; linked: boolean } }) {
         {bot}
       </a>
       <p className="text-body-sm">{t.linked ? "Linked: the customer is on Telegram now. Replies go there too." : "Scan it with a phone, then press Start in Telegram. The chat here keeps working too."}</p>
-      <p className="text-body-sm text-muted">Demo only. Please don't use real personal details.</p>
     </section>
   );
 }

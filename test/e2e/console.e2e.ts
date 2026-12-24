@@ -390,6 +390,7 @@ test("Home (UI §7, §10): the pilot's figures and nothing personal; the three w
     await page.goto(`${base}/`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Every failed delivery gets a second chance.");
     await expect(page.locator("dl dd")).toHaveText([figures.contacted, figures.waiting, figures.desk, figures.doubles].map(String));
+    await expect(page.getByText(/masked before any AI|the messages stop|Our logs hold/u)).toHaveCount(0); // no fine print (the user's ask, 24 Dec)
     await fonts(page);
     await page.screenshot({ path: shot(name), fullPage: true });
     expect.soft(await sideways(page), `${name} scrolls sideways`).toEqual([]);

@@ -78,11 +78,6 @@ export function Home() {
             <Button asChild variant="primary">
               <a href="#modes">Choose how you work</a>
             </Button>
-            <p className="text-body-sm text-muted">
-              Phone numbers and addresses are masked before any AI reads a message.
-              <br />
-              Send STOP and the messages stop.
-            </p>
           </div>
           <CorkBoard label="Examples">
             <PinnedNote className="-rotate-1 sm:mr-10">
@@ -230,7 +225,6 @@ export function Home() {
         <div className="flex flex-wrap items-end justify-between gap-4 border-ink border-t-2 pt-6">
           <div>
             <p className="font-hand text-hand-md">Dellivery NDR Rescue · built for the India AI Open</p>
-            <p className="text-body-sm text-muted">Phones and addresses are masked before any AI sees a message. Our logs hold no message text.</p>
           </div>
           <nav aria-label="About" className="flex gap-6 text-body-sm font-semibold">
             <a className="text-blue underline underline-offset-4" href={REPO}>

@@ -64,7 +64,7 @@ describe("the timeline is the shipment's (section 1)", () => {
 
 describe("Telegram on the Customers page and on the timeline (UI §6)", () => {
   const link = `https://t.me/dellivery_test_bot?start=${"ab".repeat(32)}`;
-  it("the card: a QR of the start link, the bot's address and the demo line; then that the chat is linked", () => {
+  it("the card: a QR of the start link and the bot's address, with no fine print; then that the chat is linked", () => {
     const html = renderToStaticMarkup(<TelegramCard t={{ link, linked: false }} />);
     expect(html).toContain("Continue on Telegram");
     expect(html).toContain('role="img"');
@@ -73,7 +73,7 @@ describe("Telegram on the Customers page and on the timeline (UI §6)", () => {
     expect(html).toContain(`href="${link}"`);
     expect(html).toContain(">t.me/dellivery_test_bot<");
     expect(html).toContain("press Start");
-    expect(html).toContain("Demo only. Please don&#x27;t use real personal details.");
+    expect(html).not.toContain("Demo only"); // the user's ask, 24 Dec: no fine print
     expect(renderToStaticMarkup(<TelegramCard t={{ link, linked: true }} />)).toContain("on Telegram now");
   });
   it("the timeline shows the customer moving to Telegram", () => {
