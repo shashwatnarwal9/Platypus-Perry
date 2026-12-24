@@ -17,7 +17,7 @@ Updated 24 December 2026: **deployed on Fly, and every gate up to 6 passed.** `h
 
 ## Ready to push
 
-On GitHub, public: everything up to `0a528b6`, pushed by you from GitHub Desktop in three pushes: `bb0df85` (23 Dec, 21:59 IST), `bfc832c` (24 Dec, 00:34 IST) and `0a528b6` (24 Dec, 10:28 IST). GitHub's CI passed on each (16:34 and 19:06 UTC on 23 Dec, 05:01 UTC on 24 Dec). No tag is on GitHub. Waiting for your yes, a fast-forward from there:
+On GitHub, public: everything up to `0a528b6`, pushed by you from GitHub Desktop in three pushes: `bb0df85` (23 Dec, 21:59 IST), `bfc832c` (24 Dec, 00:34 IST) and `0a528b6` (24 Dec, 10:28 IST). GitHub's CI passed on each (16:34 and 19:06 UTC on 23 Dec, 05:01 UTC on 24 Dec). No tag is on GitHub. You'll push these from GitHub Desktop (24 Dec), a fast-forward from there:
 
 - `d8cc035` feat: a Back to queue button, and the Queue tab goes back to the conversation you left.
 - `fecbf87` docs: your fourth ask of 24 Dec, deployed; the 24-hour run restarted again.
@@ -554,5 +554,5 @@ Done 24 December, 00:10 to 00:14 IST (18:40 UTC on the 23rd), when the window he
 
 1. Your yes to push `main` and the tag `v1.0` (Ready to push, above): 7 commits after `0a528b6`, and the tag. Then CI on GitHub. No deploys after the tag unless something is broken.
 2. The 24-hour run (section 19): Machine `2863257a5031e8` started at 06:57:38 UTC on 24 Dec, when the deploy of `2ab8ef6` restarted the run. From 06:59 UTC on 25 Dec, `node scripts/fly-uptime.mjs 2026-12-24T06:57:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes, counting from the start time to the first call and from the last call to now (three minutes there, for a poll due). Each poll counts a call in `tms_rate`, whose rows are never deleted. Baseline at 06:59 UTC on 24 Dec: a call in every minute since 05:19 (101 of 101).
-3. Your answer on the 5 conversations still held on production (4 taken over with your sign-in this morning, 1 by the old Demo access): any desk can hand them back now.
+3. ~~The 5 conversations still held on production~~ Handed back at 07:04 UTC on 24 Dec, at your word, through the console's own route: each answered 200, is with the bot, and has a hand-back in its timeline and the audit log under a desk's name. None is held now. Three of them read Returned: your sign-in confirmed those returns through the desk at 05:11 UTC, and the Needs a person flag had shown over them. The hand-back writes nothing to the TMS.
 4. UI §13: Telegram if you send a bot token (Owed by the user, item 9). The cut Home pieces stay cut.
