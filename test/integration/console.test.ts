@@ -682,7 +682,7 @@ describe("Live tracking (UI §7: the stage counts, one tracker per live shipment
       expect(byId.get(asked.id)).toMatchObject({ display: "waiting", booked: null, waitingYesSince: readBack?.at.toISOString() });
       expect(byId.get(quiet.id)).toMatchObject({ waitingYesSince: null, booked: null });
 
-      expect(r.body.stages).toEqual({ failed: 4, contacted: 4, reminder: 0, replied: 2, confirmed: 1, tms: 1, out: 0, delivered: 0, returned: 0 });
+      expect(r.body.stages).toEqual({ failed: 4, contacted: 4, reminder: 0, called: 0, replied: 2, confirmed: 1, tms: 1, out: 0, delivered: 0, returned: 0 });
 
       const feed = r.body.feed as { conversationId: string; kind: string; detail: { templates?: string[] }; op: { opType: string; body: Record<string, unknown> } | null }[];
       const openers = feed.filter((e) => e.kind === "message_out");

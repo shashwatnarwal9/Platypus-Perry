@@ -4,7 +4,7 @@ For whoever is on call for Dellivery NDR Rescue. Run the `fly` commands from the
 
 Where to look first:
 - `GET /api/health`: the commit, uptime, `database` (`ok` or `error`), `tms_last_contact` (the newest shipment read or TMS write we stored) and whether the LLM is configured. It reads only our database, so it doesn't use TMS calls.
-- `fly logs`: one JSON line per event. `job_error` names a job that threw (`poll`, `outreach`, `sweep`, `due`); `hook_error` a failed eval hook call. Logs carry no names, phone numbers, addresses, message text or keys.
+- `fly logs`: one JSON line per event. `job_error` names a job that threw (`poll`, `outreach`, `sweep`, `due`, `calls`); `hook_error` a failed eval hook call. Logs carry no names, phone numbers, addresses, message text or keys.
 - The console: every conversation's timeline shows each TMS attempt with its HTTP status, key and whether it was a replay.
 
 ## TMS down or slow
@@ -90,6 +90,7 @@ Migrations only add tables and columns, so older code runs on the newer schema. 
 | `WEBHOOK_SECRET` | Set it, then `node scripts/fly-webhook.mjs` to register the new URL with the TMS | The old URL answers 404; the poll still finds every NDR within a minute |
 | `TMS_API_KEY` (live) | Set it, then `node scripts/fly-webhook.mjs`: the webhook belongs to the old tenant | A new key is a new tenant. Open conversations keep writing with the old key, which is stored encrypted, so revoke the old key only after they close |
 | `TELEGRAM_BOT_TOKEN` | @BotFather's `/revoke` gives a new token; `fly secrets set TELEGRAM_BOT_TOKEN=...` | Restart. The app calls `setWebhook` again with the new token, and the old token stops working at once. Linked chats stay linked: the chat ids don't change |
+| `TWILIO_AUTH_TOKEN` | Twilio's console: make a secondary token, promote it; `fly secrets set TWILIO_AUTH_TOKEN=...` | Restart. Callbacks signed with the old token get 403 until the new one is set, so a call in progress may end without its last steps |
 | `APP_ENCRYPTION_KEY` | **Don't**, without a migration | It derives the key that decrypts stored TMS keys and the keyed hashes of phones and AWBs. A new value makes stored keys unreadable, and opt-outs stop matching the customers who sent STOP. A rotation needs a script that re-seals and re-hashes with both values loaded. It isn't written |
 
 ## Telegram
@@ -103,6 +104,34 @@ fly ssh console --app dellivery-ndr-rescue -C "node -e \"fetch('https://api.tele
 - **No Telegram card on the Customers page.** The log says `telegram_setup_failed` with `getMe` (a bad token: revoke and set a new one) or `setWebhook`. Setup runs again every minute.
 - **Messages don't arrive in Telegram.** `telegram_send_failed` gives the status. 403 (the customer blocked the bot) or 400 (a chat Telegram doesn't know): the chat is unlinked, and the web link still works. 401: the token was revoked; set the new one. 429: Telegram's flood limit, and the next run carries on.
 - **Turn it off.** `fly secrets unset TELEGRAM_BOT_TOKEN`. The webhook route goes (404) and the Customers page shows no card. Telegram retries a while, then drops the updates.
+
+## Ring Rescue calls
+
+Ring Rescue calls a customer still silent 30 min after the reminder, once, through Twilio. The secrets:
+
+| Secret | What it is |
+|---|---|
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | The Twilio account. Without both, Ring Rescue says calls are off |
+| `TWILIO_FROM_NUMBER` | The number the calls come from |
+| `VOICE_TEST_TO` | The test person's phone (+91 and ten digits). Read when a call is placed; shown masked, never stored |
+| `VOICE_ALLOWED_NUMBERS` | The only numbers ever dialled, comma-separated. Unset: `VOICE_TEST_TO` alone |
+| `VOICE_TRIAL_UNSIGNED` | `true` on a trial account (below) |
+| `VOICE_PUBLIC_URL` | Only off Fly: where Twilio reaches the app. On Fly it is `https://<FLY_APP_NAME>.fly.dev` |
+
+Stage them, then deploy, so the Machine restarts once: `fly secrets set --stage TWILIO_ACCOUNT_SID=... TWILIO_AUTH_TOKEN=... TWILIO_FROM_NUMBER=... VOICE_TEST_TO=... VOICE_TRIAL_UNSIGNED=true`. Type them in your own shell; they never go in a file.
+
+There is no webhook to set up in Twilio's console: each call carries its URLs.
+
+- `POST /api/voice/answer?call=<id>&t=<token>`: the TwiML when the customer answers, the opener and the menu.
+- `POST /api/voice/gather?call=<id>&t=<token>&step=<n>`: each key, and each silence. A replay of the same step gets the same TwiML and acts once.
+- `POST /api/voice/status?call=<id>`: Twilio's status callback. The final one ends the call once.
+
+Every request must carry Twilio's signature (`X-Twilio-Signature`, HMAC-SHA1 of the URL and the sorted parameters with the auth token); anything else gets 403 and the log says `voice_rejected`. A trial account sends its TwiML fetches unsigned, through Twilio's proxy: with `VOICE_TRIAL_UNSIGNED=true` an unsigned answer or gather passes only with the call's own token and the call's and account's ids. The status callback is always signed.
+
+- **A call didn't go out.** The log says `call_failed` with Twilio's error, phone numbers removed, and the conversation goes to the desk. A trial account dials only verified numbers. A sandbox parcel is never dialled: it stays queued as "Sandbox: not dialled". A real customer waits for 10:00 to 19:00 IST.
+- **Calls go out but nothing moves on Ring Rescue.** Twilio can't reach the app, or its signature fails. Look for `voice_rejected`; after rotating the auth token, set the new one here too.
+- **Try it locally.** `cloudflared tunnel --url http://localhost:8080` gives a temporary https URL. Start the app with `VOICE_PUBLIC_URL` set to it (and `VOICE_TRIAL_UNSIGNED=true` on a trial), add a test person, then stop the tunnel.
+- **Turn it off.** `fly secrets unset TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN`. Ring Rescue says calls are off and nothing is dialled. Conversations carry on as before: the reminder, then the desk.
 
 ## Turn outreach off
 

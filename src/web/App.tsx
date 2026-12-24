@@ -1,7 +1,7 @@
 // Routes (UI §7). Home, the customer chat and the tracking page stand alone; the console needs no sign-in (the server
 // makes a desk session on the first call) and shares the top bar and the live feed. Each console page belongs to a
-// mode picked on Home (lib/mode.ts); another mode's page offers the switch. Metrics (Recharts), Brands (the templates)
-// and /ui load on demand to keep the first load small (UI §11).
+// mode picked on Home (lib/mode.ts); another mode's page offers the switch. Metrics (Recharts), Brands (the templates),
+// Ring Rescue and /ui load on demand to keep the first load small (UI §11).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect } from "react";
 import { ErrorState, Loading } from "./components/states";
@@ -22,6 +22,7 @@ import { Track } from "./pages/track";
 
 const Metrics = lazy(() => import("./pages/metrics"));
 const Brands = lazy(() => import("./pages/brands"));
+const RingRescue = lazy(() => import("./pages/ring-rescue"));
 const UiPreview = lazy(() => import("./pages/ui"));
 export interface Me {
   email: string; // the desk's name: "Desk 3FA2"
@@ -69,6 +70,8 @@ function Console({ path }: { path: string }) {
               <Customers />
             ) : path === "/queue" ? (
               <Queue />
+            ) : path === "/calls" ? (
+              <RingRescue />
             ) : path === "/live" ? (
               <Live />
             ) : path === "/metrics" ? (

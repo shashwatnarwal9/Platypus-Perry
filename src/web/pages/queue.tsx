@@ -2,7 +2,7 @@
 // needs-a-person first. Virtualised for 2,000 rows (UI §11). Arrow keys move, Enter opens, T takes over.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Globe, Search, Send, X } from "lucide-react";
+import { Globe, Phone, Search, Send, X } from "lucide-react";
 import * as React from "react";
 import { DISPLAY_LABEL, LANG_LABEL, type QueueRow, REASON_LABEL, SOURCE_LABEL } from "../../core/view";
 import { Empty, ErrorState, Loading } from "../components/states";
@@ -23,7 +23,7 @@ interface QueueRes {
 const FILTERS = ["phase", "reason", "brand", "lang", "source", "channel"] as const;
 type Filter = (typeof FILTERS)[number];
 const LABEL: Record<Filter, string> = { phase: "Phase", reason: "Reason", brand: "Brand", lang: "Language", source: "Source", channel: "Channel" };
-const CHANNELS: Record<string, string> = { web: "Web", telegram: "Telegram" };
+const CHANNELS: Record<string, string> = { web: "Web", telegram: "Telegram", phone: "Phone" };
 // A cell too narrow for its text fades out at the edge: one line, never "…" (UI §8).
 const FADE = "overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,black_85%,transparent)]";
 const PHASES = Object.fromEntries(Object.entries(DISPLAY_LABEL).filter(([k]) => k !== "closed"));
@@ -178,7 +178,7 @@ function Rows({ rows, filtered, onTakeOver }: { rows: QueueRow[]; filtered: bool
         <thead className="sticky top-0 z-10 bg-surface-sunken">
           <tr className="h-10 border-b-2 border-ink">
             {COLS.map(([h, w]) => (
-              <th key={h} scope="col" className={cn("whitespace-nowrap px-3 text-left font-label text-label-caps text-muted uppercase", w.split(" ").slice(1).join(" "))}>
+              <th key={h} scope="col" className={cn("whitespace-nowrap px-3 text-left font-label text-label-caps text-muted uppercase", w.split(" ").slice(1).join(" "), !w && FADE)}>
                 {h}
               </th>
             ))}
@@ -219,7 +219,10 @@ function Rows({ rows, filtered, onTakeOver }: { rows: QueueRow[]; filtered: bool
                   <PhaseTag phase={r.phase} />
                 </td>
                 <td className="overflow-hidden px-3" title={r.last?.text}>
-                  <div className={FADE}>{r.last?.text ?? "—"}</div>
+                  <div className={FADE}>
+                    {person && r.needsHumanReason && <span className="font-semibold text-red">{r.needsHumanReason.replaceAll("_", " ")} · </span>}
+                    {r.last?.text ?? "—"}
+                  </div>
                 </td>
                 <td className="px-3">
                   <span className="flex items-center gap-2 whitespace-nowrap">
@@ -230,7 +233,15 @@ function Rows({ rows, filtered, onTakeOver }: { rows: QueueRow[]; filtered: bool
                 </td>
                 <td className="px-3 text-right tabular-nums">{r.attempt}</td>
                 <td className="whitespace-nowrap px-3 text-right tabular-nums">{r.cod > 0 ? rupees(r.cod) : "Prepaid"}</td>
-                <td className="px-3 text-center">{r.channel === "telegram" ? <Send className="inline size-4 text-blue" strokeWidth={1.75} aria-label="Telegram" /> : <Globe className="inline size-4" strokeWidth={1.75} aria-label="Web chat" />}</td>
+                <td className="px-3 text-center">
+                  {r.channel === "phone" ? (
+                    <Phone className="inline size-4 text-blue" strokeWidth={1.75} aria-label="Phone call" />
+                  ) : r.channel === "telegram" ? (
+                    <Send className="inline size-4 text-blue" strokeWidth={1.75} aria-label="Telegram" />
+                  ) : (
+                    <Globe className="inline size-4" strokeWidth={1.75} aria-label="Web chat" />
+                  )}
+                </td>
               </tr>
             );
           })}

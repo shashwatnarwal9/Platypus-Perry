@@ -4,7 +4,7 @@
 // TMS calls made from here.
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { getSignedCookie, setSignedCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
@@ -16,11 +16,12 @@ import { computeMetrics, type MetricRow } from "../core/metrics.js";
 import type { OpType } from "../core/policy.js";
 import { istDate } from "../core/slots.js";
 import { addressText, promiseGuard } from "../core/templates.js";
-import { type ConversationView, display, type HomeView, LANDED, type LiveFeedItem, type LiveRow, type LiveView, type QueueRow, RTO_REASONS, type Source, stageCounts, trackerSteps } from "../core/view.js";
+import { CALL_STEPS, type ConversationView, display, type HomeView, LANDED, type LiveFeedItem, type LiveRow, type LiveView, type QueueRow, RTO_REASONS, type Source, stageCounts, trackerSteps } from "../core/view.js";
 import { BrandConfig, withDefaults } from "./brands.js";
+import { addTestPerson, callFigures, callNow, callsView, testCallInProgress, type VoiceCfg } from "./calls.js";
 import { chatToken, telegramStart } from "./crypto.js";
 import type { OutreachMode } from "./feed.js";
-import { claimNdr, deskMessage, deskWrite, type EngineDeps, handBack, startConversation, takeOver } from "./engine.js";
+import { claimNdr, deskMessage, deskWrite, type EngineDeps, handBack, PHONE_DESK, startConversation, takeOver } from "./engine.js";
 import { log, maskPhones } from "./log.js";
 import { auditLog, brandConfigs, conversations, llmCalls, messages, ndrs, shipments, tenants, timelineEvents, tmsOperations } from "./schema.js";
 
@@ -35,6 +36,7 @@ export interface ConsoleOpts {
   outreachMode?: OutreachMode | undefined; // which live NDRs are eligible (metrics)
   usdInr?: number | undefined; // USD_INR (section 17): the paid LLM figure's dollar rate
   telegram?: { readonly username: string | null } | undefined; // the bot, once it answers: the Customers page's start link
+  voice?: VoiceCfg | undefined; // Ring Rescue: Twilio's settings; without them the tab says calls are off
 }
 interface Session {
   email: string; // the audit log's actor: "Desk 3FA2"
@@ -141,7 +143,8 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const res = await db.execute(sql`
       select n.ndr_id, n.awb, n.data, n.contacted_at, c.id, c.phase, c.needs_human, c.needs_human_reason, c.outcome, c.language,
              c.source, c.control_by, c.ctx -> 'facts' ->> 'status' as status, c.ctx -> 'facts' ->> 'paymentMode' as payment_mode,
-             c.telegram_chat_id is not null as telegram, m.author, m.text, m.understood ->> 'gloss_en' as gloss, m.at
+             c.telegram_chat_id is not null as telegram, m.author, m.text, m.understood ->> 'gloss_en' as gloss, m.at,
+             exists (select 1 from calls k where k.conversation_id = c.id and k.dialled_at is not null) as phoned
       from ndrs n
       join tenants t on t.id = n.tenant_id
       -- The newest conversation, superseded or not: a restart of this NDR is newer than what it replaced, and an NDR
@@ -175,7 +178,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
         attempt: n.attempt_no,
         cod: prepaid ? 0 : n.cod_amount,
         source: ((r.source as Source | null) ?? "live") as Source,
-        channel: r.telegram ? "telegram" : "web",
+        channel: r.phoned ? "phone" : r.telegram ? "telegram" : "web",
         controlBy: (r.control_by as string | null) ?? null,
         flags: {
           late30: !contacted && now - failedAt > 30 * 60_000,
@@ -184,9 +187,10 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       } satisfies QueueRow;
     });
   }
-  // Section 12's order: needs a human, then second attempts, then higher COD, then oldest.
-  const order = (a: QueueRow, b: QueueRow) =>
-    Number(b.phase === "needs_person") - Number(a.phase === "needs_person") || Number(b.attempt >= 2) - Number(a.attempt >= 2) || b.cod - a.cod || a.failedAt.localeCompare(b.failedAt);
+  // Section 12's order: needs a human, then second attempts, then higher COD, then oldest. A customer who pressed 3 on
+  // Ring Rescue's call was told the team will contact them shortly: first of all.
+  const urgent = (r: QueueRow) => (r.phase === "needs_person" ? (r.needsHumanReason === PHONE_DESK ? 2 : 1) : 0);
+  const order = (a: QueueRow, b: QueueRow) => urgent(b) - urgent(a) || Number(b.attempt >= 2) - Number(a.attempt >= 2) || b.cod - a.cod || a.failedAt.localeCompare(b.failedAt);
 
   api.get("/queue", async (c) => {
     const q = c.req.query();
@@ -363,23 +367,62 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   });
 
   // ---- test parcels (the Customers page) ----------------------------------------------------------------------
-  api.post("/try", async (c) => {
-    const body = TryBody.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return err(400, "BAD_REQUEST", "Pick a reason and a language.");
+  // A sandbox NDR on the console's own TMS account, started: the Customers page's test parcels and Ring Rescue's test
+  // person. The conversation's id, or the error to send.
+  async function testParcel(reason: (typeof REASONS)[number], language: Lang): Promise<string | Response> {
     const tenant = o.liveTenantId ? await engine.tenant(o.liveTenantId) : undefined;
     if (!tenant) return err(503, "NO_TMS", "Test parcels need the console's TMS key (TMS_API_KEY).");
     const tms = engine.tms(tenant);
     const deadline = engine.now().getTime() + 20_000;
-    const { reason, language } = body.data;
     const made = await tms.sandboxNdr({ reason_code: reason, language, customer_name: TRY_NAME[language] }, { deadline });
     if (!made.ok) return err(503, "TMS_UNAVAILABLE", "The TMS didn't make a test parcel. Try again.");
     if (!(await claimNdr(engine, tenant, made.body))) return err(503, "TMS_UNAVAILABLE", "The test parcel couldn't start. Try again.");
     const shipment = await tms.shipment(made.body.awb, { deadline });
     if (!shipment.ok) return err(503, "TMS_UNAVAILABLE", "The TMS didn't answer. Try again.");
     const s = await startConversation(engine, tenant, made.body.awb, "demo", { item: made.body, shipment: shipment.body });
-    if (!s.ok) return err(503, "TMS_UNAVAILABLE", "The test parcel couldn't start. Try again.");
-    log("try_it", { conversation_id: s.conversationId, reason, lang: language });
-    return c.json({ id: s.conversationId, token: chatToken(s.conversationId) });
+    return s.ok ? s.conversationId : err(503, "TMS_UNAVAILABLE", "The test parcel couldn't start. Try again.");
+  }
+  api.post("/try", async (c) => {
+    const body = TryBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return err(400, "BAD_REQUEST", "Pick a reason and a language.");
+    const { reason, language } = body.data;
+    const id = await testParcel(reason, language);
+    if (typeof id !== "string") return id;
+    log("try_it", { conversation_id: id, reason, lang: language });
+    return c.json({ id, token: chatToken(id) });
+  });
+
+  // ---- Ring Rescue (the calls brief): the call queue, Call now, and the test person ---------------------------------
+  // The test person is a fresh sandbox parcel (Not reachable, Hindi) whose call goes to VOICE_TEST_TO, read when it
+  // dials. Fast timing: the reminder 30 s after the opener, the call 30 s after the reminder. Call at: HH:MM IST.
+  const TestPerson = z.object({ fast: z.boolean().default(true), at: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u).nullable().optional() });
+  const noCalls = () => err(503, "NO_CALLS", "Calls are off: they need Twilio's settings (see the runbook).");
+  api.get("/calls", async (c) => c.json(await callsView(engine, o.voice, DESK_SOURCES, shortName)));
+  api.post("/calls/test-person", async (c) => {
+    const v = o.voice;
+    if (!v) return noCalls();
+    if (!v.testTo()) return err(503, "NO_TEST_NUMBER", "The test person needs VOICE_TEST_TO.");
+    const body = TestPerson.safeParse(await c.req.json().catch(() => ({})));
+    if (!body.success) return err(400, "BAD_REQUEST", "Call at takes a time like 18:30.");
+    if (await testCallInProgress(engine)) return err(409, "IN_A_CALL", "The test person is in a call now.");
+    const id = await testParcel("CUSTOMER_NOT_REACHABLE", "hi");
+    if (typeof id !== "string") return id;
+    const at = body.data.at ?? null;
+    const row = await addTestPerson(engine, id, { fast: body.data.fast, at });
+    await audit(c.get("who").email, "test_person", id, { fast: body.data.fast, at });
+    log("test_person", { conversation_id: id, call_id: row?.id, fast: body.data.fast, at });
+    return c.json({ id: row?.id, conversationId: id });
+  });
+  api.post("/calls/:id/now", async (c) => {
+    const v = o.voice;
+    if (!v) return noCalls();
+    const id = c.req.param("id");
+    if (!z.uuid().safeParse(id).success) return err(404, "NOT_FOUND", "No such call.");
+    const who = c.get("who").email;
+    const r = await callNow(engine, v, id, who);
+    if (!r.ok) return err(r.status, r.status === 404 ? "NOT_FOUND" : "CANNOT_CALL", r.reason);
+    await audit(who, "call_now", r.conversationId, { call_id: id });
+    return c.json({ ok: true });
   });
 
   // ---- brands (section 13): the console's own TMS account's brands, editable in the console and audited -------------
@@ -456,7 +499,8 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       .select({ p: sql<number>`coalesce(sum(${llmCalls.promptTokens}), 0)`, c: sql<number>`coalesce(sum(${llmCalls.completionTokens}), 0)` })
       .from(llmCalls)
       .where(inArray(llmCalls.conversationId, rows.length > 0 ? rows.flatMap((r) => (r.id ? [r.id] : [])) : ["00000000-0000-0000-0000-000000000000"]));
-    return { sources, days, ...computeMetrics(rows, { goLive: goLive.toISOString(), now: now.toISOString(), mode: o.outreachMode ?? "fresh", promptTokens: Number(tokens[0]?.p ?? 0), completionTokens: Number(tokens[0]?.c ?? 0), usdInr: o.usdInr }) };
+    const calls = await callFigures(engine, sources, since);
+    return { sources, days, calls, ...computeMetrics(rows, { goLive: goLive.toISOString(), now: now.toISOString(), mode: o.outreachMode ?? "fresh", promptTokens: Number(tokens[0]?.p ?? 0), completionTokens: Number(tokens[0]?.c ?? 0), usdInr: o.usdInr }) };
   }
   // One row per NDR in scope: when it failed, when we first wrote, the writes that landed, messages sent, desk time.
   async function metricRows(sources: Source[], since: Date): Promise<MetricRow[]> {
@@ -520,9 +564,14 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
         .groupBy(messages.conversationId),
       db.select().from(tmsOperations).where(inArray(tmsOperations.conversationId, ids.length > 0 ? ids : none)).orderBy(asc(tmsOperations.createdAt)),
       db
-        .select({ conversationId: timelineEvents.conversationId, kind: timelineEvents.kind, detail: timelineEvents.detail })
+        .select({ conversationId: timelineEvents.conversationId, kind: timelineEvents.kind, detail: timelineEvents.detail, at: timelineEvents.at })
         .from(timelineEvents)
-        .where(and(inArray(timelineEvents.conversationId, ids.length > 0 ? ids : none), eq(timelineEvents.kind, "tms_attempt"), sql`${timelineEvents.detail} ->> 'replayed' = 'true'`)),
+        .where(
+          and(
+            inArray(timelineEvents.conversationId, ids.length > 0 ? ids : none),
+            or(and(eq(timelineEvents.kind, "tms_attempt"), sql`${timelineEvents.detail} ->> 'replayed' = 'true'`), inArray(timelineEvents.kind, CALL_STEPS)),
+          ),
+        ),
       db.select({ tenantId: shipments.tenantId, awb: shipments.awb, state: shipments.state }).from(shipments).where(inArray(shipments.awb, top.length > 0 ? top.map((r) => r.awb) : ["-"])),
       // The feed: openers, replies, handoffs, the TMS's answers, replays and opt-outs. Read-backs and replies stay out.
       db.execute(sql`
@@ -550,7 +599,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
         nextActionAt: iso(cv.nextActionAt),
         reminderSentAt: iso(cv.reminderSentAt),
         thread: [...(m?.opener ? [{ author: "bot" as const, at: iso(m.opener) ?? "" }] : []), ...(m?.reply ? [{ author: "customer" as const, at: iso(m.reply) ?? "" }] : [])],
-        timeline: replays.filter((e) => e.conversationId === cv.id).map((e) => ({ kind: e.kind, detail: e.detail as Record<string, unknown> })),
+        timeline: replays.filter((e) => e.conversationId === cv.id).map((e) => ({ kind: e.kind, detail: e.detail as Record<string, unknown>, at: iso(e.at) ?? "" })),
         ops: mine.map((o) => ({ id: o.id, opType: o.opType as OpType, status: o.status, createdAt: iso(o.createdAt) ?? "", updatedAt: iso(o.updatedAt) ?? "" })),
         shipment: ((ship?.state as { timeline?: { event: string; at: string }[] } | undefined)?.timeline ?? []).map((e) => ({ event: e.event, at: e.at })),
       });

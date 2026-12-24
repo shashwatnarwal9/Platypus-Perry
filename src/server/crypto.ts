@@ -8,7 +8,7 @@ function derive(purpose: string): Buffer {
   return Buffer.from(hkdfSync("sha256", secret, "", purpose, 32));
 }
 
-export const hash = (kind: "tms-key" | "phone" | "awb" | "chat" | "telegram", value: string) => createHmac("sha256", derive("hash")).update(`${kind}:${value}`).digest("hex");
+export const hash = (kind: "tms-key" | "phone" | "awb" | "chat" | "telegram" | "call", value: string) => createHmac("sha256", derive("hash")).update(`${kind}:${value}`).digest("hex");
 
 export function seal(plain: string): string {
   const iv = randomBytes(12);

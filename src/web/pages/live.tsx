@@ -148,6 +148,10 @@ function Stages({ v }: { v: LiveView }) {
             <div className="font-number text-number-md tabular-nums">{s.reminder}</div>
             <div className="whitespace-nowrap text-body-sm">Reminder sent</div>
           </li>
+          <li>
+            <div className="font-number text-number-md tabular-nums">{s.called}</div>
+            <div className="whitespace-nowrap text-body-sm">Called</div>
+          </li>
         </ul>
       </div>
     </section>

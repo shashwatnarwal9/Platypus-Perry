@@ -48,6 +48,7 @@ export function useLiveUpdates(qc: QueryClient, on: boolean) {
       void qc.invalidateQueries({ queryKey: ["queue"] });
       void qc.invalidateQueries({ queryKey: ["live"] });
       void qc.invalidateQueries({ queryKey: ["metrics"] });
+      void qc.invalidateQueries({ queryKey: ["calls"] }); // Ring Rescue: the calls table notifies too (migration 0007)
       for (const id of ids) void qc.invalidateQueries({ queryKey: ["conv", id] });
       // A customer's chat and tracking open in the console (the Customers page) go by token, not id: refetch whichever is open.
       void qc.invalidateQueries({ queryKey: ["chat"] });

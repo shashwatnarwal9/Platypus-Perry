@@ -239,6 +239,45 @@ const T = {
     ta: "உங்கள் ஆர்டர் {day} {slot} டெலிவரி செய்யப்படும்.",
   },
   "done.address": { en: "The address is updated.", hinglish: "Address update ho gaya hai.", hi: "पता अपडेट हो गया है।", ta: "முகவரி புதுப்பிக்கப்பட்டது." },
+
+  // Ring Rescue (the calls brief): the phone call to a customer who hasn't replied. The opener's first two pieces,
+  // then a keypad menu from the chat's own slots; Hinglish customers hear the Hindi lines, spoken by a Hindi voice.
+  "call.key1": { en: "For {day}, in the {slot}, press 1.", hinglish: "{day} ko {slot} ke liye 1 dabaiye.", hi: "{day} की {slot} के लिए 1 दबाइए।", ta: "{day} {slot} என்றால் 1 அழுத்துங்கள்." },
+  "call.key2": { en: "For {day}, in the {slot}, press 2.", hinglish: "{day} ko {slot} ke liye 2 dabaiye.", hi: "{day} की {slot} के लिए 2 दबाइए।", ta: "{day} {slot} என்றால் 2 அழுத்துங்கள்." },
+  "call.key3": { en: "To talk to our team, press 3.", hinglish: "Hamari team se baat karne ke liye 3 dabaiye.", hi: "हमारी टीम से बात करने के लिए 3 दबाइए।", ta: "எங்கள் குழுவுடன் பேச 3 அழுத்துங்கள்." },
+  "call.key9": {
+    en: "To stop all messages and calls, press 9.",
+    hinglish: "Saare message aur call band karne ke liye 9 dabaiye.",
+    hi: "सभी संदेश और कॉल बंद करने के लिए 9 दबाइए।",
+    ta: "எல்லா செய்திகளையும் அழைப்புகளையும் நிறுத்த 9 அழுத்துங்கள்.",
+  },
+  "call.confirm": { en: "To confirm, press 1.", hinglish: "Confirm karne ke liye 1 dabaiye.", hi: "पुष्टि करने के लिए 1 दबाइए।", ta: "உறுதிசெய்ய 1 அழுத்துங்கள்." },
+  "call.thanks": { en: "Thank you, goodbye.", hinglish: "Dhanyavaad, namaste.", hi: "धन्यवाद, नमस्ते।", ta: "நன்றி, வணக்கம்." },
+  "call.saving": {
+    en: "We're saving it now, and we'll send you a message to confirm.",
+    hinglish: "Hum ise abhi save kar rahe hain, aur confirm karne ke liye aapko message bhejenge.",
+    hi: "हम इसे अभी सेव कर रहे हैं, और पुष्टि के लिए आपको संदेश भेजेंगे।",
+    ta: "இதை இப்போது சேமிக்கிறோம்; உறுதிசெய்ய உங்களுக்குச் செய்தி அனுப்புவோம்.",
+  },
+  "call.team": { en: "Our team will contact you shortly.", hinglish: "Hamari team jald hi aapse sampark karegi.", hi: "हमारी टीम जल्द ही आपसे संपर्क करेगी।", ta: "எங்கள் குழு விரைவில் உங்களைத் தொடர்புகொள்ளும்." },
+  "call.stopped": {
+    en: "Understood. We won't message or call you again.",
+    hinglish: "Ji, ab hum aapko na message karenge, na call.",
+    hi: "जी, अब हम आपको न संदेश भेजेंगे, न कॉल करेंगे।",
+    ta: "சரி, இனி உங்களுக்குச் செய்தியோ அழைப்போ வராது.",
+  },
+  "call.nokey": {
+    en: "We didn't get a choice. We'll message you instead.",
+    hinglish: "Humein koi choice nahi mili. Hum aapko message karenge.",
+    hi: "हमें कोई विकल्प नहीं मिला। हम आपको संदेश भेजेंगे।",
+    ta: "உங்கள் தேர்வு கிடைக்கவில்லை. உங்களுக்குச் செய்தி அனுப்புவோம்.",
+  },
+  "call.failed": {
+    en: "Sorry, we couldn't save this. Our team will contact you shortly.",
+    hinglish: "Maaf kijiye, hum ise save nahi kar paaye. Hamari team jald hi aapse sampark karegi.",
+    hi: "क्षमा कीजिए, हम इसे सेव नहीं कर पाए। हमारी टीम जल्द ही आपसे संपर्क करेगी।",
+    ta: "மன்னிக்கவும், இதைச் சேமிக்க முடியவில்லை. எங்கள் குழு விரைவில் உங்களைத் தொடர்புகொள்ளும்.",
+  },
   "done.paylink": {
     en: "You can pay ₹{amount} here: {link}",
     hinglish: "₹{amount} yahan pay kar sakte hain: {link}",

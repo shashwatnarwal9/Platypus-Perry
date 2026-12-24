@@ -9,7 +9,7 @@ const states = (v: ConversationView) => Object.fromEntries(trackerSteps(v).map((
 describe("tracker steps (UI §6)", () => {
   it("a fresh NDR: failed is done with its time, the rest to do", () => {
     const steps = trackerSteps(view());
-    expect(steps.map((s) => s.label)).toEqual(["Failed", "Contacted", "Reminder", "Replied", "Confirmed", "In TMS", "Out", "Delivered"]);
+    expect(steps.map((s) => s.label)).toEqual(["Failed", "Contacted", "Reminder", "Called", "Replied", "Confirmed", "In TMS", "Out", "Delivered"]);
     expect(steps[0]).toMatchObject({ state: "done", at: at(-30) });
     expect(steps.slice(1).every((s) => s.state === "todo")).toBe(true);
   });
@@ -17,7 +17,7 @@ describe("tracker steps (UI §6)", () => {
   it("every done step has its time; a reply before any reminder skips the reminder", () => {
     const v = view({ thread: [msg(1, "bot", 1), msg(2, "customer", 5), msg(3, "bot", 6), msg(4, "customer", 8)], ops: [op("o1", "reattempt", "done", 8)] });
     const steps = trackerSteps(v);
-    expect(states(v)).toEqual({ failed: "done", contacted: "done", reminder: "skipped", replied: "done", confirmed: "done", tms: "done", out: "todo", end: "todo" });
+    expect(states(v)).toEqual({ failed: "done", contacted: "done", reminder: "skipped", called: "skipped", replied: "done", confirmed: "done", tms: "done", out: "todo", end: "todo" });
     for (const s of steps.filter((x) => x.state === "done")) expect(s.at).toBeTruthy();
     expect(steps.find((s) => s.key === "tms")?.at).toBe(at(9));
   });
@@ -28,6 +28,19 @@ describe("tracker steps (UI §6)", () => {
     expect(trackerSteps(sent).find((s) => s.key === "reminder")).toMatchObject({ state: "done", at: at(61) });
     // The timeline is the shipment's: an older conversation's reminder on it isn't this conversation's.
     expect(states(view({ thread: [msg(1, "bot", 1)], timeline: [ev(1, "reminder", -100)], nextActionAt: at(61) })).reminder).toBe("current");
+  });
+
+  it("Called (Ring Rescue): due at its time, done when answered, a problem with no answer, skipped when not needed; a key pressed is a reply", () => {
+    const reminded = { thread: [msg(1, "bot", 1), msg(2, "bot", 61)], reminderSentAt: at(61) };
+    const queued = ev(1, "call_queued", 61, { call_id: "k1", due: at(91) });
+    const step = (v: ConversationView) => trackerSteps(v).find((s) => s.key === "called");
+    expect(step(view({ ...reminded, timeline: [queued] }))).toMatchObject({ state: "current", at: at(91) });
+    const answered = view({ ...reminded, timeline: [queued, ev(2, "call_answered", 92), ev(3, "call_key", 93, { key: "1" })] });
+    expect(step(answered)).toMatchObject({ state: "done", at: at(92) });
+    expect(trackerSteps(answered).find((s) => s.key === "replied")).toMatchObject({ state: "done", at: at(93) });
+    expect(states(view({ ...reminded, timeline: [queued, ev(2, "call_ended", 92, { outcome: "no_answer" })] })).called).toBe("problem");
+    expect(states(view({ ...reminded, timeline: [queued, ev(2, "call_cancelled", 70, { reason: "replied" })] })).called).toBe("skipped");
+    expect(states(view(reminded)).called).toBe("todo"); // calls off, or none queued yet
   });
 
   it("In TMS is in progress while a write is pending, and a problem when it failed", () => {

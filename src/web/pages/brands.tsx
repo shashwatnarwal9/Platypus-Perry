@@ -80,6 +80,7 @@ const FIELDS: [keyof BrandRules, string, (v: unknown) => string][] = [
   ["actions", "", String],
   ["reminderAfterMin", "Reminder after", mins],
   ["handoffAfterMin", "Hand to desk after", mins],
+  ["callAfterMin", "Call after", mins],
   ["deskContact", "", String],
 ];
 // An audit entry's changes ({field: [before, after]}) as sentences, in the editor's order.
@@ -252,6 +253,7 @@ function Editor({ row }: { row: Row }) {
                 [
                   ["reminderAfterMin", "Reminder after", "No reply to the opener: one reminder after this long."],
                   ["handoffAfterMin", "Hand to desk after", "Still no reply after the reminder: the desk gets it after this long."],
+                  ["callAfterMin", "Call after", "Still no reply after the reminder: Ring Rescue calls once, between 10:00 and 19:00 IST. Before the hand-off."],
                 ] as const
               ).map(([k, label, hint]) => (
                 <div key={k} className="flex flex-col gap-1.5">

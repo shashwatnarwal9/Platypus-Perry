@@ -6,7 +6,7 @@ import { cn } from "../lib/utils";
 import { when } from "../lib/time";
 import { ReplayedChip } from "./tags";
 
-function Dot({ state, returned = false }: { state: Step["state"]; returned?: boolean }) {
+export function Dot({ state, returned = false }: { state: Step["state"]; returned?: boolean }) {
   const base = "relative z-10 grid size-6 shrink-0 place-items-center rounded-full border-2 bg-surface-card";
   if (state === "done")
     return (

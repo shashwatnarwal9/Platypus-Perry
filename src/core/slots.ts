@@ -11,6 +11,13 @@ export const istDate = (now: Date, plusDays = 0) => new Date(now.getTime() + IST
 export const istTime = (now: Date) => new Date(now.getTime() + IST_MS).toISOString().slice(11, 16);
 // The TMS may still say REATTEMPT_SCHEDULED once the day has gone (Gate 6 confirmation passes): that booking is no
 // booking, wherever it is read. Today's still stands.
+// Ring Rescue's calling hours, 10:00 to 19:00 IST, and when they next open. The server dials by it; the console's chip
+// shows it from its own ticking clock.
+export const callingOpen = (now: Date) => istTime(now) >= "10:00" && istTime(now) < "19:00";
+export function callingHours(now: Date): { open: boolean; next: string | null } {
+  if (callingOpen(now)) return { open: true, next: null };
+  return { open: false, next: new Date(`${istDate(now, istTime(now) < "10:00" ? 0 : 1)}T10:00:00+05:30`).toISOString() };
+}
 export const upcoming = <T extends { date: string }>(na: T | null | undefined, now: Date): T | null => (na && na.date >= istDate(now) ? na : null);
 
 export function slotProblem(date: string, slot: string, now: Date, lastCall = LAST_CALL): "BAD_DATE" | "SUNDAY" | "BAD_SLOT" | "SLOT_OVER" | null {

@@ -12,16 +12,18 @@ export interface BrandRules {
   actions: Record<Action, boolean>;
   reminderAfterMin: number;
   handoffAfterMin: number;
+  callAfterMin: number; // Ring Rescue: still silent this long after the reminder, one phone call
   deskContact: Partial<Record<Lang, string>>; // a language left out gets the template's "reply HELP" line
 }
 
-export const defaultRules = (brand: string, delays: { reminderAfterMin: number; handoffAfterMin: number }): BrandRules => ({
+export const defaultRules = (brand: string, delays: { reminderAfterMin: number; handoffAfterMin: number; callAfterMin?: number | undefined }): BrandRules => ({
   displayName: brand,
   tone: "warm",
   languages: [...LANGS],
   actions: { reattempt: true, address: true, prepaid: true, rto: true },
   reminderAfterMin: delays.reminderAfterMin,
   handoffAfterMin: delays.handoffAfterMin,
+  callAfterMin: delays.callAfterMin ?? 30,
   deskContact: {},
 });
 

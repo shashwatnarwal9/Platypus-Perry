@@ -16,6 +16,7 @@ export const MODES: Record<Mode, { label: string; nav: Tab[] }> = {
     label: "Desk team",
     nav: [
       { to: "/queue", label: "Queue", also: ["/c/"] },
+      { to: "/calls", label: "Ring Rescue" },
       { to: "/live", label: "Live tracking" },
     ],
   },

@@ -2,11 +2,14 @@
 // the hooks app, on one frozen clock that moves only when a test (or the TMS client's sleep) moves it.
 import { createApp, tenantFor, wire } from "../../src/server/app.js";
 import type { Db } from "../../src/server/db.js";
+import { runCalls, type VoiceCfg } from "../../src/server/calls.js";
 import { type EngineCfg, resumeProposal, runDue } from "../../src/server/engine.js";
 import type { LlmReader } from "../../src/server/llm.js";
 import type { Telegram } from "../../src/server/telegram.js";
+import { twilioSignature } from "../../src/server/voice.js";
 import { startMockTms } from "../mock-tms/server.js";
 import { testDb } from "./db.js";
+import { mockVoice, TEST_TO } from "./voice.js";
 
 export const WEBHOOK_SECRET = "world-webhook-secret-0123456789";
 const json = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -15,7 +18,7 @@ export type Reply = { status: number; body: { conversation_id?: string; messages
 
 export const SESSION_SECRET = "test-session-secret-0123456789abcdef";
 
-export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm?: LlmReader | null | ((db: Db, now: () => Date) => LlmReader | null); cfg?: Partial<EngineCfg>; webRoot?: string; sessionSecret?: string; telegram?: Telegram }) {
+export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm?: LlmReader | null | ((db: Db, now: () => Date) => LlmReader | null); cfg?: Partial<EngineCfg>; webRoot?: string; sessionSecret?: string; telegram?: Telegram; voice?: { allowed?: string[]; unsignedTwiml?: boolean } }) {
   let clock = Date.parse(o.at);
   const now = () => new Date(clock);
   const t = await testDb();
@@ -24,7 +27,12 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
     clock += ms;
   };
   const llm = typeof o.llm === "function" ? o.llm(t.db, now) : (o.llm ?? null);
-  const engine = wire({ db: t.db, tmsUrl: mock.url, llm, cfg: { ...CFG, ...o.cfg }, owner: "test", now, sleep });
+  // Ring Rescue: calls are on with a provider (the mock here), 30 min after the reminder.
+  const provider = o.voice ? mockVoice() : null;
+  const engine = wire({ db: t.db, tmsUrl: mock.url, llm, cfg: { ...CFG, ...(provider ? { callAfterMin: 30 } : {}), ...o.cfg }, owner: "test", now, sleep });
+  const voice: VoiceCfg | undefined = provider
+    ? { provider, publicUrl: "https://calls.test", testTo: () => TEST_TO, allowed: () => new Set([TEST_TO, ...(o.voice?.allowed ?? [])]), unsignedTwiml: o.voice?.unsignedTwiml ?? false }
+    : undefined;
   // The console's own TMS tenant (TMS_API_KEY in production): test parcels are its sandbox NDRs.
   const liveKey = mock.addTenant();
   let rung = 0; // doorbell rings
@@ -38,10 +46,11 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
     startedAt: new Date(),
     webhookSecret: WEBHOOK_SECRET,
     ...(o.telegram ? { telegram: o.telegram } : {}),
+    ...(voice ? { voice } : {}),
     doorbell: () => {
       rung++;
     },
-    console: { sessionSecret: o.sessionSecret ?? SESSION_SECRET, liveTenantId: live.id, secure: false, listen: t.listen, goLiveAt: new Date(o.at), outreachMode: "fresh" },
+    console: { sessionSecret: o.sessionSecret ?? SESSION_SECRET, liveTenantId: live.id, secure: false, listen: t.listen, goLiveAt: new Date(o.at), outreachMode: "fresh", voice },
   });
   // A browser at the desk and its session cookie on every request. Nobody signs in (the user's ask, 24 Dec): the
   // console makes the desk's session, and its name ("Desk 3FA2"), on the first call.
@@ -62,7 +71,23 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
     const text = await res.text();
     return { status: res.status, body: text.trim() ? JSON.parse(text) : null };
   };
+  // Twilio calling one of our webhooks: `url` is the public URL it was given, signed with the auth token unless
+  // `sign` is false (no header) or a string (that header).
+  const twilio = async (url: string, params: Record<string, string>, opts: { sign?: boolean | string } = {}) => {
+    if (!provider) throw new Error("this world has no voice provider");
+    const u = new URL(url);
+    const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded" };
+    if (opts.sign !== false) headers["x-twilio-signature"] = typeof opts.sign === "string" ? opts.sign : twilioSignature(provider.authToken, url, params);
+    const r = await app.request(u.pathname + u.search, { method: "POST", headers, body: new URLSearchParams(params).toString() });
+    return { status: r.status, text: await r.text() };
+  };
   return {
+    voice: provider,
+    calls: () => {
+      if (!voice) throw new Error("this world has no voice provider");
+      return runCalls(engine, voice);
+    },
+    twilio,
     rung: () => rung,
     db: t.db,
     second: t.second,

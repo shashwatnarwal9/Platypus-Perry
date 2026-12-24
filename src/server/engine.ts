@@ -17,7 +17,7 @@ import type { Db } from "./db.js";
 import { decide, type Executed, execute, type LedgerDeps } from "./ledger.js";
 import type { LlmReader } from "./llm.js";
 import { log } from "./log.js";
-import { conversations, messages, ndrs, optOuts, shipments, type tenants, timelineEvents, tmsOperations } from "./schema.js";
+import { calls, conversations, messages, ndrs, optOuts, shipments, type tenants, timelineEvents, tmsOperations } from "./schema.js";
 import type { NdrItem, Shipment, TmsClient } from "./tms.js";
 
 export interface EngineCfg {
@@ -25,6 +25,7 @@ export interface EngineCfg {
   handoffAfterMin: number;
   rtoUndoMin: number;
   turnBudgetMs: number;
+  callAfterMin?: number | undefined; // Ring Rescue: set when a telephony provider is, and calls are queued at the reminder
   forceLlm?: boolean; // evals only (section 14.3): ask the model even when the rules have read the message
 }
 export type Tenant = typeof tenants.$inferSelect;
@@ -311,7 +312,8 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
   if (now.controlVersion !== conv.controlVersion) [conv, ctx, proposal] = [now, { ...(now.ctx as Stored), lang: ctx.lang }, now.pendingProposal as Proposal | null];
 
   // Step 3: the desk is in control. It gets the English line; an opt-out is still honoured; nothing else is sent.
-  if (conv.control !== "bot") {
+  // The same once the customer pressed 3 on a call: the desk calls them back, and the bot stops messaging.
+  if (conv.control !== "bot" || conv.needsHumanReason === PHONE_DESK) {
     if (r.intents.includes("opt_out") && !uncertain) return optOut(d, conv, ctx, [], deadline);
     return;
   }
@@ -700,6 +702,7 @@ export async function runDue(d: EngineDeps): Promise<{ resumed: number; reminded
         await event(d, conv, "reminder", {});
         if (pending) await event(d, conv, "proposal", { proposal_id: pending.id, ops: pending.ops.map((o) => o.op) });
         await say(d, conv, ctx.lang, [["remind", { brand: ctx.brand?.displayName || ctx.facts.brand }], ...repeat]);
+        await queueCall(d, conv, ctx);
         out.reminded++;
       } else {
         await d.db.update(conversations).set({ needsHuman: true, needsHumanReason: "no_reply", nextActionAt: null }).where(eq(conversations.id, id));
@@ -709,6 +712,87 @@ export async function runDue(d: EngineDeps): Promise<{ resumed: number; reminded
     });
   }
   return out;
+}
+
+// ---- Ring Rescue (the calls brief): one call to a customer still silent after the reminder ------------------------
+
+// Queued when the reminder goes, due N minutes later (the brand's call delay): one per NDR (the unique key), never on
+// eval. The test person's row is already there, waiting for this moment with the time picked for it, if one was.
+async function queueCall(d: EngineDeps, conv: Conv, ctx: Stored) {
+  if (d.cfg.callAfterMin === undefined || conv.source === "eval" || !conv.ndrId) return;
+  const due = new Date(d.now().getTime() + (ctx.brand?.callAfterMin ?? d.cfg.callAfterMin) * 60_000);
+  const [waiting] = await d.db.select().from(calls).where(and(eq(calls.conversationId, conv.id), eq(calls.status, "waiting")));
+  const [row] = waiting
+    ? await d.db.update(calls).set({ status: "queued", dueAt: waiting.dueAt ?? due, updatedAt: d.now() }).where(and(eq(calls.id, waiting.id), eq(calls.status, "waiting"))).returning()
+    : await d.db.insert(calls).values({ tenantId: conv.tenantId, ndrId: conv.ndrId, awb: conv.awb, conversationId: conv.id, status: "queued", dueAt: due }).onConflictDoNothing().returning();
+  if (row) await event(d, conv, "call_queued", { call_id: row.id, due: row.dueAt?.toISOString() ?? null });
+}
+
+export const PHONE_DESK = "asked_for_the_desk_by_phone";
+
+// 1 or 2 on the keypad: the slot becomes the conversation's proposal, as a typed one would after its read-back, and
+// waits for 1 to confirm. Nothing is written yet. The call picked the proposal's id when it took the key. Null if the
+// bot no longer holds the conversation.
+export async function phoneChoice(d: EngineDeps, conversationId: string, pick: { date: string; slot: Slot }, id: string): Promise<string | null> {
+  const r = await withLease(d, conversationId, 3_000, async () => {
+    const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, conversationId));
+    if (conv?.control !== "bot" || conv.needsHuman || !ASKING.includes(conv.phase as Phase)) return null;
+    const p = { date: pick.date, slot: pick.slot };
+    const proposal: Proposal = { id, ops: [{ op: "reattempt", body: p }], draft: p, pieces: [["rb.reattempt", p], "q.correct"] };
+    await d.db.update(conversations).set({ pendingProposal: proposal, phase: "confirming", updatedAt: d.now() }).where(eq(conversations.id, conv.id));
+    await event(d, conv, "proposal", { proposal_id: proposal.id, ops: ["reattempt"], by: "phone" });
+    return proposal.id;
+  });
+  return r ?? null;
+}
+
+// 1 after the read-back: the write, through the ledger with its own key, as a yes in the chat makes it, and the
+// confirmation in the chat too. "refused": nothing was written (the proposal moved on, or the desk has it).
+export async function phoneConfirm(d: EngineDeps, conversationId: string, proposalId: string): Promise<Executed["outcome"] | "refused"> {
+  const r = await withLease(d, conversationId, 3_000, async (): Promise<Executed["outcome"] | "refused"> => {
+    const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, conversationId));
+    const proposal = conv?.pendingProposal as Proposal | null | undefined;
+    if (conv?.control !== "bot" || proposal?.id !== proposalId) return "refused";
+    const ctx = conv.ctx as Stored;
+    const ledger = await ledgerFor(d, conv);
+    const dec = await decide(ledger, conv.id, proposal.id, conv.controlVersion);
+    if (!dec.ok || dec.repeated) return "refused";
+    const ex = await execute(ledger, proposal.id, { deadline: d.now().getTime() + d.cfg.turnBudgetMs });
+    if (ex.ops.some((o) => o.code === "OPTED_OUT")) {
+      await tmsSaysOptedOut(d, conv, ctx);
+      return "failed";
+    }
+    const code = ex.ops.find((o) => o.status === "failed")?.code ?? null;
+    const aw = afterWrite(ctx, proposal.ops, ex.outcome, await tmsAfter(d, conv), code, d.now());
+    await d.db
+      .update(conversations)
+      .set({ ctx: aw.ctx, phase: aw.phase, language: aw.ctx.lang, pendingProposal: null, nextActionAt: aw.human ? null : nextAction(d, aw.phase, aw.ctx, true), ...(aw.human ? { needsHuman: true, needsHumanReason: aw.human } : {}), updatedAt: d.now() })
+      .where(eq(conversations.id, conv.id));
+    if (aw.human) await event(d, conv, "needs_human", { reason: aw.human });
+    await say(d, conv, aw.ctx.lang, aw.pieces);
+    return ex.outcome;
+  });
+  return r ?? "refused";
+}
+
+// 3, and a call that ended with no answer, no choice or no booking: the desk takes the conversation, and nothing more
+// is sent on a timer. Never over a desk's own reason or an opt-out.
+export async function callToDesk(d: EngineDeps, conversationId: string, reason: string) {
+  const [conv] = await d.db
+    .update(conversations)
+    .set({ needsHuman: true, needsHumanReason: reason, nextActionAt: null, updatedAt: d.now() })
+    .where(and(eq(conversations.id, conversationId), eq(conversations.needsHuman, false), ne(conversations.phase, "opted_out")))
+    .returning();
+  if (conv) await event(d, conv, "needs_human", { reason });
+}
+
+// 9: the same opt-out as STOP, with the one goodbye in the chat.
+export async function phoneOptOut(d: EngineDeps, conversationId: string) {
+  await withLease(d, conversationId, d.cfg.turnBudgetMs, async () => {
+    const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, conversationId));
+    if (!conv || conv.phase === "opted_out") return;
+    await optOut(d, conv, conv.ctx as Stored, [], d.now().getTime() + d.cfg.turnBudgetMs);
+  });
 }
 
 export const glossOf = gloss; // the desk's English line for a rules-only reading

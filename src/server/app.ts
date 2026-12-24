@@ -19,6 +19,7 @@ import { chipsFor } from "../core/chips.js";
 import { formatDay, istDate, istTime, type Slot } from "../core/slots.js";
 import { type Piece, render } from "../core/templates.js";
 import { LANDED, type Step, trackerSteps } from "../core/view.js";
+import { type VoiceCfg, voiceRoutes } from "./calls.js";
 import { type ConsoleOpts, consoleRoutes } from "./console.js";
 import { chatConversation, hash, seal, telegramSecret, unseal } from "./crypto.js";
 import type { Db } from "./db.js";
@@ -67,6 +68,7 @@ export interface AppDeps {
   console?: ConsoleOpts; // section 12's console API; without it, only the hooks, the chat and health
   webRoot?: string; // the built pages (vite build), relative to the working directory
   telegram?: Telegram | undefined; // TELEGRAM_BOT_TOKEN: without it there is no Telegram webhook and no start link
+  voice?: VoiceCfg | undefined; // Ring Rescue (TWILIO_*): without it there are no calls and no Twilio webhooks
 }
 
 // The webhook payload's shape, to record it in docs/tms-contract.md: keys and types, values only for ids and times.
@@ -128,6 +130,9 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
     inflight.add(q);
     void q.finally(() => inflight.delete(q));
   };
+
+  // Ring Rescue: Twilio's webhooks (the call's TwiML and its progress), signed with the auth token.
+  if (a.voice) app.route("/api/voice", voiceRoutes(a.engine, a.voice, background));
 
   // Section 8: the TMS webhook is a doorbell. The secret path segment keeps strangers from ringing it, and its body
   // is never trusted: only its shape is logged.

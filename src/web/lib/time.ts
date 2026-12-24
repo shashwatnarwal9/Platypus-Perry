@@ -1,16 +1,22 @@
 // Console times: IST, 24-hour (UI §9). Dates as "Thu 24 Dec".
 const ist = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hourCycle: "h23", ...o });
 const HM = ist({ hour: "2-digit", minute: "2-digit" });
+const HMS = ist({ hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const DAY = ist({ weekday: "short", day: "numeric", month: "short" });
 const DATE = ist({ day: "numeric", month: "short" });
 const KEY = ist({ year: "numeric", month: "2-digit", day: "2-digit" });
 
 export const hm = (iso: string) => HM.format(new Date(iso));
+export const hms = (iso: string) => HMS.format(new Date(iso)); // a call's steps, seconds apart
 export const day = (iso: string) => DAY.format(new Date(iso)).replace(",", "");
 export const date = (iso: string) => DATE.format(new Date(iso));
 const sameDay = (a: string, b: Date) => KEY.format(new Date(a)) === KEY.format(b);
 // "10:42" today, "Thu 08:00" on any other day.
 export const when = (iso: string, now = new Date()) => (sameDay(iso, now) ? hm(iso) : `${day(iso).split(" ")[0]} ${hm(iso)}`);
+
+// A call's length: "00:38" on Ring Rescue's big timer, "0:38" in a step.
+const two = (n: number) => String(n).padStart(2, "0");
+export const clock = (s: number, pad = true) => `${pad ? two(Math.floor(s / 60)) : Math.floor(s / 60)}:${two(s % 60)}`;
 
 // "14 min", "2 h 10 min", "3 d"
 export function age(iso: string, now = Date.now()) {

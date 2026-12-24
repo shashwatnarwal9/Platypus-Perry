@@ -2,9 +2,9 @@
 // timeline events, so the console and the report tell the same story. "lost" attempts
 // come from the old Try it page's simulated network loss: production still holds some.
 import * as React from "react";
-import { LANG_LABEL, type LiveFeedItem, REASON_LABEL, type ConversationView, type OpView, type Why, whyPanels } from "../../core/view";
+import { type ConversationView, type EventView, LANG_LABEL, type LiveFeedItem, type OpView, REASON_LABEL, type Why, whyPanels } from "../../core/view";
 import { cn } from "../lib/utils";
-import { day, when } from "../lib/time";
+import { clock, day, when } from "../lib/time";
 import { ReplayedChip } from "./tags";
 
 export type Tone = "bot" | "customer" | "tms" | "problem" | "desk" | "done" | "muted";
@@ -71,6 +71,60 @@ export function feedText(e: Pick<LiveFeedItem, "kind" | "detail" | "lang" | "op"
       return `Customer left Telegram: ${left(d)}`;
   }
   return null;
+}
+
+// Why a queued call wasn't made.
+export const CALL_CANCELLED: Record<string, string> = {
+  replied: "the customer replied",
+  opted_out: "the customer opted out",
+  desk: "the desk has it",
+  resolved: "already resolved",
+  closed: "the parcel is closed",
+  eval: "an eval conversation",
+  replaced: "a new test person replaced it",
+};
+// A Ring Rescue call event as a step, in the calls brief's words: the call's own timeline, and the conversation's.
+export function callStep(e: Pick<EventView, "kind" | "detail">): string {
+  const d = e.detail;
+  switch (e.kind) {
+    case "call_queued":
+      return "Queued";
+    case "call_test_person":
+      return "Test person added";
+    case "call_now":
+      return `Call now, by ${String(d.by ?? "the desk")}`;
+    case "call_not_dialled":
+      return "Sandbox: not dialled";
+    case "call_dialling":
+      return "Dialling";
+    case "call_ringing":
+      return "Ringing";
+    case "call_answered":
+      return "Answered";
+    case "call_menu":
+      return "Menu played";
+    case "call_key":
+      return d.key ? `Pressed ${String(d.key)}: ${String(d.meaning)}` : "No key pressed";
+    case "call_readback":
+      return "Read back";
+    case "call_saving":
+      return "Saving to the TMS";
+    case "call_booked":
+      return "Booked (TMS confirmed)";
+    case "call_book_failed":
+      return "Booking failed";
+    case "call_cancelled":
+      return `Not called: ${CALL_CANCELLED[String(d.reason)] ?? String(d.reason)}`;
+    case "call_ended": {
+      const len = typeof d.duration_s === "number" ? ` (${clock(d.duration_s, false)})` : "";
+      if (d.outcome === "no_answer") return "No answer";
+      if (d.outcome === "busy") return "Busy";
+      if (d.outcome === "hung_up") return `Hung up${len}`;
+      if (d.outcome === "failed") return d.reason ? `Failed (${String(d.reason)})` : "Failed";
+      return `Call ended${len}`;
+    }
+  }
+  return e.kind;
 }
 
 export function buildNotes(v: Pick<ConversationView, "failedAt" | "reason" | "remark" | "attempt" | "timeline" | "ops" | "thread" | "language">): Note[] {
@@ -161,9 +215,24 @@ export function buildNotes(v: Pick<ConversationView, "failedAt" | "reason" | "re
       case "conversation_superseded":
         notes.push({ id, at: e.at, tone: "muted", who: "TMS", title: "A newer failed delivery replaced this one" });
         break;
+      default:
+        if (e.kind.startsWith("call_") && !QUIET_CALL.has(e.kind)) notes.push(callNote(e, id));
     }
   }
   return notes;
+}
+
+// A Ring Rescue step in the conversation's story. The ringing, the menu and the saving only make noise; the booking
+// shows as the TMS's own note, with its Why.
+const QUIET_CALL = new Set(["call_ringing", "call_menu", "call_saving", "call_booked", "call_book_failed"]);
+const CALL_TITLE: Record<string, string> = { call_queued: "Call queued", call_dialling: "Calling the customer", call_answered: "Customer answered the call", call_readback: "Read back on the call" };
+function callNote(e: Pick<EventView, "kind" | "detail" | "at">, id: string): Note {
+  const d = e.detail;
+  const who = e.kind === "call_answered" || e.kind === "call_key" ? "Customer" : e.kind === "call_now" ? "Desk" : "Bot";
+  const problem = (e.kind === "call_ended" && ["no_answer", "busy", "hung_up", "failed", "no_key"].includes(String(d.outcome))) || e.kind === "call_not_dialled" || (e.kind === "call_key" && d.key === "3");
+  const tone: Tone = problem ? "problem" : who === "Customer" ? "customer" : who === "Desk" ? "desk" : "bot";
+  const due = e.kind === "call_queued" && typeof d.due === "string" ? { detail: `for ${when(d.due)}` } : {};
+  return { id, at: e.at, tone, who, title: CALL_TITLE[e.kind] ?? callStep(e), ...due };
 }
 
 export const Stamp = ({ children, className }: { children: React.ReactNode; className?: string }) => (

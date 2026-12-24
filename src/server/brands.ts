@@ -14,7 +14,8 @@ const line = (max: number) =>
     .regex(/^[^\r\n]*$/u, "One line only.");
 const LANG = z.enum(["en", "hi", "hinglish", "ta"]);
 // The console sends the whole config. Every text in it reaches customers, so the console also runs the promise guard.
-export const BrandConfig = z.object({
+export const BrandConfig = z
+  .object({
   displayName: line(40).min(1),
   tone: z.enum(["warm", "formal"]),
   languages: z
@@ -24,10 +25,13 @@ export const BrandConfig = z.object({
   actions: z.object({ reattempt: z.boolean(), address: z.boolean(), prepaid: z.boolean(), rto: z.boolean() }),
   reminderAfterMin: z.number().int().min(15).max(1440),
   handoffAfterMin: z.number().int().min(15).max(1440),
+  callAfterMin: z.number().int().min(5).max(1440).default(30),
   deskContact: z.object({ en: line(200), hi: line(200), hinglish: line(200), ta: line(200) }).partial(),
-}) satisfies z.ZodType<BrandRules>;
+  })
+  // After the hand-off the desk has the conversation, and a queued call is dropped: the call must come first.
+  .refine((b) => b.callAfterMin < b.handoffAfterMin, { message: "The call must come before the hand-off to the desk.", path: ["callAfterMin"] }) satisfies z.ZodType<BrandRules>;
 
-export type Delays = { reminderAfterMin: number; handoffAfterMin: number };
+export type Delays = { reminderAfterMin: number; handoffAfterMin: number; callAfterMin?: number | undefined };
 export const withDefaults = (brand: string, config: unknown, delays: Delays): BrandRules => ({ ...defaultRules(brand, delays), ...(config as Partial<BrandRules>) });
 
 export async function brandRules(db: Db, tenantId: string, brand: string, delays: Delays): Promise<BrandRules> {

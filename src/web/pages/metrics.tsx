@@ -14,7 +14,7 @@ import { api } from "../lib/api";
 import { mins, rupees } from "../lib/time";
 import { cn, useSessionState } from "../lib/utils";
 
-type Res = M & { sources: string[]; days: number };
+type Res = M & { sources: string[]; days: number; calls: { placed: number; answered: number; booked: number; desk: number; minutes: number } };
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
 const pct = (p: number | null) => (p === null ? "—" : `${Math.round(p)}%`);
 
@@ -112,6 +112,26 @@ function Board({ m }: { m: Res }) {
           an RTO costs ₹{PRICES.rto[0]}–{PRICES.rto[1]}
         </Stat>
       </div>
+      <section aria-label="Ring Rescue calls" className="rounded-md border-2 border-ink bg-surface-card p-6 shadow-hard">
+        <h2 className="mb-4 font-headline text-headline-md">Ring Rescue calls</h2>
+        <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
+          {(
+            [
+              ["Calls placed", m.calls.placed],
+              ["Answered", m.calls.answered],
+              ["Booked by phone", m.calls.booked],
+              ["Handed to the desk", m.calls.desk],
+              ["Minutes used", m.calls.minutes],
+            ] as const
+          ).map(([label, n]) => (
+            <li key={label}>
+              <div className="font-number text-number-md tabular-nums">{n}</div>
+              <div className="whitespace-nowrap text-body-sm">{label}</div>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-body-sm text-muted">Each call is counted in minutes started, as telephony bills it.</p>
+      </section>
       <section aria-label="Against the client's goals" className="rounded-md border-2 border-ink bg-surface-card p-6 shadow-hard">
         <h2 className="mb-4 font-headline text-headline-md">Against the client's goals</h2>
         <Goal label="Returned (RTO) of contacted" value={pct(rtoRate)} note={`${m.returned.n} of ${m.returned.of} · goal below 24%`} bar={rtoRate ?? 0} goal={24} barClassName={rtoRate !== null && rtoRate > 24 ? "bg-amber" : "bg-green"} />

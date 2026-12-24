@@ -37,7 +37,7 @@ export interface QueueRow {
   attempt: number;
   cod: number;
   source: Source;
-  channel: "web" | "telegram";
+  channel: "web" | "telegram" | "phone"; // phone: Ring Rescue called them
   controlBy: string | null;
   flags: { late30: boolean; open2h: boolean }; // not contacted within 30 min; unresolved after 2 h
 }
@@ -120,11 +120,13 @@ export function display(c: { phase: string; needsHuman: boolean; outcome: string
 
 // ---- the tracker (UI §6: Failed, Contacted, Replied, Confirmed, In TMS, Reminder, Out, Delivered or Returned) ----
 // Our only reminder is the no-reply one (section 9), so it sits where it happens: after Contacted, skipped when the
-// customer answered first. Every done step carries its time.
-export const STEP_KEYS = ["failed", "contacted", "reminder", "replied", "confirmed", "tms", "out", "end"] as const;
+// customer answered first. Ring Rescue's one call comes after it. Every done step carries its time.
+export const STEP_KEYS = ["failed", "contacted", "reminder", "called", "replied", "confirmed", "tms", "out", "end"] as const;
 export type StepKey = (typeof STEP_KEYS)[number];
 // The same short names everywhere (UI §8.7); "end" reads "Returned" on a returned shipment.
-export const STEP_LABEL: Record<StepKey, string> = { failed: "Failed", contacted: "Contacted", reminder: "Reminder", replied: "Replied", confirmed: "Confirmed", tms: "In TMS", out: "Out", end: "Delivered" };
+export const STEP_LABEL: Record<StepKey, string> = { failed: "Failed", contacted: "Contacted", reminder: "Reminder", called: "Called", replied: "Replied", confirmed: "Confirmed", tms: "In TMS", out: "Out", end: "Delivered" };
+// The call's events the tracker reads.
+export const CALL_STEPS = ["call_queued", "call_answered", "call_key", "call_ended", "call_cancelled"];
 export interface Step {
   key: StepKey;
   label: string;
@@ -143,7 +145,7 @@ export interface TrackerInput {
   nextActionAt: string | null;
   reminderSentAt: string | null;
   thread: Pick<ThreadMsg, "author" | "at">[];
-  timeline: Pick<EventView, "kind" | "detail">[];
+  timeline: Pick<EventView, "kind" | "detail" | "at">[];
   ops: Pick<OpView, "id" | "opType" | "status" | "createdAt" | "updatedAt">[];
   shipment: { event: string; at: string }[];
 }
@@ -151,7 +153,10 @@ export interface TrackerInput {
 export function trackerSteps(v: TrackerInput): Step[] {
   const s = (key: StepKey, state: Step["state"], at: string | null = null, extra: Partial<Step> = {}): Step => ({ key, label: STEP_LABEL[key], state, at, ...extra });
   const opener = v.thread.find((m) => m.author !== "customer");
-  const reply = v.thread.find((m) => m.author === "customer");
+  const call = (kind: string) => v.timeline.filter((e) => e.kind === kind).at(-1);
+  const [queued, answered, ended, cancelled] = [call("call_queued"), call("call_answered"), call("call_ended"), call("call_cancelled")];
+  // A key pressed on the call is a reply too.
+  const reply = [v.thread.find((m) => m.author === "customer"), v.timeline.find((e) => e.kind === "call_key" && e.detail.key)].filter((x) => x !== undefined).sort((a, b) => a.at.localeCompare(b.at))[0];
   const stopped = v.phase === "opted_out";
   const writes = v.ops.filter((o) => o.opType !== "opt-out");
   const landed = writes.filter((o) => LANDED.has(o.status));
@@ -177,6 +182,15 @@ export function trackerSteps(v: TrackerInput): Step[] {
         : opener && v.nextActionAt
           ? s("reminder", "current", v.nextActionAt)
           : s("reminder", "todo"),
+    answered
+      ? s("called", "done", answered.at)
+      : ended
+        ? s("called", "problem", ended.at) // no answer, busy, or the call failed
+        : cancelled
+          ? s("called", "skipped")
+          : queued
+            ? s("called", "current", typeof queued.detail.due === "string" ? queued.detail.due : null)
+            : s("called", reply || stopped ? "skipped" : "todo"),
     reply ? s("replied", "done", reply.at) : s("replied", "todo"),
     writes.length > 0 ? s("confirmed", "done", earliest(writes.map((o) => o.createdAt))) : s("confirmed", stopped ? "skipped" : "todo"),
     firstLanded
@@ -192,7 +206,7 @@ export function trackerSteps(v: TrackerInput): Step[] {
 }
 
 // ---- Live tracking (UI §7): one tracker per open shipment, the stage counts over them, the latest events ----
-export const STAGES = ["failed", "contacted", "replied", "confirmed", "tms", "out", "delivered", "returned", "reminder"] as const;
+export const STAGES = ["failed", "contacted", "replied", "confirmed", "tms", "out", "delivered", "returned", "reminder", "called"] as const;
 export type StageKey = (typeof STAGES)[number];
 export function stageCounts(trackers: Step[][]): Record<StageKey, number> {
   const n = Object.fromEntries(STAGES.map((k) => [k, 0])) as Record<StageKey, number>;
@@ -240,6 +254,40 @@ export interface HomeView {
   desk: number; // needs a person, or the desk holds it
   doubles: number; // shipments whose re-attempt the TMS took twice for one proposal; should be 0
   today: { newTime: number; newAddress: number; payOnline: number; sendBack: number; person: number; stop: number }; // customers, IST day
+}
+
+// ---- Ring Rescue (the calls brief): calls for customers who haven't replied ----
+export type CallStatus = "waiting" | "queued" | "dialling" | "ringing" | "answered" | "ended" | "cancelled";
+export interface CallRow {
+  id: string;
+  conversationId: string;
+  awb: string;
+  customer: string; // first name and initial
+  lang: Lang;
+  brand: string;
+  reason: string;
+  status: CallStatus; // waiting: the test person, before its reminder
+  outcome: string | null; // booked, saving, desk, opted_out, no_answer, busy, hung_up, failed, no_key, book_failed; cancelled: replied, opted_out, desk, replaced...
+  testPerson: boolean;
+  dueAt: string | null;
+  reminderAt: string | null; // a waiting call: its reminder's due time, when the call is queued
+  silentSince: string; // the customer's last message, or the opener when they never wrote
+  dialledAt: string | null;
+  answeredAt: string | null;
+  endedAt: string | null;
+  durationS: number | null;
+  keys: string[];
+  blocked: string | null; // "Sandbox: not dialled"
+  canCall: { ok: boolean; reason: string | null }; // Call now, or why not
+  events: EventView[]; // this call's call_* events
+}
+export interface CallsView {
+  now: string;
+  on: boolean; // a provider is set up
+  hours: { open: boolean; next: string | null }; // 10:00 to 19:00 IST; next: when it opens
+  testNumber: string | null; // VOICE_TEST_TO, masked
+  counts: { queued: number; calling: number; answered: number; booked: number; noAnswer: number; desk: number }; // today, IST
+  rows: CallRow[];
 }
 
 // ---- the Why panel (section 12): what was understood, by which rule, the proposal, the yes, the operation and its

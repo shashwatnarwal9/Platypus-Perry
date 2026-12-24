@@ -146,6 +146,39 @@ export const timelineEvents = pgTable(
   (t) => [index().on(t.tenantId, t.awb, t.at)],
 );
 
+// Ring Rescue (the calls brief): one call per NDR, queued when the reminder goes, for a conversation still silent
+// N minutes later. The test person's number is never stored: test_person says to read VOICE_TEST_TO at call time.
+// `step` is the prompt the next keypress answers, so a webhook Twilio retries for an older step changes nothing.
+export const calls = pgTable(
+  "calls",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    ndrId: text("ndr_id").notNull(),
+    awb: text("awb").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    testPerson: boolean("test_person").notNull().default(false),
+    status: text("status").notNull(), // waiting (the test person, before its reminder), queued, dialling, ringing, answered, ended, cancelled
+    dueAt: ts("due_at"),
+    blocked: text("blocked"), // why a due call isn't dialled: "Sandbox: not dialled"
+    providerSid: text("provider_sid"),
+    dialledAt: ts("dialled_at"),
+    answeredAt: ts("answered_at"),
+    endedAt: ts("ended_at"),
+    durationS: integer("duration_s"),
+    step: integer("step").notNull().default(0),
+    misses: integer("misses").notNull().default(0),
+    keys: text("keys").array().notNull().default([]),
+    offered: jsonb("offered"), // the slots the menu read out: [{ key, date, slot }]
+    choice: jsonb("choice"), // the slot picked, waiting for 1 to confirm: { key, date, slot, proposalId }
+    outcome: text("outcome"),
+    error: text("error"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [unique().on(t.tenantId, t.ndrId), index().on(t.status, t.dueAt), index().on(t.conversationId)],
+);
+
 export const optOuts = pgTable(
   "opt_outs",
   {

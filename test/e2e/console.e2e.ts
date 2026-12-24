@@ -128,7 +128,7 @@ test("the desk: filter, open, take over in the middle of a bot turn, reply, book
   await page.clock.setFixedTime(w.now());
   await page.goto(`${base}/queue`); // no sign-in and no mode yet: the queue is the Desk team's, so that is the mode
   await expect(page).toHaveURL(`${base}/queue`);
-  await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Queue", "Live tracking"]);
+  await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Queue", "Ring Rescue", "Live tracking"]);
   const rows = page.locator("tbody tr[data-row]");
   await expect(rows).toHaveCount(15);
   await expect(page.getByText("Not contacted in 30 min").first()).toBeVisible();
@@ -600,7 +600,7 @@ test("modes: the Desk team and the Ops head each see only their pages; another m
   await page.goto(`${base}/`);
   await page.getByRole("link", { name: "Start as the desk team" }).click();
   await expect(page).toHaveURL(`${base}/queue`);
-  await expect(nav.getByRole("link")).toHaveText(["Home", "Queue", "Live tracking"]);
+  await expect(nav.getByRole("link")).toHaveText(["Home", "Queue", "Ring Rescue", "Live tracking"]);
   await expect(page.getByRole("link", { name: "Mode: Desk team" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Source" }).locator("option")).toHaveText(["Source: All", "Source: Live", "Source: Test parcels", "Source: Simulated"]); // never eval
 
