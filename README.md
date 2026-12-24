@@ -52,6 +52,8 @@ flowchart LR
 - **The desk stays in charge.** A live queue, the Why panel behind every write, takeover, metrics and per-brand settings. Every action is in the audit log under the visitor's desk name (like *Desk 3FA2*). The report shows the customer's name, phone and address; the queue masks them until **Reveal**, and each look is logged.
 - **Built with** Node 24, TypeScript, Hono and postgres.js on Postgres, React, Vite and Tailwind for the console. `src/core` is the logic with no I/O, `src/server` the app and its jobs, `src/web` the pages, `test/` every suite and the mock TMS, `scripts/` the checks against live services.
 
+Each part is drawn in more detail in [`docs/architecture.md`](docs/architecture.md): the code's layers, the data model, one customer turn, one write and its states, the jobs, the call and the deployment.
+
 ## What I measured
 
 | Eval (`docs/eval-report.md`) | Result |
@@ -166,10 +168,11 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 
 1. [`docs/discovery.md`](docs/discovery.md): for Ritu, the client. What the pilot data says, what we'd build, and what we still need to ask.
 2. [`docs/build-log.md`](docs/build-log.md): how the build went, day by day.
-3. [`docs/decisions.md`](docs/decisions.md): each choice that shaped the system, why, and what it cost.
-4. [`docs/conversation-rules.md`](docs/conversation-rules.md): what the agent does with each kind of message.
-5. [`docs/walkthrough.md`](docs/walkthrough.md): a wrong booking traced end to end, the trade-offs, and week 1.
-6. [`docs/tms-contract.md`](docs/tms-contract.md): the TMS as measured, not as described.
-7. [`docs/eval-report.md`](docs/eval-report.md) and [`docs/bakeoff.md`](docs/bakeoff.md): the numbers.
-8. [`docs/runbook.md`](docs/runbook.md): for whoever is on call.
-9. [`docs/templates-review.md`](docs/templates-review.md): every customer message in every language, for native readers.
+3. [`docs/architecture.md`](docs/architecture.md): how the parts fit, in diagrams.
+4. [`docs/decisions.md`](docs/decisions.md): each choice that shaped the system, why, and what it cost.
+5. [`docs/conversation-rules.md`](docs/conversation-rules.md): what the agent does with each kind of message.
+6. [`docs/walkthrough.md`](docs/walkthrough.md): a wrong booking traced end to end, the trade-offs, and week 1.
+7. [`docs/tms-contract.md`](docs/tms-contract.md): the TMS as measured, not as described.
+8. [`docs/eval-report.md`](docs/eval-report.md) and [`docs/bakeoff.md`](docs/bakeoff.md): the numbers.
+9. [`docs/runbook.md`](docs/runbook.md): for whoever is on call.
+10. [`docs/templates-review.md`](docs/templates-review.md): every customer message in every language, for native readers.

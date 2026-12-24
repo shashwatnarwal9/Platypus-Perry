@@ -28,6 +28,33 @@ The Why panel of the booking:
 
 The same conversation on the fixed parser: after "kal subah nahi, shaam ko" the bot asks "Aapke liye kaunsa din aur time theek rahega?"; "kal shaam" gets the read-back "Delivery Thursday, 24 Dec ko shaam mein hogi"; "haan" books `{"date":"2026-12-24","slot":"evening"}`.
 
+The two paths side by side. The red box is the step that went wrong; every other step did what it was built to do.
+
+```mermaid
+flowchart LR
+  subgraph BEFORE["23 Dec, the parser in 4c027dc"]
+    direction TB
+    A1["kal subah nahi, shaam ko"] --> B1["Model: no calls left this minute"]
+    B1 --> C1["Rules alone: tomorrow, morning"]
+    C1 --> D1["Read-back: Thursday, morning?"]
+    D1 --> E1["haan"]
+    E1 --> F1["Booked: 24 Dec, morning"]
+  end
+  subgraph AFTER["The fixed parser"]
+    direction TB
+    A2["kal subah nahi, shaam ko"] --> B2["Model: no calls left this minute"]
+    B2 --> C2["Rules: a no next to a time, so ask"]
+    C2 --> Q2["Which day and time suits you?"]
+    Q2 --> R2["kal shaam"]
+    R2 --> D2["Read-back: Thursday, evening?"]
+    D2 --> E2["haan"]
+    E2 --> F2["Booked: 24 Dec, evening"]
+  end
+  BEFORE ~~~ AFTER
+  classDef wrong fill:#fde2e1,stroke:#c0392b,color:#000
+  class C1 wrong
+```
+
 ### The script
 
 **Me:** We booked a customer's re-attempt for the morning after they had told us "not the morning, the evening". That's our mistake, not the customer's and not the courier's.

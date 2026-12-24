@@ -4,8 +4,27 @@ For whoever is on call for Dellivery NDR Rescue. Run the `fly` commands from the
 
 Where to look first:
 - `GET /api/health`: the commit, uptime, `database` (`ok` or `error`), `tms_last_contact` (the newest shipment read or TMS write we stored) and whether the LLM is configured. It reads only our database, so it doesn't use TMS calls.
-- `fly logs`: one JSON line per event. `job_error` names a job that threw (`poll`, `outreach`, `sweep`, `due`, `calls`); `hook_error` a failed eval hook call. Logs carry no names, phone numbers, addresses, message text or keys.
+- `fly logs`: one JSON line per event. `job_error` names a job that threw (`poll`, `outreach`, `sweep`, `due`, `calls`, `telegram`); `hook_error` a failed eval hook call. Logs carry no names, phone numbers, addresses, message text or keys.
 - The console: every conversation's timeline shows each TMS attempt with its HTTP status, key and whether it was a replay.
+
+## What runs where
+
+One Fly Machine runs the HTTP routes and the six jobs, with all state in Postgres. Each box below names the section to read when it fails. The full set of diagrams is in [architecture](architecture.md).
+
+```mermaid
+flowchart LR
+  M["The Machine<br/>routes and six jobs"] --> DB[("Postgres")]
+  M --> TMS["Dellivery TMS"]
+  M --> LLM["NVIDIA LLM"]
+  M --> TG["Telegram"]
+  M --> TW["Twilio"]
+  M -.- R0["Deploy<br/>Roll back a deploy"]
+  DB -.- R1["Database paused<br/>or in maintenance"]
+  TMS -.- R2["TMS down or slow<br/>TMS quota exhausted"]
+  LLM -.- R3["LLM throttled or down<br/>LLM model retired"]
+  TG -.- R4["Telegram"]
+  TW -.- R5["Ring Rescue calls"]
+```
 
 ## TMS down or slow
 

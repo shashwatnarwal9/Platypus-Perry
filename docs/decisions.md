@@ -1,6 +1,6 @@
 # Decisions
 
-The choices that shaped the system: what I chose, why, and what it cost. The day each was made is in brackets. What happened when is in the [build log](build-log.md).
+The choices that shaped the system: what I chose, why, and what it cost. The day each was made is in brackets. What happened when is in the [build log](build-log.md), and how the parts fit is drawn in [architecture](architecture.md).
 
 ## The shape of the system
 

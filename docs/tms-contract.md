@@ -40,6 +40,33 @@ List items: `ndr_id, awb, brand, reason_code, courier_remark, attempt_no, attemp
 
 Order: by `ndr_id` (creation order), not by `attempted_at`. New NDRs land on the last page: two sandbox NDRs created during the probe were both on the last page. Closing NDRs shrinks `total` (2,000 to 1,995 after 7 closes and 2 creates), so items shift towards page 1 while you page forwards.
 
+That shift is why the poller reads from the last page back. Reading forwards, an item can slide onto a page you've already read:
+
+```mermaid
+sequenceDiagram
+  participant P as Reading forwards
+  participant T as TMS feed, 50 a page
+  P->>T: page 2, items 51 to 100
+  Note over T: two NDRs on page 1 close
+  Note over T: everything moves up two places, items 101 and 102 are now on page 2
+  P->>T: page 3, which now starts at item 103
+  Note over P: items 101 and 102 are never read
+```
+
+Reading backwards, a shifted item lands on a page still to come, so it's read twice at worst, and the upsert by `ndr_id` keeps one copy:
+
+```mermaid
+sequenceDiagram
+  participant P as Reading backwards
+  participant T as TMS feed, 50 a page
+  P->>T: page 3, items 101 to 150
+  Note over T: two NDRs on page 1 close
+  P->>T: page 2, now items 53 to 102
+  Note over P: 101 and 102 are read twice, nothing is skipped
+```
+
+New NDRs are on the last page, so a backwards read meets them first and can stop at the first page that holds only NDRs it knows. `test/integration/feed.test.ts` (T13) shows a forward read skipping NDRs and the backward read finding them all.
+
 `next_attempt` is an object: `{"date": "2026-12-23", "slot": "morning"}`.
 
 Timeline entries: `{"at", "event", "detail"}`. Seen: `DELIVERY_FAILED` (detail = reason code), `REATTEMPT_SCHEDULED` ("2026-12-23 morning: probe", note after the colon), `ADDRESS_UPDATED`, `PAYMENT_LINK_SENT`, `RTO_CONFIRMED`, `CUSTOMER_OPTED_OUT`.
