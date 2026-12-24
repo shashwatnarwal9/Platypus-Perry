@@ -94,7 +94,7 @@ async function addMessage(d: EngineDeps, conversationId: string, author: "custom
   }
 }
 
-const event = (d: EngineDeps, conv: Pick<Conv, "tenantId" | "awb" | "id">, kind: string, detail: Record<string, unknown>) =>
+export const event = (d: Pick<EngineDeps, "db" | "now">, conv: Pick<Conv, "tenantId" | "awb" | "id">, kind: string, detail: Record<string, unknown>) =>
   d.db.insert(timelineEvents).values({ tenantId: conv.tenantId, awb: conv.awb, conversationId: conv.id, kind, detail, at: d.now() });
 
 // Render, guard (section 11.4), store. Every templated message goes out through here: the bot's, and the desk's

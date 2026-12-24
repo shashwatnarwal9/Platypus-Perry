@@ -4,6 +4,7 @@
 // - TMS_API_KEY (the live demo tenant): from .env if set; else kept if Fly has it; else a new sandbox tenant is made.
 // - APP_ENCRYPTION_KEY, SESSION_SECRET, WEBHOOK_SECRET: random, and only if Fly doesn't have them yet. Never rotate
 //   APP_ENCRYPTION_KEY: stored TMS keys would become unreadable.
+// - TELEGRAM_BOT_TOKEN (optional, UI §6): from the environment if set; else Fly keeps what it has.
 // - DATABASE_URL is set by `fly mpg attach`, not here.
 // --stage: setting a secret must not restart the running app; the next deploy picks them up.
 import { spawnSync } from "node:child_process";
@@ -29,6 +30,7 @@ if (!process.env.LLM_API_KEY) {
 }
 staged.LLM_API_KEY = process.env.LLM_API_KEY;
 for (const name of ["APP_ENCRYPTION_KEY", "SESSION_SECRET", "WEBHOOK_SECRET"]) if (!have.has(name)) staged[name] = random();
+if (process.env.TELEGRAM_BOT_TOKEN) staged.TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 if (process.env.TMS_API_KEY) staged.TMS_API_KEY = process.env.TMS_API_KEY;
 else if (!have.has("TMS_API_KEY")) {
   const base = process.env.TMS_BASE_URL ?? "https://d2fx6o52qv8n2b.cloudfront.net";

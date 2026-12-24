@@ -89,7 +89,20 @@ Migrations only add tables and columns, so older code runs on the newer schema. 
 | `SESSION_SECRET` | `fly secrets set SESSION_SECRET=...` | Each open console gets a new desk name. A conversation a desk held stays held under the old name, and any desk can hand it back |
 | `WEBHOOK_SECRET` | Set it, then `node scripts/fly-webhook.mjs` to register the new URL with the TMS | The old URL answers 404; the poll still finds every NDR within a minute |
 | `TMS_API_KEY` (live) | Set it, then `node scripts/fly-webhook.mjs`: the webhook belongs to the old tenant | A new key is a new tenant. Open conversations keep writing with the old key, which is stored encrypted, so revoke the old key only after they close |
+| `TELEGRAM_BOT_TOKEN` | @BotFather's `/revoke` gives a new token; `fly secrets set TELEGRAM_BOT_TOKEN=...` | Restart. The app calls `setWebhook` again with the new token, and the old token stops working at once. Linked chats stay linked: the chat ids don't change |
 | `APP_ENCRYPTION_KEY` | **Don't**, without a migration | It derives the key that decrypts stored TMS keys and the keyed hashes of phones and AWBs. A new value makes stored keys unreadable, and opt-outs stop matching the customers who sent STOP. A rotation needs a script that re-seals and re-hashes with both values loaded. It isn't written |
+
+## Telegram
+
+The bot sets its own webhook at start (`https://<FLY_APP_NAME>.fly.dev/api/telegram/webhook`). To check it from inside the Machine, without the token in your shell:
+
+```sh
+fly ssh console --app dellivery-ndr-rescue -C "node -e \"fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/getWebhookInfo').then(r=>r.json()).then(j=>console.log(j.result.url?'webhook set':'no webhook','pending',j.result.pending_update_count,j.result.last_error_message||''))\""
+```
+
+- **No Telegram card on Try it.** The log says `telegram_setup_failed` with `getMe` (a bad token: revoke and set a new one) or `setWebhook`. Setup runs again every minute.
+- **Messages don't arrive in Telegram.** `telegram_send_failed` gives the status. 403: the customer blocked the bot, and the chat is unlinked; the web link still works. 429: Telegram's flood limit, and the next run carries on.
+- **Turn it off.** `fly secrets unset TELEGRAM_BOT_TOKEN`. The webhook route goes (404) and Try it shows no card. Telegram retries a while, then drops the updates.
 
 ## Turn outreach off
 

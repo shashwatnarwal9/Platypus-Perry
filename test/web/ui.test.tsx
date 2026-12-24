@@ -11,6 +11,7 @@ import { changeLines, previews } from "../../src/web/pages/brands";
 import { DeskActions } from "../../src/web/pages/conversation";
 import { nextNote } from "../../src/web/pages/live";
 import { summary } from "../../src/web/pages/report";
+import { TelegramCard } from "../../src/web/pages/try";
 import { at, ev, msg, op, view } from "../helpers/view.js";
 
 const written = (replayed: boolean) =>
@@ -58,6 +59,25 @@ describe("the timeline is the shipment's (section 1)", () => {
 
   it("the report's summary speaks only of this conversation's writes", () => {
     expect(summary(v)).not.toContain("replayed");
+  });
+});
+
+describe("Telegram on Try it and on the timeline (UI §6)", () => {
+  const link = `https://t.me/dellivery_test_bot?start=${"ab".repeat(32)}`;
+  it("the card: a QR of the start link, the bot's address and the demo line; then that the chat is linked", () => {
+    const html = renderToStaticMarkup(<TelegramCard t={{ link, linked: false }} />);
+    expect(html).toContain("Continue on Telegram");
+    expect(html).toContain('role="img"');
+    expect(html).toContain('aria-label="QR code: t.me/dellivery_test_bot"');
+    expect(html).toMatch(/<path d="M\d+ \d+h1v1h-1z/u); // the modules are drawn
+    expect(html).toContain(`href="${link}"`);
+    expect(html).toContain(">t.me/dellivery_test_bot<");
+    expect(html).toContain("press Start");
+    expect(html).toContain("Demo only. Please don&#x27;t use real personal details.");
+    expect(renderToStaticMarkup(<TelegramCard t={{ link, linked: true }} />)).toContain("on Telegram now");
+  });
+  it("the timeline shows the customer moving to Telegram", () => {
+    expect(buildNotes(view({ timeline: [ev(1, "telegram_linked", 5)] })).find((n) => n.id === "1")).toMatchObject({ tone: "customer", who: "Customer", title: "Continued on Telegram" });
   });
 });
 
@@ -167,6 +187,7 @@ describe("Live tracking (UI §6's list tracker; UI §7)", () => {
     expect(feedText(item("tms_attempt", { op: "reattempt", status: "lost", replayed: false }))).toBe("Booking: TMS response lost (simulated)");
     expect(feedText(item("needs_human", { reason: "discount_request" }))).toBe("Handed to the desk: discount request");
     expect(feedText(item("opted_out", { source: "customer" }))).toBe("Customer opted out");
+    expect(feedText(item("telegram_linked", {}))).toBe("Customer continued on Telegram");
   });
 
   it("the Next note says what each shipment waits for", () => {

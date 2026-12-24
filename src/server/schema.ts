@@ -63,10 +63,15 @@ export const conversations = pgTable(
     nextActionAt: ts("next_action_at"), // the due job's alarm: reminder, then hand-off
     leaseOwner: text("lease_owner"), // the turn lease: one turn at a time per conversation
     leaseUntil: ts("lease_until"),
+    // UI §6: the Telegram chat this conversation continues in once the customer pressed Start there, and the last
+    // message sent to it: the outbox job sends each later bot and desk message, in order. Columns, not ctx: a turn
+    // writes ctx whole and would put an older count back.
+    telegramChatId: text("telegram_chat_id"),
+    telegramSentSeq: integer("telegram_sent_seq").notNull().default(0),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
-  (t) => [index().on(t.tenantId, t.awb), index().on(t.nextActionAt)],
+  (t) => [index().on(t.tenantId, t.awb), index().on(t.nextActionAt), index().on(t.telegramChatId)],
 );
 
 export const messages = pgTable(

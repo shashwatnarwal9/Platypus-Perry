@@ -103,6 +103,7 @@ export interface ConversationView {
   ops: OpView[];
   shipment: { event: string; at: string }[]; // the TMS's own timeline: OUT_FOR_DELIVERY, DELIVERED, RTO_CONFIRMED...
   token: string; // the customer's chat link
+  telegram: { link: string; linked: boolean } | null; // Try it's start link (UI §6), when the bot is set up
   simulateLoss: boolean;
   actions: Record<Action, boolean>; // the brand's allowed actions, captured when the conversation started
   now: string; // the server's clock: booking days and ages follow it, not the browser's

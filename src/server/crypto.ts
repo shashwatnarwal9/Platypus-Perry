@@ -8,7 +8,7 @@ function derive(purpose: string): Buffer {
   return Buffer.from(hkdfSync("sha256", secret, "", purpose, 32));
 }
 
-export const hash = (kind: "tms-key" | "phone" | "awb" | "chat", value: string) => createHmac("sha256", derive("hash")).update(`${kind}:${value}`).digest("hex");
+export const hash = (kind: "tms-key" | "phone" | "awb" | "chat" | "telegram", value: string) => createHmac("sha256", derive("hash")).update(`${kind}:${value}`).digest("hex");
 
 export function seal(plain: string): string {
   const iv = randomBytes(12);
@@ -36,3 +36,15 @@ export function chatConversation(token: string): string | null {
   const got = Buffer.from(mac);
   return got.length === want.length && timingSafeEqual(got, want) ? id : null;
 }
+
+// Telegram's start code (UI §6): the chat link's id and MAC as 64 hex characters, the most a start parameter takes
+// (A-Z, a-z, 0-9, _ and -). Anyone with it can talk as the customer, as with the web link.
+export const telegramStart = (conversationId: string) => `${conversationId.replaceAll("-", "")}${hash("chat", conversationId).slice(0, 32)}`;
+export function telegramConversation(code: string): string | null {
+  if (!/^[0-9a-f]{64}$/u.test(code)) return null;
+  const h = code.slice(0, 32);
+  return chatConversation(`${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}.${code.slice(32)}`);
+}
+// The webhook's secret_token: Telegram sends it back in a header with every update. Derived, so there is no secret
+// more to set.
+export const telegramSecret = () => hash("telegram", "webhook");

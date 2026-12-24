@@ -17,6 +17,7 @@ import { poll } from "../../src/server/feed.js";
 import type { LlmReader } from "../../src/server/llm.js";
 import { and, eq } from "drizzle-orm";
 import { auditLog, llmCalls } from "../../src/server/schema.js";
+import { telegramClient } from "../../src/server/telegram.js";
 import { type World, world } from "../helpers/world.js";
 
 test.describe.configure({ mode: "serial" });
@@ -46,7 +47,10 @@ let addressIssues = 0;
 const booked = (awb: string) => w.mock.tenant(w.liveKey).shipments.get(awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").length ?? 0;
 
 test.beforeAll(async () => {
-  w = await world({ at: "2026-12-21T05:00:10Z", ndrs: 14, llm }); // Monday 10:30 IST
+  // A bot that answers getMe, so Try it shows its Telegram card (UI §6). Nothing here sends to Telegram.
+  const telegram = telegramClient("0:e2e", { fetch: (async () => Response.json({ ok: true, result: { username: "dellivery_ndr_rescue_bot" } })) as typeof fetch });
+  await telegram.setup(null);
+  w = await world({ at: "2026-12-21T05:00:10Z", ndrs: 14, llm, telegram }); // Monday 10:30 IST
   const server = serve({ fetch: w.app.fetch, port: 0, hostname: "127.0.0.1" });
   await new Promise((r) => server.once("listening", r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -271,7 +275,7 @@ const READY = {
   report: (p) => p.getByText("Built from stored records"),
   metrics: (p) => p.getByRole("heading", { name: "Rescues by hour" }),
   brands: (p) => p.locator('[data-preview="ta"]'),
-  try: (p) => p.locator('[data-author="bot"]').first(),
+  try: (p) => p.getByRole("img", { name: "QR code: t.me/dellivery_ndr_rescue_bot" }), // the card comes with the conversation, after the opener
   ui: (p) => p.getByRole("heading", { name: "Components" }),
   "other-mode": (p) => p.getByRole("button", { name: /^Switch to / }),
 } satisfies Record<string, (p: Page) => Locator>;
@@ -282,7 +286,11 @@ test("every console screen: screenshots at 1440 × 900, 1366 × 768 and phone wi
   await page.goto(`${base}/try`);
   await page.getByRole("button", { name: "Create a fresh sandbox NDR" }).click();
   await expect(page).toHaveURL(/\/try\?c=/);
-  await expect(READY.try(page)).toBeVisible();
+  await expect(page.locator('[data-author="bot"]').first()).toBeVisible();
+  // UI §6: the same test on Telegram, from the QR or the link.
+  const tg = page.getByRole("region", { name: "Continue on Telegram" });
+  await expect(tg.getByRole("link", { name: "t.me/dellivery_ndr_rescue_bot", exact: true })).toHaveAttribute("href", /^https:\/\/t\.me\/dellivery_ndr_rescue_bot\?start=[0-9a-f]{64}$/u);
+  await expect(tg).toContainText("press Start in Telegram");
   // Each in its own mode; "other-mode" is the Ops head's Metrics opened as the Desk team.
   const screens: [keyof typeof READY, string, Mode][] = [
     ["queue", `${base}/queue`, "desk"],

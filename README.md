@@ -12,13 +12,14 @@ When a courier can't deliver a parcel, the TMS raises a non-delivery report (NDR
 - **Writes exactly once.** Every decision has its own idempotency key and goes through a write ledger. That holds through retries, a dropped response, a restart or two Machines.
 - **Checks the pincode first.** The TMS confirms a new pincode is valid and serviceable before any address is proposed (bonus).
 - **Replies in Hindi and Tamil script.** All the customer-facing templates exist in Devanagari and Tamil script, not only in transliteration (bonus).
+- **Web chat or Telegram.** Every customer gets a signed web chat link. Try it also shows a QR for the Telegram bot: press **Start** there and the same conversation carries on in Telegram, the desk's messages included. The Queue filters by channel.
 - **Keeps the desk in charge.** A live queue, each conversation with a **Why** panel for every write, takeover, metrics, and per-brand settings.
 - **Stays safe.** It never promises refunds, discounts or free delivery (a guard checks every outgoing message). `STOP` silences the customer, not just the parcel: an opt-out is keyed on their phone number within the TMS account, so none of their parcels gets another message, from the bot or the desk. Sandbox NDRs (AWBs like `DLVS1A2B3C4D`) all share one phone number, so there an opt-out covers only that AWB; otherwise one test's STOP would silence every later test.
 
 ## Demo, in five minutes
 
 1. Open the home page. Under **Choose how you work** are three modes, and each shows only its own pages: the **customer** gets a test parcel's chat and its tracking page, the **desk team** gets Queue, Live tracking and Try it, and the **ops head** gets Metrics, Live tracking and Brands. Home is the first tab on every page, to switch. Choose **Start as the desk team**, then **Try it**.
-2. **Try it.** Pick *Not reachable* and *Tamil*, then **Create a fresh sandbox NDR**. In the phone, reply `நாளை மாலை` ("tomorrow evening"). The bot reads the day and slot back in Tamil. Reply `ஆம்` ("yes"), and the timeline shows the re-attempt booked and confirmed by the TMS. The same works in Hindi: `कल शाम को भेज दीजिए`, then `हाँ`.
+2. **Try it.** Pick *Not reachable* and *Tamil*, then **Create a fresh sandbox NDR**. In the phone, reply `நாளை மாலை` ("tomorrow evening"). The bot reads the day and slot back in Tamil. Reply `ஆம்` ("yes"), and the timeline shows the re-attempt booked and confirmed by the TMS. The same works in Hindi: `कल शाम को भेज दीजिए`, then `हाँ`. To carry on from your own phone, scan **Continue on Telegram** under the form and press **Start**: the bot's last message arrives in Telegram, and what you reply there shows in the timeline and the phone frame.
 3. **The pincode check.** Make a new test with *Address issue* and *English*. Reply `Flat 12, Lake View Apartments, near Shiv temple, 400001`. The TMS says it doesn't deliver to 400001, so the bot keeps the rest and asks for the pincode. Reply `400013`, then `yes`: the address is updated in the TMS.
 4. **Exactly once.** On a new test, turn on **Lose the TMS response** and book a day. The timeline shows the first attempt's response lost, the second sent with the same key and marked **Replayed** by the TMS, and one booking.
 5. **The desk team and the ops head.** **Queue** lists the conversations, most urgent first; open one to see the Why panel behind each write. **Live tracking** shows each open shipment's tracker, the count at each stage, and the latest events, updated as they happen. Then, on Home, **Start as the ops head**: **Metrics** shows each figure with its count, each shipment in **Live tracking** opens its report with the customer's name, phone and address, and **Brands** shows each brand's settings, with opener previews in four languages.
@@ -43,7 +44,7 @@ Nobody signs in. Whoever opens the console works as a desk of their own, named l
 flowchart LR
   TMS[(Dellivery TMS)] -->|"poll 60 s, webhook, hourly sweep"| Feed[Feed and outreach]
   Feed -->|opener| Engine
-  Customer([Customer, web chat]) <--> Engine
+  Customer([Customer, web chat or Telegram]) <--> Engine
   Hooks([Eval hooks]) <--> Engine
   Engine -->|masked text only| LLM[LLM reads]
   Engine --> Policy[Policy code decides]
@@ -55,7 +56,7 @@ flowchart LR
   Console -->|desk actions, same checks| Ledger
 ```
 
-- **One engine for every channel.** `startConversation()` and `handleInbound()` in `src/server/engine.ts` are the only ways in. The eval hooks, the web chat, Try it and `npm run simulate` all use them.
+- **One engine for every channel.** `startConversation()` and `handleInbound()` in `src/server/engine.ts` are the only ways in. The eval hooks, the web chat, Telegram, Try it and `npm run simulate` all use them. Telegram's messages come in through a webhook, and an outbox job sends the bot's and the desk's replies there (`src/server/telegram.ts`).
 - **A turn:** lease the conversation, read the message (rules, then the LLM), check control again, check the pincode, plan, then apply. Applying means one reply, or a proposal. A write happens only after a yes.
 - **Postgres holds the state.** It keeps the conversations, the ledger, the audit log, the TMS and LLM rate budgets (shared by every process), and the console's live feed (`LISTEN/NOTIFY`).
 - **Stack:** Node 24, TypeScript, Hono, postgres.js and Drizzle on Postgres; React 19, Vite and Tailwind for the console. Set up for one Fly Machine in Singapore with Fly Managed Postgres (`fly.toml`, `Dockerfile`).
@@ -115,6 +116,7 @@ Deploying: `docs/runbook.md` (Deploy) and `fly.toml`. Secrets go in with `node -
 | `WEBHOOK_SECRET` | No | The TMS webhook's secret path segment: `/api/tms/webhook/<secret>`. Without it, polling alone finds NDRs |
 | `OUTREACH_MODE` | No | `fresh` (default: NDRs that failed in the last 24 hours), `all` or `off` |
 | `GO_LIVE_AT` | No | ISO time. "Contacted within 30 min" counts only NDRs that failed after it |
+| `TELEGRAM_BOT_TOKEN` | No | The Telegram bot, from @BotFather. With it, Try it shows a QR that carries the test on in Telegram. On Fly the app points the bot's webhook at itself; anywhere else it only checks the token |
 | `USD_INR` | No | Rupees per dollar for the paid LLM figure in "Cost per rescued" and the eval report. Default 92.35 |
 | `LLM_API_KEY`, `LLM_MODEL` | No | The model that reads what the rules can't. Without them, the rules carry every conversation |
 | `LLM_BASE_URL` | No | Default: NVIDIA's OpenAI-compatible endpoint |
@@ -165,7 +167,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 
 | Scoring area | What shows it |
 |---|---|
-| Conversation agent (20) | Rules reader `src/core/parse.ts`, model reader `src/server/llm.ts`, policy `src/core/policy.ts`, templates `src/core/templates.ts`, turn `src/server/engine.ts`. Tests: `test/integration/agent.test.ts`, `test/integration/samples.test.ts`, `test/eval/hard.ts`; results in `docs/eval-report.md` |
+| Conversation agent (20) | Rules reader `src/core/parse.ts`, model reader `src/server/llm.ts`, policy `src/core/policy.ts`, templates `src/core/templates.ts`, turn `src/server/engine.ts`. Tests: `test/integration/agent.test.ts`, `test/integration/samples.test.ts`, `test/eval/hard.ts`; results in `docs/eval-report.md`. Telegram: `src/server/telegram.ts`, `test/integration/telegram.test.ts` |
 | TMS integration (15) | `src/server/tms.ts` (retries, `Retry-After`, deadlines), `src/server/rate.ts` (Postgres rate tiers), `src/server/feed.ts` (pagination that survives appends and shifts, webhook, sweep). `test/integration/tms-client.test.ts` (T01, T07, T08), `rate.test.ts` (the rate tiers), `feed.test.ts` (T13, T14), `test/contract/tms.contract.test.ts`, `docs/tms-contract.md` |
 | Write-back (15) | `src/server/ledger.ts`: one key per confirmed decision (`{awb}:{op}:{operation_id}`), replay detection, reconciliation. The due job that finishes a pending write with its stored key: `runDue` and `resumeProposal` in `src/server/engine.ts`. Timeline and Why panel: `src/core/view.ts`, page `/c/:id`. `test/integration/ledger.test.ts` (T02 to T05, T09 to T12), T06 in `test/integration/agent.test.ts`, the "Lose the TMS response" switch on `/try` |
 | Ops console (15) | `/queue`, `/live`, `/c/:id`, `/c/:id/report`, `/metrics`, `/brands`, `/try`, each in its mode (`src/web/lib/mode.ts`); API `src/server/console.ts`. `test/integration/console.test.ts` (T29 takeover mid-turn), `test/integration/metrics.test.ts` (T30), `test/e2e/console.e2e.ts` |
@@ -179,7 +181,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 
 ## Known limits
 
-- **Web chat only.** Customers get a signed chat link. WhatsApp needs approved templates for the opener and for anything sent more than 24 hours after the customer's last message.
+- **Web chat and Telegram, no WhatsApp.** WhatsApp needs approved templates for the opener and for anything sent more than 24 hours after the customer's last message. A Telegram bot can't write to anyone first, so a customer starts from the link; a rollout would send it beside the web link.
 - **The LLM is on a free evaluation key.** 40 calls a minute for the whole account and evaluation use only, so production needs a paid endpoint. Without the model, the rules still read most messages; the rest get a clarifying question or go to the desk.
 - **The quota caps the rollout.** At 30 TMS calls a minute per key and 2 to 4 calls an NDR, one key handles about 450 to 900 NDRs an hour. National rollout needs a higher limit or a key per brand (`docs/discovery.md`).
 - **Delivery results don't come back from the TMS.** We can count re-attempts booked, but not re-attempts delivered.

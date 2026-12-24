@@ -4,6 +4,7 @@ import { createApp, tenantFor, wire } from "../../src/server/app.js";
 import type { Db } from "../../src/server/db.js";
 import { type EngineCfg, resumeProposal, runDue } from "../../src/server/engine.js";
 import type { LlmReader } from "../../src/server/llm.js";
+import type { Telegram } from "../../src/server/telegram.js";
 import { startMockTms } from "../mock-tms/server.js";
 import { testDb } from "./db.js";
 
@@ -14,7 +15,7 @@ export type Reply = { status: number; body: { conversation_id?: string; messages
 
 export const SESSION_SECRET = "test-session-secret-0123456789abcdef";
 
-export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm?: LlmReader | null | ((db: Db, now: () => Date) => LlmReader | null); cfg?: Partial<EngineCfg>; webRoot?: string; sessionSecret?: string }) {
+export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm?: LlmReader | null | ((db: Db, now: () => Date) => LlmReader | null); cfg?: Partial<EngineCfg>; webRoot?: string; sessionSecret?: string; telegram?: Telegram }) {
   let clock = Date.parse(o.at);
   const now = () => new Date(clock);
   const t = await testDb();
@@ -36,6 +37,7 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
     ...(o.webRoot ? { webRoot: o.webRoot } : {}),
     startedAt: new Date(),
     webhookSecret: WEBHOOK_SECRET,
+    ...(o.telegram ? { telegram: o.telegram } : {}),
     doorbell: () => {
       rung++;
     },

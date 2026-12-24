@@ -18,7 +18,7 @@ import { istDate } from "../core/slots.js";
 import { addressText, promiseGuard } from "../core/templates.js";
 import { type ConversationView, display, type HomeView, LANDED, type LiveFeedItem, type LiveRow, type LiveView, type QueueRow, RTO_REASONS, type Source, stageCounts, trackerSteps } from "../core/view.js";
 import { BrandConfig, withDefaults } from "./brands.js";
-import { chatToken } from "./crypto.js";
+import { chatToken, telegramStart } from "./crypto.js";
 import type { OutreachMode } from "./feed.js";
 import { claimNdr, deskMessage, deskWrite, type EngineDeps, handBack, simulateLoss, skipAhead, startConversation, takeOver } from "./engine.js";
 import { log, maskPhones } from "./log.js";
@@ -35,6 +35,7 @@ export interface ConsoleOpts {
   goLiveAt?: Date | undefined; // NDRs that failed before this are the seeded backlog (metrics)
   outreachMode?: OutreachMode | undefined; // which live NDRs are eligible (metrics)
   usdInr?: number | undefined; // USD_INR (section 17): the paid LLM figure's dollar rate
+  telegram?: { readonly username: string | null } | undefined; // the bot, once it answers: Try it's start link
 }
 interface Session {
   email: string; // the audit log's actor: "Desk 3FA2"
@@ -141,7 +142,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const res = await db.execute(sql`
       select n.ndr_id, n.awb, n.data, n.contacted_at, c.id, c.phase, c.needs_human, c.needs_human_reason, c.outcome, c.language,
              c.source, c.control_by, c.ctx -> 'facts' ->> 'status' as status, c.ctx -> 'facts' ->> 'paymentMode' as payment_mode,
-             c.ctx ->> 'channel' as channel, m.author, m.text, m.understood ->> 'gloss_en' as gloss, m.at
+             c.telegram_chat_id is not null as telegram, m.author, m.text, m.understood ->> 'gloss_en' as gloss, m.at
       from ndrs n
       join tenants t on t.id = n.tenant_id
       -- The newest conversation, superseded or not: a restart of this NDR is newer than what it replaced, and an NDR
@@ -175,7 +176,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
         attempt: n.attempt_no,
         cod: prepaid ? 0 : n.cod_amount,
         source: ((r.source as Source | null) ?? "live") as Source,
-        channel: r.channel === "telegram" ? "telegram" : "web",
+        channel: r.telegram ? "telegram" : "web",
         controlBy: (r.control_by as string | null) ?? null,
         flags: {
           late30: !contacted && now - failedAt > 30 * 60_000,
@@ -215,7 +216,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   async function view(conv: typeof conversations.$inferSelect): Promise<ConversationView> {
     const [n] = await db.select().from(ndrs).where(and(eq(ndrs.tenantId, conv.tenantId), eq(ndrs.ndrId, conv.ndrId ?? "")));
     const item = (n?.data ?? {}) as { attempted_at?: string; attempt_no?: number; customer?: { name: string; phone: string } };
-    const ctx = conv.ctx as { facts: { first: string; name?: string; brand: string; item: string; amount: number; reason: string; remark: string; address: { line1: string; landmark: string | null; city: string; pincode: string }; paymentMode: string; status: string }; lang?: string; channel?: string; loseResponse?: boolean; brand?: BrandRules };
+    const ctx = conv.ctx as { facts: { first: string; name?: string; brand: string; item: string; amount: number; reason: string; remark: string; address: { line1: string; landmark: string | null; city: string; pincode: string }; paymentMode: string; status: string }; lang?: string; loseResponse?: boolean; brand?: BrandRules };
     const f = ctx.facts;
     const [thread, timeline, ops, [ship]] = await Promise.all([
       db.select().from(messages).where(eq(messages.conversationId, conv.id)).orderBy(asc(messages.seq)),
@@ -230,7 +231,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       id: conv.id,
       awb: conv.awb,
       source: conv.source as Source,
-      channel: ctx.channel === "telegram" ? "telegram" : "web",
+      channel: conv.telegramChatId ? "telegram" : "web", // where the customer is now: a chat that left, or blocked the bot, is web again
       phase: conv.phase,
       display: display({ phase: conv.phase, needsHuman: conv.needsHuman, outcome: conv.outcome, status: f.status }),
       control: conv.control === "human" ? "human" : "bot",
@@ -275,6 +276,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       shipment: ((ship?.state as { timeline?: { event: string; at: string }[] } | undefined)?.timeline ?? []).map((e) => ({ event: e.event, at: e.at })),
       token: chatToken(conv.id),
       simulateLoss: conv.source === "demo" && ctx.loseResponse === true,
+      telegram: o.telegram?.username ? { link: `https://t.me/${o.telegram.username}?start=${telegramStart(conv.id)}`, linked: conv.telegramChatId !== null } : null,
       actions: Object.fromEntries(ACTIONS.map((a) => [a, allows(ctx.brand, a)])) as ConversationView["actions"],
       now: engine.now().toISOString(),
     };

@@ -43,6 +43,13 @@
       "when": 1797962645177,
       "tag": "0005_phase6_brands",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798096533053,
+      "tag": "0006_telegram",
+      "breakpoints": true
     }
   ]
 }

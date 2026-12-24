@@ -20,13 +20,14 @@ import { formatDay, istDate, istTime, type Slot } from "../core/slots.js";
 import { type Piece, render } from "../core/templates.js";
 import { LANDED, type Step, trackerSteps } from "../core/view.js";
 import { type ConsoleOpts, consoleRoutes } from "./console.js";
-import { chatConversation, hash, seal, unseal } from "./crypto.js";
+import { chatConversation, hash, seal, telegramSecret, unseal } from "./crypto.js";
 import type { Db } from "./db.js";
 import { type EngineCfg, type EngineDeps, handleInbound, startConversation, type Tenant } from "./engine.js";
 import { jsonKeepAlive } from "./keepalive.js";
 import type { LlmReader } from "./llm.js";
 import { log } from "./log.js";
 import { conversations, jobLeases, messages, ndrs, shipments, tenants, timelineEvents, tmsOperations } from "./schema.js";
+import { onUpdate, type Telegram } from "./telegram.js";
 import { type CallOpts, tmsClient } from "./tms.js";
 
 // The engine's dependencies from a database and a TMS URL. `now` and `sleep` are for tests.
@@ -65,6 +66,7 @@ export interface AppDeps {
   doorbell?: () => void; // runs the poll now (serveApp's kick)
   console?: ConsoleOpts; // section 12's console API; without it, only the hooks, the chat and health
   webRoot?: string; // the built pages (vite build), relative to the working directory
+  telegram?: Telegram | undefined; // TELEGRAM_BOT_TOKEN: without it there is no Telegram webhook and no start link
 }
 
 // The webhook payload's shape, to record it in docs/tms-contract.md: keys and types, values only for ids and times.
@@ -105,7 +107,7 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
     return err(500, "INTERNAL", "Something went wrong.");
   });
   app.use("*", secureHeaders());
-  const desk = a.console ? consoleRoutes(a.engine, a.console) : null;
+  const desk = a.console ? consoleRoutes(a.engine, { ...a.console, telegram: a.telegram }) : null;
   if (desk) app.route("/api", desk.app);
   // Turns keep running after their client leaves; SIGTERM waits for them.
   const inflight = new Set<Promise<unknown>>();
@@ -119,6 +121,12 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
     void q.finally(() => inflight.delete(q));
     void q.then((r) => log("hook", { hook, status: r instanceof Response ? r.status : 200, ms: Date.now() - t0 }));
     return jsonKeepAlive(q, a.keepAliveMs);
+  };
+  // Work that runs after its answer has gone, under the same SIGTERM wait.
+  const background = (p: Promise<unknown>, what: string) => {
+    const q = p.catch((e) => log("background_error", { what, error: (e as Error).name }));
+    inflight.add(q);
+    void q.finally(() => inflight.delete(q));
   };
 
   // Section 8: the TMS webhook is a doorbell. The secret path segment keeps strangers from ringing it, and its body
@@ -142,6 +150,27 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
       return c.json({ ok: true });
     },
   );
+
+  // UI §6: Telegram's webhook. Telegram sends back the secret_token that setWebhook gave it; without it, 401. The
+  // update runs after the answer, as Telegram wants a quick one.
+  // ponytail: an update lost to a crash mid-turn isn't sent again; Telegram's own retry covers only a missing answer.
+  if (a.telegram) {
+    const tg = a.telegram;
+    const want = Buffer.from(telegramSecret());
+    app.post(
+      "/api/telegram/webhook",
+      async (c, next) => {
+        const given = Buffer.from(c.req.header("x-telegram-bot-api-secret-token") ?? "");
+        if (given.length !== want.length || !timingSafeEqual(given, want)) return err(401, "UNAUTHORIZED", "Not from Telegram.");
+        await next();
+      },
+      bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.text("too large", 413) }),
+      async (c) => {
+        background(onUpdate(a.engine, tg, await c.req.json().catch(() => null)), "telegram");
+        return c.json({ ok: true });
+      },
+    );
+  }
 
   // Section 12's web chat. The signed link is the customer's only key; a bad one gets the same 404 as a missing
   // conversation. Showing a bot or desk message marks it delivered, as a hook response does.

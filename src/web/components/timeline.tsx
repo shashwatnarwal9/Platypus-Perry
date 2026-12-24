@@ -60,6 +60,8 @@ export function feedText(e: Pick<LiveFeedItem, "kind" | "detail" | "lang" | "op"
       return d.status === "lost" ? `${name}: TMS response lost (simulated)` : d.replayed === true ? `${name} replayed by the TMS: same key, written once` : null;
     case "late_confirmation":
       return "The TMS confirmed it later";
+    case "telegram_linked":
+      return "Customer continued on Telegram";
   }
   return null;
 }
@@ -110,6 +112,9 @@ export function buildNotes(v: Pick<ConversationView, "failedAt" | "reason" | "re
         break;
       case "handback":
         notes.push({ id, at: e.at, tone: "desk", who: "Desk", title: "Handed back to the bot" });
+        break;
+      case "telegram_linked":
+        notes.push({ id, at: e.at, tone: "customer", who: "Customer", title: "Continued on Telegram" });
         break;
       case "desk_write":
         notes.push({ id, at: e.at, tone: "desk", who: "Desk", title: `Desk confirmed: ${((d.ops as string[] | undefined) ?? []).map((o) => OP_NAME[o] ?? o).join(", ")}` });

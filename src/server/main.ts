@@ -5,6 +5,7 @@ import { runDue } from "./engine.js";
 import { type OutreachMode, outreach, pollJob, sweep } from "./feed.js";
 import { llmFromEnv } from "./llm.js";
 import { log } from "./log.js";
+import { deliver, telegramClient } from "./telegram.js";
 
 if (!db) {
   log("no_database", { hint: "set DATABASE_URL" });
@@ -27,6 +28,25 @@ if (live?.kind === "live") {
   );
 }
 
+// UI §6: Telegram, with TELEGRAM_BOT_TOKEN. On Fly the bot's webhook points here; anywhere else setup only checks the
+// token, so a developer's run never takes the bot's updates away from production. Setup runs on every Machine (each
+// needs the bot's name for Try it's link) and again each minute until it works; the outbox, every 2 s, on one.
+const telegram = env.TELEGRAM_BOT_TOKEN ? telegramClient(env.TELEGRAM_BOT_TOKEN) : null;
+if (telegram) {
+  const hookUrl = env.FLY_APP_NAME ? `https://${env.FLY_APP_NAME}.fly.dev/api/telegram/webhook` : null;
+  const setup = async () => {
+    if (!(await telegram.setup(hookUrl))) setTimeout(setup, 60_000).unref();
+  };
+  void setup();
+  jobs.push({
+    name: "telegram",
+    everyMs: 2_000,
+    run: async () => {
+      if (telegram.username) await deliver(engine, telegram);
+    },
+  });
+}
+
 // The console (section 12). Without SESSION_SECRET, every desk gets a new name at each restart.
 if (!env.SESSION_SECRET) log("session_secret_missing", { hint: "set SESSION_SECRET, or desk names change at each restart" });
 const pg = sql;
@@ -41,6 +61,7 @@ const app = createApp({
   startedAt: new Date(),
   webhookSecret: env.WEBHOOK_SECRET,
   doorbell: () => void kick("poll"),
+  telegram: telegram ?? undefined,
   console: {
     sessionSecret: env.SESSION_SECRET,
     liveTenantId: live?.kind === "live" ? live.id : undefined,
@@ -55,7 +76,7 @@ const app = createApp({
 
 const running = serveApp(app, Number(env.PORT ?? 8080), db, jobs, owner, (port) => {
   ready = true;
-  log("listening", { port, hooks: env.EVAL_HOOKS_ENABLED === "true", llm: engine.llm !== null, live_tenant: live?.kind === "live" ? live.keyLast4 : null, outreach: outreachMode, webhook: Boolean(env.WEBHOOK_SECRET) });
+  log("listening", { port, hooks: env.EVAL_HOOKS_ENABLED === "true", llm: engine.llm !== null, live_tenant: live?.kind === "live" ? live.keyLast4 : null, outreach: outreachMode, webhook: Boolean(env.WEBHOOK_SECRET), telegram: telegram !== null });
 });
 kick = running.kick;
 
