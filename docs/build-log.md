@@ -5,10 +5,10 @@ How the build went, day by day: the problem each day, how I broke it down, what 
 ## Where it stands (25 Dec, early morning)
 
 - **Live** at `https://dellivery-ndr-rescue.fly.dev`, on one Fly Machine in Singapore with Managed Postgres.
-- **Checked on production** after the last deploy (01:39 on 25 Dec): health, every page in a fresh browser with no console errors, `smoke` 12 of 12 in four languages, a slow turn that waits out a TMS 429 (48.9 s, valid JSON, one booking), and Ring Rescue with the test number masked.
+- **Checked on production** after the last deploy (02:03 on 25 Dec): health, every page in a fresh browser with no console errors, the walkthrough offer on a first visit only, `smoke` 12 of 12 in four languages, a slow turn that waits out a TMS 429 (48.7 s, valid JSON, one booking), and Ring Rescue with the test number masked.
 - **Evals** (`docs/eval-report.md`): samples 1200 of 1200, chaos 224 of 224 with one TMS event per write, hard set 159 of 160 with the model answering. 0 unsafe in every run.
 - **Tests:** `npm run verify` passes: lint, typechecks, 655 tests, the build and 27 browser tests.
-- **The 24-hour run** started again with that deploy, at 01:39 on 25 Dec, and is checked at 01:43 on 26 Dec.
+- **The 24-hour run** started again with that deploy, at 02:03 on 25 Dec, and is checked at 02:07 on 26 Dec.
 
 ## The plan
 
@@ -153,7 +153,9 @@ Metrics counted only the live feed, whose sandbox customers never write back, so
 
 ## Day 4, 25 Dec: 24 hours up
 
-Every deploy starts a new Machine, so the clock started again with the deploy at 01:39 that put the walkthrough on Home. At 01:43 on 26 Dec, `node scripts/fly-uptime.mjs 2026-12-24T20:10:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes since the deploy.
+Every deploy starts a new Machine, so the clock started again with the deploy at 02:03 that added the walkthrough offer on Home. At 02:07 on 26 Dec, `node scripts/fly-uptime.mjs 2026-12-24T20:34:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes since the deploy.
+
+- **A false failure.** After that deploy, T31 said the TMS wasn't rescheduled. The ledger said otherwise: the write was done, on its second attempt after the 429, and the TMS's own answer carried the new date. The check's one read-back had come back without a shipment in it, most likely one of the TMS's 500s. The check now retries a 5xx, as the app does, and reports a failed read as a failed read. The rerun passed.
 
 ## Still open
 
