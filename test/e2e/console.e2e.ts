@@ -508,3 +508,36 @@ test("switching pages keeps the queue's filters, Try it's test, half-typed repli
   await nav.getByRole("link", { name: "Queue" }).click();
   await expect(page).toHaveURL(`${base}/queue`);
 });
+
+// The Queue tab keeps your place (the user's ask, 24 Dec): leave a conversation for another page and the Queue tab
+// brings it back; "Back to queue" goes to the list as it was left.
+test("the Queue tab goes back to the conversation you left, and Back to queue goes to the list", async ({ page }) => {
+  await signedIn(page);
+  const nav = page.getByRole("navigation", { name: "Console" });
+  const rows = page.locator("tbody tr[data-row]");
+  await page.goto(`${base}/queue`);
+  await page.getByRole("textbox", { name: "Search AWB" }).fill(main.awb.slice(-6).toLowerCase());
+  await expect(page).toHaveURL(/q=/);
+  await expect(rows).toHaveCount(1);
+  const listUrl = page.url();
+  await rows.first().click();
+  await expect(page).toHaveURL(`${base}/c/${main.id}`);
+
+  await nav.getByRole("link", { name: "Metrics" }).click();
+  await expect(page).toHaveURL(/\/metrics/);
+  await nav.getByRole("link", { name: "Queue" }).click();
+  await expect(page).toHaveURL(`${base}/c/${main.id}`);
+
+  await page.getByRole("link", { name: "Back to queue" }).click();
+  await expect(page).toHaveURL(listUrl);
+  await expect(rows).toHaveCount(1);
+
+  // Back on the list, the Queue tab stays on the list. On a conversation, the Queue tab itself goes to the list.
+  await nav.getByRole("link", { name: "Live tracking" }).click();
+  await nav.getByRole("link", { name: "Queue" }).click();
+  await expect(page).toHaveURL(listUrl);
+  await rows.first().click();
+  await expect(page).toHaveURL(`${base}/c/${main.id}`);
+  await nav.getByRole("link", { name: "Queue" }).click();
+  await expect(page).toHaveURL(listUrl);
+});

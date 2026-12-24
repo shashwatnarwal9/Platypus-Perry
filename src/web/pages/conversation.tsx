@@ -2,7 +2,7 @@
 // states: the bot in control, and the desk in control (banner, live composer, Hand back). The desk's actions go
 // through the same write path and checks as the bot's.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, FileText, MapPin, Wallet } from "lucide-react";
+import { ArrowLeft, CalendarDays, FileText, MapPin, Wallet } from "lucide-react";
 import * as React from "react";
 import { LANG_LABEL, type ConversationView, REASON_LABEL, RTO_REASONS, trackerSteps } from "../../core/view";
 import type { Me } from "../App";
@@ -71,13 +71,15 @@ function ConversationBody({ v, me }: { v: ConversationView; me: Me }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-body-sm text-muted">
-        <Link to={lastUrl("/queue")} className="hover:underline">
-          Queue
-        </Link>
-        <span aria-hidden>/</span>
-        <span className="font-mono text-mono-sm text-ink">{v.awb}</span>
-      </nav>
+      <div className="flex items-center gap-3">
+        <Button asChild size="sm">
+          <Link to={lastUrl("/queue")}>
+            <ArrowLeft aria-hidden />
+            Back to queue
+          </Link>
+        </Button>
+        <span className="font-mono text-mono-sm text-muted">{v.awb}</span>
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="font-display text-headline-md">{v.customer}</h1>
         <LangTag lang={v.language} />

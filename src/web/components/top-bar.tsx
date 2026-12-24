@@ -3,6 +3,7 @@
 // screen readers only.
 import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, TriangleAlert } from "lucide-react";
+import { useEffect } from "react";
 import { api } from "../lib/api";
 import { useLiveState } from "../lib/live";
 import { Link, lastUrl, navigate, usePath, useSearch } from "../lib/router";
@@ -16,10 +17,26 @@ const NAV = [
   { to: "/brands", label: "Brands", also: [] },
   { to: "/try", label: "Try it", also: [] },
 ];
+// Where each tab was last left: the Queue tab goes back to the conversation that was open under it.
+const tabUrl = (to: string) => {
+  try {
+    return sessionStorage.getItem(`tab:${to}`) ?? lastUrl(to);
+  } catch {
+    return lastUrl(to);
+  }
+};
 
 export function TopBar({ email, demo, llm }: { email: string; demo: boolean; llm: "ok" | "degraded" }) {
   const path = usePath();
-  useSearch(); // a query change re-renders the bar too, so its links carry the latest filters
+  const search = useSearch().toString(); // a query change re-renders the bar too, so its links carry the latest filters
+  const tab = NAV.find((n) => path === n.to || n.also.some((a) => path.startsWith(a)));
+  useEffect(() => {
+    try {
+      if (tab) sessionStorage.setItem(`tab:${tab.to}`, path + (search && `?${search}`));
+    } catch {
+      /* storage off: each tab opens its own page */
+    }
+  }, [tab, path, search]);
   const live = useLiveState();
   const qc = useQueryClient();
   const initials = demo ? "DE" : email.slice(0, 2).toUpperCase();
@@ -45,9 +62,9 @@ export function TopBar({ email, demo, llm }: { email: string; demo: boolean; llm
         </Link>
         <nav aria-label="Console" className="order-last flex w-full flex-wrap items-center gap-x-6 gap-y-1 lg:order-none lg:w-auto lg:flex-nowrap">
           {NAV.map((n) => {
-            const on = path === n.to || n.also.some((a) => path.startsWith(a));
+            const on = n === tab; // the tab you're on goes to its own page: on a conversation, Queue is the list
             return (
-              <Link key={n.to} to={lastUrl(n.to)} aria-current={on ? "page" : undefined} className={cn("whitespace-nowrap border-b-2 py-1 font-label font-semibold", on ? "border-ink" : "border-transparent hover:border-hairline")}>
+              <Link key={n.to} to={on ? lastUrl(n.to) : tabUrl(n.to)} aria-current={on ? "page" : undefined} className={cn("whitespace-nowrap border-b-2 py-1 font-label font-semibold", on ? "border-ink" : "border-transparent hover:border-hairline")}>
                 {n.label}
               </Link>
             );
