@@ -490,6 +490,32 @@ test("the live feed scrolls in its own box, also as the side column at 1440 px a
   expect(m.tab).toBe(0);
 });
 
+// The open shipments grew the page by one tall row each. They scroll in their own box, the column heads stay at its
+// top, and a keyboard can reach it to scroll.
+test("Live tracking's shipments scroll in their own box, with the column heads held at its top", async ({ page }) => {
+  await asMode(page, "desk");
+  await page.setViewportSize({ width: 1440, height: 720 });
+  for (const [name, phone] of [["List One", "9000088881"], ["List Two", "9000088882"], ["List Three", "9000088883"], ["List Four", "9000088884"]] as const) {
+    const n = w.mock.addNdr(w.liveKey, { reason_code: "CUSTOMER_NOT_REACHABLE", customer: { name, phone, preferred_language: "en" } });
+    await poll({ db: w.db, tms: w.engine.tms(w.live), tenantId: w.live.id, now: w.now });
+    const s = await startConversation(w.engine, w.live, n.awb, "live");
+    if (!s.ok) throw new Error(`start failed: ${s.status}`);
+  }
+  await page.goto(`${base}/live`);
+  const box = page.getByRole("region", { name: "Open shipments" });
+  await expect(box.getByRole("listitem").first()).toBeVisible();
+  const m = await box.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight, tab: el.tabIndex, vh: window.innerHeight }));
+  expect(m.client).toBeLessThanOrEqual(m.vh * 0.75);
+  expect(m.scroll).toBeGreaterThan(m.client);
+  expect(m.tab).toBe(0);
+  await box.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const [head, frame] = await Promise.all([box.getByText("Shipment", { exact: true }).boundingBox(), box.boundingBox()]);
+  expect(Math.abs((head?.y ?? 0) - (frame?.y ?? 0))).toBeLessThan(24);
+  // The page ends where its boxes end: nothing inside the list (a screen-reader label) stretches it past them.
+  const past = await page.evaluate(() => document.documentElement.scrollHeight - Math.max(...[...document.querySelectorAll("section")].map((s) => s.getBoundingClientRect().bottom + window.scrollY)));
+  expect(past).toBeLessThan(120);
+});
+
 // A message landing moved the whole page (scrollIntoView scrolls every box up to the window). Only the chat box
 // follows, and only when the reader was at its bottom.
 test("a message landing scrolls only the chat box, and only when it was at the bottom; the page stays put", async ({ page }) => {

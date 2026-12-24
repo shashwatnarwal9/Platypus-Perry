@@ -69,7 +69,7 @@ Each part is drawn in more detail in [`ARCHITECTURE.md`](ARCHITECTURE.md): the c
 
 - **On the public URL** (24 Dec): `smoke`, 12 conversations in four languages each checked in the live TMS, passed 12 of 12 with hook latency p50 279 ms. A turn forced to wait out a TMS 429 answered valid JSON after 48.6 s, with one booking.
 - **₹ per rescue.** Metrics divides the cost (LLM, messages, desk time) by rescued shipments, next to the ₹10 target and an RTO's ₹150 to ₹200. The free key costs ₹0, so it also shows the cost at a paid price from logged tokens (`src/core/metrics.ts`).
-- **Tests.** 655 tests in 39 files and 24 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
+- **Tests.** 655 tests in 39 files and 25 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
 
 ## Feature status, and where to look
 

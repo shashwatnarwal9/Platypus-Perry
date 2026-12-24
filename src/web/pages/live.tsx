@@ -175,8 +175,11 @@ function List({ rows, filtered, report }: { rows: LiveRow[]; filtered: boolean; 
       </Empty>
     );
   return (
-    <section aria-label="Open shipments" className="rounded-sm border-2 border-ink bg-surface-card shadow-hard">
-      <div className={cn(GRID, "border-b border-hairline px-5 py-3 max-lg:hidden")}>
+    // Scrolls in its own box with the column heads held at its top, like the feed, so it is focusable for keyboard scrolling.
+    // Positioned, so the rows' screen-reader labels (absolute) scroll and clip with it instead of stretching the page.
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region needs keyboard access (axe)
+    <section tabIndex={0} aria-label="Open shipments" className="relative max-h-[70dvh] overflow-y-auto rounded-sm border-2 border-ink bg-surface-card shadow-hard">
+      <div className={cn(GRID, "sticky top-0 z-10 border-b border-hairline bg-surface-card px-5 py-3 max-lg:hidden")}>
         <span className="font-label text-label-caps text-muted uppercase">Shipment</span>
         <TrackerHead />
         <span className="font-label text-label-caps text-muted uppercase">Next</span>
