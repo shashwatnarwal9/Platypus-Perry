@@ -7,3 +7,13 @@ docs
 .env
 .env.*
 *.md
+# Video, audio and test output: none of it goes in the image, and recordings stay on this machine.
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.wav
+*.m4a
+test-results
+playwright-report
