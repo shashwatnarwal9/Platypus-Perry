@@ -20,3 +20,13 @@ playwright-report/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Video, audio and prompt files, in any folder: recordings stay local (.video/), and so do prompt files.
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.wav
+*.m4a
+*PROMPT*.md
