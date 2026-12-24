@@ -63,6 +63,9 @@ export function Live() {
   const q = useQuery({ queryKey: ["live"], queryFn: () => api<LiveView>("/api/console/live") });
   const [filter, setFilter] = useSessionState<string>("live:filter", "all");
   const report = useMode() === "ops";
+  useEffect(() => {
+    document.title = "Live tracking · Dellivery NDR Rescue";
+  }, []);
   if (q.isPending) return <Loading rows={6} label="Loading live shipments" />;
   if (q.isError) return <ErrorState error={q.error} retry={() => q.refetch()} />;
   const v = q.data;

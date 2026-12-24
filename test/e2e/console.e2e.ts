@@ -530,6 +530,7 @@ test("switching pages keeps the queue's filters, the customer you were, half-typ
   await page.getByRole("combobox", { name: "Reason" }).selectOption("ADDRESS_ISSUE");
   await expect(page).toHaveURL(/reason=ADDRESS_ISSUE/);
   await nav.getByRole("link", { name: "Live tracking" }).click();
+  await expect(page).toHaveTitle("Live tracking · Dellivery NDR Rescue"); // its own tab title, not the Queue's
   await nav.getByRole("link", { name: "Queue" }).click();
   await expect(page).toHaveURL(/reason=ADDRESS_ISSUE/);
   await expect(page.getByRole("combobox", { name: "Reason" })).toHaveValue("ADDRESS_ISSUE");
