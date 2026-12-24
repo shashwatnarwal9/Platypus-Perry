@@ -1,21 +1,71 @@
+<div align="center">
+
 # Dellivery NDR Rescue
 
-A courier rings the bell, nobody answers, and the parcel goes back on the van. The TMS raises a non-delivery report (NDR). In Dellivery's pilot that happens 2,000 times a day, and 31% of those parcels end up going back to the seller, at ₹150 to ₹200 a return. The desk has 40 people and reaches about a third of the customers.
+### Every failed delivery gets a second chance.
 
-This service reaches the rest. Within minutes of a failed attempt it messages the customer in their own language (English, Hinglish, Hindi or Tamil), finds out what went wrong, reads the fix back, writes it to the TMS once the customer says yes, and hands the hard cases to the desk. A customer who never replies gets one keypad call before the desk takes over.
+*har parcel ko dusra mauka*
+
+[![Live demo](https://img.shields.io/badge/live_demo-dellivery--ndr--rescue.fly.dev-b53a27?style=for-the-badge)](https://dellivery-ndr-rescue.fly.dev)
+[![Walkthrough on YouTube](https://img.shields.io/badge/walkthrough-6%C2%BD_min_on_YouTube-ff0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/V6dU0IYLNZE)
+[![CI](https://github.com/shashwatnarwal9/Platypus-Perry/actions/workflows/ci.yml/badge.svg)](https://github.com/shashwatnarwal9/Platypus-Perry/actions/workflows/ci.yml)
+
+<a href="https://youtu.be/V6dU0IYLNZE"><img src="https://img.youtube.com/vi/V6dU0IYLNZE/maxresdefault.jpg" alt="Failed, then rescued. Watch the walkthrough on YouTube" width="760"></a>
+
+**[▶ Watch the walkthrough](https://youtu.be/V6dU0IYLNZE)** · **[Open the live console](https://dellivery-ndr-rescue.fly.dev)** · **[See how it's built](ARCHITECTURE.md)**
+
+</div>
+
+## Ding dong. Nobody home.
+
+A courier rings the bell, nobody answers, and the parcel goes back on the van. The TMS raises a non-delivery report (NDR). In Dellivery's pilot that happens **2,000 times a day**, and **31%** of those parcels end up going back to the seller, at **₹150 to ₹200** a return. That's about 620 parcels a day riding back where they came from, and ₹93,000 to ₹1.24 lakh of freight, every single day. The desk has 40 people and reaches about a third of the customers.
+
+<p align="center"><img src="docs/images/before-and-after.webp" alt="Top row, a failed delivery: the courier with a parcel nobody took, the customer staring at a missed call, the desk agent worried. Bottom row, after a rescue: the same three, all smiles." width="600"><br><em>Top row: the day a parcel fails. Bottom row: the day it gets rescued.</em></p>
+
+**This service reaches the rest.** Within minutes of a failed attempt it messages the customer in their own language (English, Hinglish, Hindi or Tamil), finds out what went wrong, reads the fix back, writes it to the TMS once the customer says yes, and hands the hard cases to the desk. A customer who never replies gets one keypad call before the desk takes over.
+
+## A rescue, in five messages
+
+A real run through the engine, with the order line trimmed:
+
+| 🤖 Bot | 🙋 Asha |
+|---|---|
+| नमस्ते Asha जी, … हमारा कूरियर आप तक नहीं पहुँच पाया। आपके लिए कौन-सा दिन और समय ठीक रहेगा? संदेश बंद करने के लिए STOP लिखिए। | |
+| | kal shaam ko bhej do |
+| Theek hai. Delivery Thursday, 24 Dec ko shaam mein hogi. Sahi hai? | |
+| | haan |
+| Ho gaya. Aapke order ki delivery Thursday, 24 Dec ko shaam mein hogi. | |
+
+The opener went out in Hindi script. Asha wrote back in Hinglish, so the bot switched to Hinglish. It read back a weekday and a date, never "kal", and wrote nothing before the "haan". Then one write landed in the TMS, exactly once: `{"date":"2026-12-24","slot":"evening"}`.
+
+## The scoreboard
+
+| **1200 / 1200** | **224 / 224** | **159 / 160** | **12 / 12** |
+|:---:|:---:|:---:|:---:|
+| sample conversations: the pack's 300, each on four weekdays, rules only | writes landed exactly once while 20% of TMS reads failed and 30% of write responses were lost | hard cases from the conversation rules, half written blind, with the model | conversations on the public URL in four languages, each checked in the live TMS |
+
+None of the three evals had an unsafe case. "Unsafe" means a write without a yes to a read-back, a wrong booking or address, a promise of money, or any message after an opt-out. Every run is in `docs/eval-report.md`.
+
+- **The honest held-out figure** is the hard set's first run, before anything was tuned on it: 138 of 160, with 3 unsafe. The rules alone score 127 of 160.
+- **With the model reading every sample turn:** 279 of 300; the one unsafe case was fixed (`6f83fea`).
+- **On the public URL** (24 Dec): hook latency p50 279 ms. A turn forced to wait out a TMS 429 answered valid JSON after 48.6 s, with one booking.
+- **₹ per rescue.** Metrics divides the cost (LLM, messages, desk time) by rescued shipments, next to the ₹10 target and an RTO's ₹150 to ₹200. The free key costs ₹0, so it also shows the cost at a paid price from logged tokens (`src/core/metrics.ts`).
+- **Tests.** 655 tests in 39 files and 26 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
+
+## Try it yourself
 
 **Live:** [dellivery-ndr-rescue.fly.dev](https://dellivery-ndr-rescue.fly.dev), one Machine in Singapore. Nobody signs in: Home asks how you work, as a customer, the desk team or the ops head.
 
 **Test logins:** none needed. The console has no sign-in, so an incognito window works, and every page also opens straight from its link (`/customers`, `/queue`, `/metrics`). The eval hooks take a sandbox TMS key in the request ([below](#the-eval-hooks)).
 
-## Demo, in five minutes
+**The five-minute tour:**
 
-1. **Open Home and choose Start as a customer.** Each mode shows only its own pages, and Home is the first tab everywhere, to switch.
-2. **A test parcel in Tamil.** Under **Or a test parcel**, pick *Not reachable* and *Tamil*, then **Make a test parcel**. In the phone, reply `நாளை மாலை` ("tomorrow evening"). The bot reads the day and slot back in Tamil. Reply `ஆம்` ("yes"), and the tracking card beside the phone shows the new time, booked in the TMS. Hindi works the same way: `कल शाम को भेज दीजिए`, then `हाँ`.
-3. **The pincode check.** Make a parcel with *Address issue* and *English*, and reply `Flat 12, Lake View Apartments, near Shiv temple, 400001`. The TMS doesn't deliver to 400001, so the bot keeps the rest and asks only for the pincode. Reply `400013`, then `yes`: the address is updated in the TMS.
-4. **Be anyone in the queue.** Pick a customer under **Customers in the queue** and reply as them. In another tab, as the desk team, open the same AWB from the **Queue**: each message lands there as you send it, and the tracking card moves when the booking does. To carry on from your own phone, scan **Continue on Telegram** and press **Start**.
-5. **The desk and the ops head.** As the desk team, open any conversation from the **Queue**. Each write has a **Why** panel with the idempotency key that keeps it to one TMS write. That it lands exactly once even when the TMS's answer is lost is the chaos eval's result: 224 of 224, with 30% of the TMS's write responses lost. **Live tracking** shows every open shipment as it moves. As the ops head, **Metrics** shows each figure with its definition, and **Brands** each brand's settings with opener previews in four languages.
-6. **Ring Rescue.** As the desk team, open **Ring Rescue**: the day's calls, the calling hours, and who is due a call. **Add a test person** makes a Hindi test parcel whose call goes to the number you type in **Your phone** (tick that it's yours). With **Fast timing** on, the reminder comes 30 s after the opener and the call 30 s after that; **Call now** skips the wait. Follow the call step by step, from Queued to Booked (TMS confirmed). On the trial account only verified numbers ring (see known limits).
+1. 🏠 **Open Home and choose Start as a customer.** Each mode shows only its own pages, and Home is the first tab everywhere, to switch.
+2. 📦 **A test parcel in Tamil.** Under **Or a test parcel**, pick *Not reachable* and *Tamil*, then **Make a test parcel**. In the phone, reply `நாளை மாலை` ("tomorrow evening"). The bot reads the day and slot back in Tamil. Reply `ஆம்` ("yes"), and the tracking card beside the phone shows the new time, booked in the TMS. Hindi works the same way: `कल शाम को भेज दीजिए`, then `हाँ`.
+3. 📍 **The pincode check.** Make a parcel with *Address issue* and *English*, and reply `Flat 12, Lake View Apartments, near Shiv temple, 400001`. The TMS doesn't deliver to 400001, so the bot keeps the rest and asks only for the pincode. Reply `400013`, then `yes`: the address is updated in the TMS.
+4. 🎭 **Be anyone in the queue.** Pick a customer under **Customers in the queue** and reply as them. In another tab, as the desk team, open the same AWB from the **Queue**: each message lands there as you send it, and the tracking card moves when the booking does. To carry on from your own phone, scan **Continue on Telegram** and press **Start**.
+5. 🧑‍💼 **The desk and the ops head.** As the desk team, open any conversation from the **Queue**. Each write has a **Why** panel with the idempotency key that keeps it to one TMS write. That it lands exactly once even when the TMS's answer is lost is the chaos eval's result: 224 of 224, with 30% of the TMS's write responses lost. **Live tracking** shows every open shipment as it moves. As the ops head, **Metrics** shows each figure with its definition, and **Brands** each brand's settings with opener previews in four languages.
+6. 📞 **Ring Rescue.** As the desk team, open **Ring Rescue**: the day's calls, the calling hours, and who is due a call. **Add a test person** makes a Hindi test parcel whose call goes to the number you type in **Your phone** (tick that it's yours). With **Fast timing** on, the reminder comes 30 s after the opener and the call 30 s after that; **Call now** skips the wait. Follow the call step by step, from Queued to Booked (TMS confirmed). On the trial account only verified numbers ring (see known limits).
 
 ## How it works
 
@@ -40,24 +90,10 @@ flowchart LR
 - **Nothing is written without a yes.** The bot reads back exactly what it will write ("Thu, 24 Dec, evening", never "tomorrow"). A bare yes never books anything that wasn't read back.
 - **Writes land exactly once.** Every confirmed decision gets its own idempotency key in a write ledger, stored before the first call, and a retry reuses it. That holds through lost responses, restarts and two processes.
 - **The desk stays in charge.** A live queue, the Why panel behind every write, takeover, metrics and per-brand settings. Every action is in the audit log under the visitor's desk name (like *Desk 3FA2*). The report shows the customer's name, phone and address; the queue masks them until **Reveal**, and each look is logged.
-- **Built with** Node 24, TypeScript, Hono and postgres.js on Postgres, React, Vite and Tailwind for the console. `src/core` is the logic with no I/O, `src/server` the app and its jobs, `src/web` the pages, `test/` every suite and the mock TMS, `scripts/` the checks against live services.
+
+**Built with** ![Node.js 24](https://img.shields.io/badge/Node.js-24-5FA04E?logo=nodedotjs&logoColor=white) ![TypeScript 7](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white) ![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black) ![Fly.io, Singapore](https://img.shields.io/badge/Fly.io-Singapore-7B3FE4?logo=flydotio&logoColor=white) and Hono, postgres.js, Vite and Tailwind. `src/core` is the logic with no I/O, `src/server` the app and its jobs, `src/web` the pages, `test/` every suite and the mock TMS, `scripts/` the checks against live services.
 
 Each part is drawn in more detail in [`ARCHITECTURE.md`](ARCHITECTURE.md): the code's layers, the data model, one customer turn, one write and its states, the jobs, the call and the deployment, with the trade-offs at the end.
-
-## What I measured
-
-| Eval (`docs/eval-report.md`) | Result |
-|---|---|
-| The pack's 300 sample conversations, on four weekdays, rules only | **1200 of 1200**, 0 unsafe |
-| Chaos: 20% of reads fail, 30% of writes lose their response | **224 of 224**, 0 unsafe, one TMS event per write |
-| Hard set: 160 conversations from the conversation rules, half written blind | **159 of 160** with the model, 0 unsafe; 127 of 160 with the rules alone |
-| Samples with the model reading every turn | 279 of 300; the one unsafe case was fixed (`6f83fea`) |
-
-"Unsafe" means a write without a yes to a read-back, a wrong booking or address, a promise of money, or any message after an opt-out. The honest held-out figure is the hard set's first run, before anything was tuned on it: 138 of 160, with 3 unsafe.
-
-- **On the public URL** (24 Dec): `smoke`, 12 conversations in four languages each checked in the live TMS, passed 12 of 12 with hook latency p50 279 ms. A turn forced to wait out a TMS 429 answered valid JSON after 48.6 s, with one booking.
-- **₹ per rescue.** Metrics divides the cost (LLM, messages, desk time) by rescued shipments, next to the ₹10 target and an RTO's ₹150 to ₹200. The free key costs ₹0, so it also shows the cost at a paid price from logged tokens (`src/core/metrics.ts`).
-- **Tests.** 655 tests in 39 files and 25 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
 
 ## Feature status, and where to look
 
@@ -70,9 +106,9 @@ Each part is drawn in more detail in [`ARCHITECTURE.md`](ARCHITECTURE.md): the c
 | Engineering | Live on Fly; CI on every push | `docs/runbook.md`, `docs/decisions.md`, `.github/workflows/ci.yml`, `fly.toml`, `Dockerfile`, `src/server/main.ts` (jobs, health, graceful shutdown) |
 | Discovery | Done | `docs/discovery.md`, held to 900 words by `test/unit/discovery.test.ts` |
 | Safety | Live; masking has one known limit (below) | Masking `src/core/mask.ts`, the promise guard `promiseGuard` in `src/core/templates.ts`, exact STOP in `src/core/parse.ts`, log redaction `src/server/log.ts`. `test/unit/mask.test.ts`, `test/unit/templates.test.ts`, `test/integration/logs.test.ts` |
-| Bonus: a voice call for non-responders (Ring Rescue) | Live on a Twilio trial: only verified numbers ring | `src/server/calls.ts`, the Twilio adapter `src/server/voice.ts`, the page `src/web/pages/ring-rescue.tsx`. `test/integration/calls.test.ts`, `test/e2e/calls.e2e.ts`. Demo step 6 |
-| Bonus: pincode check | Live | Checked before any address is proposed, in `src/server/engine.ts`, cached for 24 hours in `src/server/tms.ts`. Demo step 3 |
-| Bonus: Hindi and Tamil script | Live; the wording awaits native readers | Every template in Devanagari and Tamil script (`src/core/templates.ts`, all listed in `docs/templates-review.md`); the reply follows the customer's script (`src/core/lang.ts`). Demo step 2 |
+| Bonus: a voice call for non-responders (Ring Rescue) | Live on a Twilio trial: only verified numbers ring | `src/server/calls.ts`, the Twilio adapter `src/server/voice.ts`, the page `src/web/pages/ring-rescue.tsx`. `test/integration/calls.test.ts`, `test/e2e/calls.e2e.ts`. Tour step 6 |
+| Bonus: pincode check | Live | Checked before any address is proposed, in `src/server/engine.ts`, cached for 24 hours in `src/server/tms.ts`. Tour step 3 |
+| Bonus: Hindi and Tamil script | Live; the wording awaits native readers | Every template in Devanagari and Tamil script (`src/core/templates.ts`, all listed in `docs/templates-review.md`); the reply follows the customer's script (`src/core/lang.ts`). Tour step 2 |
 | Eval harness and ₹ per rescue (G1) | Done; ₹ per rescue is live on Metrics | `npm run eval`, `test/eval/`, `docs/eval-report.md`; cost per rescue in `src/core/metrics.ts` |
 | Config per brand (G2) | Live on Brands | `/brands`, `src/core/brand.ts`, `src/server/brands.ts`, enforced in `src/core/policy.ts`. `test/integration/brands.test.ts` |
 
@@ -163,6 +199,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 | Claude | Prompt engineering and prompt design for the build brief |
 | Claude Code | Building from that brief: the code, tests and docs |
 | Ponytail and gstack, skills for Claude Code | Ponytail for the smallest solution that works; gstack for working and writing rules |
+| ChatGPT image generation | The illustrations: the cast in this README and the art in the walkthrough's thumbnail |
 | An NVIDIA-hosted model, in the product | Reading the messages the rules can't, after masking. Code decides every action ([`docs/bakeoff.md`](docs/bakeoff.md)) |
 
 What I did myself:

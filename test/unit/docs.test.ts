@@ -15,7 +15,8 @@ describe.each(files)("%s", (file) => {
 
   it("names only paths that exist", () => {
     const named = [...text.matchAll(/`([^`\s]+)`/gu)].map((m) => (m[1] ?? "").replace(/[:#].*$/u, "")).filter((p) => REPO_PATH.test(p));
-    const linked = [...text.matchAll(/\]\((?!https?:|#|mailto:)([^)\s#]+)/gu)].map((m) => normalize(join(dirname(file), m[1] ?? "")).replaceAll("\\", "/"));
+    // Markdown links and images, and an HTML image's local src (the README sizes its picture that way).
+    const linked = [...text.matchAll(/\]\((?!https?:|#|mailto:)([^)\s#]+)|\bsrc="(?!https?:)([^"#]+)"/gu)].map((m) => normalize(join(dirname(file), m[1] ?? m[2] ?? "")).replaceAll("\\", "/"));
     expect([...named, ...linked].filter((p) => !existsSync(join(root, p)))).toEqual([]);
   });
 
