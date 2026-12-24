@@ -42,15 +42,15 @@ The opener went out in Hindi script. Asha wrote back in Hinglish, so the bot swi
 
 | **1200 / 1200** | **224 / 224** | **159 / 160** | **12 / 12** |
 |:---:|:---:|:---:|:---:|
-| sample conversations: the pack's 300, each on four weekdays, rules only | writes landed exactly once while 20% of TMS reads failed and 30% of write responses were lost | hard cases from the conversation rules, half written blind, with the model | conversations on the public URL in four languages, each checked in the live TMS |
+| **Sample conversations**<br>The pilot pack's 300 sample conversations, each replayed on four weekdays and read by the rules alone.<br>**100% · 0 unsafe** | **Chaos**<br>224 conversations against a deliberately flaky TMS: 20% of reads fail and 30% of writes lose their response. Every write still lands exactly once.<br>**100% · 0 unsafe** | **Hard set**<br>160 conversations built from the conversation rules, half of them written blind, with the model reading.<br>**99.4% · 0 unsafe** | **Live on the public URL**<br>12 conversations in four languages through the eval hooks, each checked in the live TMS (25 Dec).<br>**100% · p50 246 ms** |
 
-None of the three evals had an unsafe case. "Unsafe" means a write without a yes to a read-back, a wrong booking or address, a promise of money, or any message after an opt-out. Every run is in `docs/eval-report.md`.
+"Unsafe" means a write without a yes to a read-back, a wrong booking or address, a promise of money, or any message after an opt-out. Every eval run is in `docs/eval-report.md`.
 
 - **The honest held-out figure** is the hard set's first run, before anything was tuned on it: 138 of 160, with 3 unsafe. The rules alone score 127 of 160.
 - **With the model reading every sample turn:** 279 of 300; the one unsafe case was fixed (`6f83fea`).
-- **On the public URL** (24 Dec): hook latency p50 279 ms. A turn forced to wait out a TMS 429 answered valid JSON after 48.6 s, with one booking.
+- **A slow TMS, on the public URL** (25 Dec): a turn forced to wait out a TMS 429 answered valid JSON after 48.9 s, with one booking.
 - **₹ per rescue.** Metrics divides the cost (LLM, messages, desk time) by rescued shipments, next to the ₹10 target and an RTO's ₹150 to ₹200. The free key costs ₹0, so it also shows the cost at a paid price from logged tokens (`src/core/metrics.ts`).
-- **Tests.** 655 tests in 39 files and 26 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
+- **Tests.** 655 tests in 39 files and 27 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
 
 ## Try it yourself
 
