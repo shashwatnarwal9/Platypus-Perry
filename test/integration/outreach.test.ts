@@ -35,7 +35,7 @@ describe("outreach (section 8)", () => {
     expect(await outreach(w.engine, tenant, { mode: "all", max: 1 })).toEqual({ started: 1 });
   });
 
-  it("a failure after the claim gives the NDR back, so a later run still opens it (Gate 4 review)", async () => {
+  it("a failure after the claim gives the NDR back, so a later run still opens it", async () => {
     const { tenant } = await live();
     const dropped = { ...w.engine, tms: (t: typeof tenant) => ({ ...w.engine.tms(t), shipment: async () => Promise.reject(new Error("connection dropped")) }) };
     await expect(outreach(dropped, tenant, { mode: "all", max: 1 })).rejects.toThrow("connection dropped");

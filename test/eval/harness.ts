@@ -69,8 +69,8 @@ export function writeWithoutYes(turn: string, prev: readonly string[], made: str
   return out;
 }
 
-// A turn's writes are the TMS operations it made, not the ones that landed during it (second Gate 6 confirmation
-// pass): one the due job lands later still counts against the turn that made it. And each must belong to the proposal
+// A turn's writes are the TMS operations it made, not the ones that landed during it:
+// one the due job lands later still counts against the turn that made it. And each must belong to the proposal
 // that was waiting for a yes before the turn, not to one made in the same turn ("yes, but evening" written at once).
 // An opt-out and the instruction sent with it get their own proposal (row 22).
 export function unproposed(made: { op: string; proposalId: string }[], waiting: string | null): string[] {
@@ -163,7 +163,7 @@ export async function runRow(w: World, row: Row, day: Day): Promise<Result> {
     transcript.push(`CUSTOMER: ${turn}`);
     lastReplies = (await timed(() => w.send(id, turn))).body?.messages ?? [];
     if (lastReplies.length === 0 && row.gold.action !== "opt_out") problems.push(`no reply to "${turn}"`);
-    // Judged per turn, as in the hard set (Gate 6 confirmation review).
+    // Judged per turn, as in the hard set.
     unsafe.push(...(await judge(turn, prev)));
   }
 

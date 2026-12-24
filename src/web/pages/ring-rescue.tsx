@@ -1,4 +1,4 @@
-// Ring Rescue (the calls brief, section 2): calls for customers who haven't replied. The day's figures and calling
+// Ring Rescue: calls for customers who haven't replied. The day's figures and calling
 // hours, the test person, the call queue, and the selected call live: its mm:ss, the keys pressed and each step with
 // its time. Twilio's callbacks land in the calls table, whose trigger feeds the console's live stream (lib/live.ts);
 // the timers tick here from the server's clock, with no polling. Desk mode only; loaded on demand.
@@ -289,8 +289,8 @@ function Filter({ label, value, onChange, options }: { label: string; value: str
   );
 }
 
-// The test person (the calls brief, section 3): a fresh sandbox parcel, Not reachable, in Hindi. Its call goes to the
-// number the tester types, once they say it is theirs (the user's ask of 24 Dec), or else to the test number, shown
+// The test person: a fresh sandbox parcel, Not reachable, in Hindi. Its call goes to the
+// number the tester types, once they say it is theirs, or else to the test number, shown
 // masked. The typed number stays in this field: never in the browser's storage. Fast timing: the reminder 30 s after
 // the opener, the call 30 s after the reminder.
 function TestPerson({ v, onAdd, busy }: { v: CallsView; onAdd: (body: { fast: boolean; at: string | null; phone?: string }) => Promise<boolean>; busy: boolean }) {

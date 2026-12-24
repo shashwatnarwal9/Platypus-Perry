@@ -1,5 +1,5 @@
 // UI §6 top bar: logo, name, the tagline, nav, the mode, "LLM degraded" while the model is down (section 9.2 rule 7),
-// the Live dot and the desk's initials. The nav is Home and the mode's own pages (the user's ask, 24 Dec). No Night
+// the Live dot and the desk's initials. The nav is Home and the mode's own pages. No Night
 // pill (UI §8.1). Below lg the nav takes a second row; on a phone the name and tagline are for screen readers only.
 import { TriangleAlert } from "lucide-react";
 import { useEffect } from "react";

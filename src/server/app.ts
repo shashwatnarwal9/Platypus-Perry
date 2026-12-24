@@ -158,7 +158,7 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
 
   // UI §6: Telegram's webhook. Telegram sends back the secret_token that setWebhook gave it; without it, 401. The
   // update runs after the answer, as Telegram wants a quick one.
-  // ponytail: an update lost to a crash mid-turn isn't sent again; Telegram's own retry covers only a missing answer.
+  // Known limit: an update lost to a crash mid-turn isn't sent again; Telegram's own retry covers only a missing answer.
   if (a.telegram) {
     const tg = a.telegram;
     const want = Buffer.from(telegramSecret());

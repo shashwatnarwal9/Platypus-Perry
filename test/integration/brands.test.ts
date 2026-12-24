@@ -26,7 +26,7 @@ const config = (name: string, over: Record<string, unknown> = {}) => ({
   deskContact: {},
   ...over,
 });
-// Saved from a desk of its own unless one is given: nobody signs in (the user's ask, 24 Dec).
+// Saved from a desk of its own unless one is given: nobody signs in.
 async function setBrand(name: string, over: Record<string, unknown> = {}, desk?: Awaited<ReturnType<World["desk"]>>) {
   const r = await (desk ?? (await w.desk())).post(`/api/console/brands/${encodeURIComponent(name)}`, config(name, over));
   expect(r.status, JSON.stringify(r.body)).toBe(200);

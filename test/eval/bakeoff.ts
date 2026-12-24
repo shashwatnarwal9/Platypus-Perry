@@ -209,7 +209,7 @@ const all4 = (s: Score) => s.intent && s.day && s.slot && s.address;
 function report(runs: Run[], rows: BakeRow[]): string {
   const n = rows.length;
   const lines = [
-    "# Model bake-off (section 9.2)",
+    "# Model bake-off",
     "",
     `Written by \`npm run bakeoff\` on ${new Date().toISOString().slice(0, 10)}: ${n} masked messages (\`test/fixtures/bakeoff.jsonl\`), prompt ${PROMPT_VERSION}, temperature 0, reasoning off where the model allows it, at most 18 calls a minute, 12 s timeout. A reading counts only if it validates against the schema; an address span counts only if the engine would map it back. "All four" means intent, day, slot and address all right; the last column splits it by language.`,
     "",

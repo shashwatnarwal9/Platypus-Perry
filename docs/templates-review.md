@@ -4,7 +4,7 @@ Every message the agent can send, in English, Hindi (Devanagari), Hinglish and T
 
 For the Hindi and Tamil readers: please mark anything that sounds unnatural, too formal or too casual for a delivery chat, or wrong. The sample values (Asha, Plum, Kurta, ₹499, Wed 23 Dec, evening, the address, pincode 40002 or 400021, the link) are filled in by the system.
 
-Two tones (section 9.8). A brand picks one in the console. The warm tone is every template below; where the formal tone reads differently, its lines follow, marked *formal*. English formal also spells out every contraction (could not, we will).
+Two tones. A brand picks one in the console. The warm tone is every template below; where the formal tone reads differently, its lines follow, marked *formal*. English formal also spells out every contraction (could not, we will).
 
 ## open.greet
 
@@ -339,6 +339,83 @@ Two tones (section 9.8). A brand picks one in the console. The warm tone is ever
 - **hi**: पता अपडेट हो गया है।
 - **hinglish**: Address update ho gaya hai.
 - **ta**: முகவரி புதுப்பிக்கப்பட்டது.
+
+## call.key1
+
+- **en**: For Wed, 23 Dec, in the evening, press 1.
+- **hi**: बुधवार, 23 दिसंबर की शाम के लिए 1 दबाइए।
+- **hinglish**: Wednesday, 23 Dec ko shaam ke liye 1 dabaiye.
+- **ta**: புதன்கிழமை (23 டிசம்பர்) மாலை என்றால் 1 அழுத்துங்கள்.
+
+## call.key2
+
+- **en**: For Wed, 23 Dec, in the evening, press 2.
+- **hi**: बुधवार, 23 दिसंबर की शाम के लिए 2 दबाइए।
+- **hinglish**: Wednesday, 23 Dec ko shaam ke liye 2 dabaiye.
+- **ta**: புதன்கிழமை (23 டிசம்பர்) மாலை என்றால் 2 அழுத்துங்கள்.
+
+## call.key3
+
+- **en**: To talk to our team, press 3.
+- **hi**: हमारी टीम से बात करने के लिए 3 दबाइए।
+- **hinglish**: Hamari team se baat karne ke liye 3 dabaiye.
+- **ta**: எங்கள் குழுவுடன் பேச 3 அழுத்துங்கள்.
+
+## call.key9
+
+- **en**: To stop all messages and calls, press 9.
+- **hi**: सभी संदेश और कॉल बंद करने के लिए 9 दबाइए।
+- **hinglish**: Saare message aur call band karne ke liye 9 dabaiye.
+- **ta**: எல்லா செய்திகளையும் அழைப்புகளையும் நிறுத்த 9 அழுத்துங்கள்.
+
+## call.confirm
+
+- **en**: To confirm, press 1.
+- **hi**: पुष्टि करने के लिए 1 दबाइए।
+- **hinglish**: Confirm karne ke liye 1 dabaiye.
+- **ta**: உறுதிசெய்ய 1 அழுத்துங்கள்.
+
+## call.thanks
+
+- **en**: Thank you, goodbye.
+- **hi**: धन्यवाद, नमस्ते।
+- **hinglish**: Dhanyavaad, namaste.
+- **ta**: நன்றி, வணக்கம்.
+
+## call.saving
+
+- **en**: We're saving it now, and we'll send you a message to confirm.
+- **hi**: हम इसे अभी सेव कर रहे हैं, और पुष्टि के लिए आपको संदेश भेजेंगे।
+- **hinglish**: Hum ise abhi save kar rahe hain, aur confirm karne ke liye aapko message bhejenge.
+- **ta**: இதை இப்போது சேமிக்கிறோம்; உறுதிசெய்ய உங்களுக்குச் செய்தி அனுப்புவோம்.
+
+## call.team
+
+- **en**: Our team will contact you shortly.
+- **hi**: हमारी टीम जल्द ही आपसे संपर्क करेगी।
+- **hinglish**: Hamari team jald hi aapse sampark karegi.
+- **ta**: எங்கள் குழு விரைவில் உங்களைத் தொடர்புகொள்ளும்.
+
+## call.stopped
+
+- **en**: Understood. We won't message or call you again.
+- **hi**: जी, अब हम आपको न संदेश भेजेंगे, न कॉल करेंगे।
+- **hinglish**: Ji, ab hum aapko na message karenge, na call.
+- **ta**: சரி, இனி உங்களுக்குச் செய்தியோ அழைப்போ வராது.
+
+## call.nokey
+
+- **en**: We didn't get a choice. We'll message you instead.
+- **hi**: हमें कोई विकल्प नहीं मिला। हम आपको संदेश भेजेंगे।
+- **hinglish**: Humein koi choice nahi mili. Hum aapko message karenge.
+- **ta**: உங்கள் தேர்வு கிடைக்கவில்லை. உங்களுக்குச் செய்தி அனுப்புவோம்.
+
+## call.failed
+
+- **en**: Sorry, we couldn't save this. Our team will contact you shortly.
+- **hi**: क्षमा कीजिए, हम इसे सेव नहीं कर पाए। हमारी टीम जल्द ही आपसे संपर्क करेगी।
+- **hinglish**: Maaf kijiye, hum ise save nahi kar paaye. Hamari team jald hi aapse sampark karegi.
+- **ta**: மன்னிக்கவும், இதைச் சேமிக்க முடியவில்லை. எங்கள் குழு விரைவில் உங்களைத் தொடர்புகொள்ளும்.
 
 ## done.paylink
 

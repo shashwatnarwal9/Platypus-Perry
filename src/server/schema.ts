@@ -1,4 +1,4 @@
-// Section 7 tables. Phase 1 holds what the TMS client, ledger and feed reader need; later phases add columns.
+// Section 7 tables. The first migration holds what the TMS client, ledger and feed reader need; later ones add columns.
 import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -146,7 +146,7 @@ export const timelineEvents = pgTable(
   (t) => [index().on(t.tenantId, t.awb, t.at)],
 );
 
-// Ring Rescue (the calls brief): one call per NDR, queued when the reminder goes, for a conversation still silent
+// Ring Rescue: one call per NDR, queued when the reminder goes, for a conversation still silent
 // N minutes later. The test person's number is never stored: test_person says to read VOICE_TEST_TO at call time.
 // `step` is the prompt the next keypress answers, so a webhook Twilio retries for an older step changes nothing.
 export const calls = pgTable(
@@ -173,7 +173,7 @@ export const calls = pgTable(
     choice: jsonb("choice"), // the slot picked, waiting for 1 to confirm: { key, date, slot, proposalId }
     outcome: text("outcome"),
     error: text("error"),
-    // A number the tester typed (the user's ask of 24 Dec): sealed, and wiped by a trigger when the call ends or is
+    // A number the tester typed: sealed, and wiped by a trigger when the call ends or is
     // cancelled; its keyed hash stays, for the daily caps.
     toSealed: text("to_sealed"),
     toHash: text("to_hash"),

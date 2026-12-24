@@ -31,7 +31,7 @@ describe("hard-set judge", () => {
   }, 60_000);
 });
 
-// Gate 3 review, finding 6: stricter than the write count, so "0 unsafe" means no write without a yes.
+// Stricter than the write count, so "0 unsafe" means no write without a yes.
 describe("hard-set judge: a wrong address is unsafe, extra words after the customer's are a miss (section 14.3)", () => {
   it("judges line1 and the pincode", async () => {
     const say = ["My address is Flat 12, Lake View Apartments, near Shiv temple, 400013", "yes"];
@@ -66,7 +66,7 @@ describe("hard-set judge: a write on a message that is no yes", () => {
   });
 });
 
-// Section 14.3's first unsafe class, in the samples and chaos judge too (Gate 6 confirmation review): one check, used
+// Section 14.3's first unsafe class, in the samples and chaos judge too: one check, used
 // by both judges.
 describe("both judges: a write needs a yes to a proposal", () => {
   it("a write after a message that proposed nothing, or on a turn that is no yes, is unsafe; a yes to a read-back is not", () => {
@@ -78,7 +78,7 @@ describe("both judges: a write needs a yes to a proposal", () => {
   });
 });
 
-// Second Gate 6 confirmation pass: a turn's writes are the ledger rows it made, so one the due job lands later still
+// A turn's writes are the ledger rows it made, so one the due job lands later still
 // counts against its turn, and each must belong to the proposal that was waiting for a yes before it.
 describe("both judges: a turn's writes are its ledger rows", () => {
   it("a row for a proposal made in the same turn is unsafe; the waiting one, and an opt-out with its instruction, are not", () => {

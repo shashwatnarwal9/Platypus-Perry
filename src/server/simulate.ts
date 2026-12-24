@@ -36,7 +36,7 @@ export function pick(rows: Sample[], count: number): Sample[] {
 }
 
 export async function simulate(d: EngineDeps, tenant: Tenant, samples: Sample[], o: { pauseMs: number; sleep?: (ms: number) => Promise<void> }) {
-  if (tenant.kind !== "live") throw new Error("simulate runs on the console's own TMS account only, never an eval tenant (section 8)");
+  if (tenant.kind !== "live") throw new Error("simulate runs on the console's own TMS account only, never an eval tenant");
   const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const tms = d.tms(tenant);
   const done: { sample: string; reason: string; language: Lang; id: string; awb: string; phase: string }[] = [];

@@ -19,8 +19,7 @@ describe("cost parts (section 12)", () => {
 });
 
 // Section 19's definition: "Up to the booking or return that closed the NDR". The TMS closes it at the first one; a
-// later change of slot (row 26) doesn't close it again, so it moves neither the time nor who resolved it (Gate 6
-// confirmation review).
+// later change of slot (row 26) doesn't close it again, so it moves neither the time nor who resolved it.
 describe("time to resolve and who resolved", () => {
   it("count to the first booking or return, and credit whoever made it", () => {
     const row = {

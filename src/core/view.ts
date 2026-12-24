@@ -256,7 +256,7 @@ export interface HomeView {
   today: { newTime: number; newAddress: number; payOnline: number; sendBack: number; person: number; stop: number }; // customers, IST day
 }
 
-// ---- Ring Rescue (the calls brief): calls for customers who haven't replied ----
+// ---- Ring Rescue: calls for customers who haven't replied ----
 export type CallStatus = "waiting" | "queued" | "dialling" | "ringing" | "answered" | "ended" | "cancelled";
 export interface CallRow {
   id: string;
@@ -305,14 +305,14 @@ export interface Why {
   replayed: boolean;
 }
 export const RULE: Record<OpType, string> = {
-  reattempt: "A re-attempt is written only after the customer says yes to the day and slot read back to them (section 9.4).",
-  address: "The pincode was checked with the TMS before the address was written (section 2).",
+  reattempt: "A re-attempt is written only after the customer says yes to the day and slot read back to them.",
+  address: "The pincode was checked with the TMS before the address was written.",
   "payment-mode": "Switched to prepaid after a yes. Nothing says a payment was received.",
-  rto: "A return is written only after a clear yes (section 9.5).",
-  "opt-out": "STOP opts out at once: recorded on our side first, then in the TMS (section 11.3).",
+  rto: "A return is written only after a clear yes.",
+  "opt-out": "STOP opts out at once: recorded on our side first, then in the TMS.",
 };
 // Row 22: an instruction in the same message as an opt-out is written without a read-back (section 9.5).
-export const WITH_OPT_OUT_RULE = "Written without a read-back because it came in the same message as an opt-out: asking would mean messaging them again (section 9.5, row 22). Then the opt-out.";
+export const WITH_OPT_OUT_RULE = "Written without a read-back because it came in the same message as an opt-out: asking would mean messaging them again. Then the opt-out.";
 // A desk write: a person decided, so no read-back was answered. The checks and the write path are the bot's.
 export const DESK_RULE: Record<OpType, string> = {
   reattempt: "The desk booked it through the bot's write path: the same checks (no Sunday, no slot that's already over) and its own key.",

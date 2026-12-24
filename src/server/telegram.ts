@@ -102,7 +102,7 @@ async function link(d: EngineDeps, id: string, chat: string): Promise<boolean> {
 // next run. A 403 (the customer blocked the bot) or a 400 (a chat Telegram doesn't know) unlinks the chat, so it
 // isn't tried every 2 s for ever, and the timeline says why; the web link still works. A 401 is our token, not the
 // chat: nothing is unlinked.
-// ponytail: a crash between a send and its count sends that message once more; Telegram has no idempotency key.
+// Known limit: a crash between a send and its count sends that message once more; Telegram has no idempotency key.
 export async function deliver(d: { db: Db; now: () => Date }, tg: Pick<Telegram, "call">) {
   const due = await d.db
     .select({ id: conversations.id, chat: conversations.telegramChatId, seq: messages.seq, text: messages.text })

@@ -22,7 +22,7 @@ const out = [
   "",
   "For the Hindi and Tamil readers: please mark anything that sounds unnatural, too formal or too casual for a delivery chat, or wrong. The sample values (Asha, Plum, Kurta, ₹499, Wed 23 Dec, evening, the address, pincode 40002 or 400021, the link) are filled in by the system.",
   "",
-  "Two tones (section 9.8). A brand picks one in the console. The warm tone is every template below; where the formal tone reads differently, its lines follow, marked *formal*. English formal also spells out every contraction (could not, we will).",
+  "Two tones. A brand picks one in the console. The warm tone is every template below; where the formal tone reads differently, its lines follow, marked *formal*. English formal also spells out every contraction (could not, we will).",
   "",
 ];
 for (const id of TEMPLATE_IDS) {

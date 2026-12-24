@@ -136,7 +136,7 @@ describe("Why panel (section 12)", () => {
     });
     const why = whyPanels(v)[0];
     expect(why).toMatchObject({ by: "customer", yes: null, understood: { gloss: "Send it back and stop messaging me." } });
-    expect(why?.rule).toContain("row 22");
+    expect(why?.rule).toContain("same message as an opt-out");
     expect(why?.rule).not.toContain("only after");
   });
 });

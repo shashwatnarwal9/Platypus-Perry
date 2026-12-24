@@ -1,4 +1,4 @@
-# Model bake-off (section 9.2)
+# Model bake-off
 
 Written by `npm run bakeoff` on 2026-12-22: 60 masked messages (`test/fixtures/bakeoff.jsonl`), prompt p1, temperature 0, reasoning off where the model allows it, at most 18 calls a minute, 12 s timeout. A reading counts only if it validates against the schema; an address span counts only if the engine would map it back. "All four" means intent, day, slot and address all right; the last column splits it by language.
 

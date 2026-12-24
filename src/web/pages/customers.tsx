@@ -1,8 +1,8 @@
-// The Customers page (the user's ask, 24 Dec): customer mode picks anyone the bot has written to and replies as them.
+// The Customers page: customer mode picks anyone the bot has written to and replies as them.
 // It is that customer's own web chat, through the same engine as the bot's link, so the desk and the ops head see
 // each message as it lands (the timeline, the queue, live tracking). Beside it are the customer's tracking page and
 // the Telegram start link, to go on there instead. A test parcel, any reason and language, for when nobody suits (it
-// replaced the Try it page). ponytail: anyone can act as any customer here, like every mode; the queue only lists the
+// replaced the Try it page). Known limit: anyone can act as any customer here, like every mode; the queue only lists the
 // live tenant's, the test parcels and the simulated ones, never eval.
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, Send } from "lucide-react";

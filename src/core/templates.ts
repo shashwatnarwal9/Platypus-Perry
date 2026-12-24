@@ -240,7 +240,7 @@ const T = {
   },
   "done.address": { en: "The address is updated.", hinglish: "Address update ho gaya hai.", hi: "पता अपडेट हो गया है।", ta: "முகவரி புதுப்பிக்கப்பட்டது." },
 
-  // Ring Rescue (the calls brief): the phone call to a customer who hasn't replied. The opener's first two pieces,
+  // Ring Rescue: the phone call to a customer who hasn't replied. The opener's first two pieces,
   // then a keypad menu from the chat's own slots; Hinglish customers hear the Hindi lines, spoken by a Hindi voice.
   "call.key1": { en: "For {day}, in the {slot}, press 1.", hinglish: "{day} ko {slot} ke liye 1 dabaiye.", hi: "{day} की {slot} के लिए 1 दबाइए।", ta: "{day} {slot} என்றால் 1 அழுத்துங்கள்." },
   "call.key2": { en: "For {day}, in the {slot}, press 2.", hinglish: "{day} ko {slot} ke liye 2 dabaiye.", hi: "{day} की {slot} के लिए 2 दबाइए।", ta: "{day} {slot} என்றால் 2 அழுத்துங்கள்." },

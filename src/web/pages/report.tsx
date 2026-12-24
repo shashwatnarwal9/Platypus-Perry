@@ -1,5 +1,5 @@
 // The shipment report (UI §7): what happened, from stored records only. Printing hides the bars and buttons. The
-// customer's name, phone and address show as it opens (the user's ask, 24 Dec): a reveal, so the audit log records
+// customer's name, phone and address show as it opens: a reveal, so the audit log records
 // who looked. "Copy as text" copies what the page shows. Opening it makes no TMS or AI call.
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";

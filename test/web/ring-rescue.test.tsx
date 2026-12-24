@@ -1,4 +1,4 @@
-// Ring Rescue (the calls brief, section 2) on the rendered components: the timers tick from the server's clock and
+// Ring Rescue on the rendered components: the timers tick from the server's clock and
 // freeze when the call ends, each callback becomes a step with its time, every outcome has its words, and Call now
 // says why it can't.
 import { renderToStaticMarkup } from "react-dom/server";
@@ -94,7 +94,7 @@ describe("the live timers", () => {
 });
 
 describe("the live events", () => {
-  it("each callback is a step, in the brief's words", () => {
+  it("each callback is a step, in plain words", () => {
     expect(BOOKED.map(stepText)).toEqual(["Queued", "Dialling", "Ringing", "Answered", "Menu played", "Pressed 1: tomorrow evening", "Read back", "Pressed 1: confirmed", "Booked (TMS confirmed)", "Call ended (0:38)"]);
     expect([e("call_test_person", 0, { fast: true }), e("call_test_person", 0, { fast: true, to: "+91 98•••33" })].map(stepText)).toEqual(["Test person added", "Test person added: calls +91 98•••33"]);
   });

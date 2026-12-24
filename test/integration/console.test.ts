@@ -1,4 +1,4 @@
-// Section 12's console API, which nobody signs in to (the user's ask, 24 Dec): the desk's session, what the desk may see,
+// Section 12's console API, which nobody signs in to: the desk's session, what the desk may see,
 // the queue, takeover and hand-back, the desk's actions through the same write path, reveal and the audit log, test parcels,
 // and the live feed. T29 is here too.
 import { and, eq } from "drizzle-orm";
@@ -37,7 +37,7 @@ const row = async (id: string, x: World = w) => (await x.db.select().from(conver
 const ago = (min: number) => new Date(w.now().getTime() - min * MIN).toISOString();
 const ids = (body: { rows: { id: string | null; awb: string }[] }) => body.rows.map((r) => r.id);
 
-describe("access: nobody signs in (the user's ask, 24 Dec)", () => {
+describe("access: nobody signs in", () => {
   it("a visitor works as a desk of their own: the first call makes the session and its name", async () => {
     const first = await w.app.request("/api/console/me");
     expect(first.status).toBe(200);
@@ -192,7 +192,7 @@ describe("queue (section 12)", () => {
 });
 
 describe("takeover (section 12)", () => {
-  it("take over bumps control_version; a second desk gets 409 and can't type; any desk can hand back (the user's ask, 24 Dec)", async () => {
+  it("take over bumps control_version; a second desk gets 409 and can't type; any desk can hand back", async () => {
     const c = await liveConv();
     const a = await w.desk();
     const b = await w.desk();
@@ -382,7 +382,7 @@ describe("a write the due job lands later (section 9.1 step 8)", () => {
       const [after] = await x.db.select().from(conversations).where(eq(conversations.id, c.id));
       expect((after?.ctx as { facts: { nextAttempt: unknown } } | undefined)?.facts.nextAttempt).toEqual({ date: "2026-12-23", slot: "morning" });
       // The TMS still has the desk's booking, so the conversation stays booked: no "when should we deliver?" now or
-      // after the hand-back (Gate 6 confirmation review).
+      // after the hand-back.
       expect([after?.phase, (after?.ctx as { ask: string } | undefined)?.ask]).toEqual(["resolved", "none"]);
       expect((await desk.post(`/api/console/conversations/${c.id}/handback`)).status).toBe(200);
       await handleInbound(x.engine, c.id, "ok thanks");
@@ -598,7 +598,7 @@ describe("test parcels (section 12; the Customers page)", () => {
     expect(chat.messages[0].text).toMatch(/[\u0900-\u097F]/u); // the opener, in Devanagari
   });
 
-  it("outreach running while a test parcel is made never takes it: one demo conversation (Gate 6 confirmation review)", async () => {
+  it("outreach running while a test parcel is made never takes it: one demo conversation", async () => {
     const x = await world({ at: "2026-12-21T05:00:10Z" });
     try {
       // The race, made certain: the poll stores the new NDR and outreach runs while the test parcel waits on its shipment read.

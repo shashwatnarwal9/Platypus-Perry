@@ -43,7 +43,7 @@ describe("templates (section 9.8)", () => {
       "आपके लिए एक ऑफ़र है",
       "உங்களுக்கு தள்ளுபடி தருகிறோம்",
       "இலவச டெலிவரி",
-      // Free delivery said the other way round, or in English loanwords (Gate 6 review).
+      // Free delivery said the other way round, or in English loanwords.
       "Is baar delivery free mein kar denge",
       "delivery free hai",
       "This time delivery is free",
@@ -57,7 +57,7 @@ describe("templates (section 9.8)", () => {
       "100 rupaye kam kar denge",
       "100 रुपये कम कर देंगे",
       "100 ரூபாய் குறைச்சு தருகிறோம்",
-      // Other common spellings, and no charge said without "free" (Gate 6 confirmation review).
+      // Other common spellings, and no charge said without "free".
       "Aapka paisa wapas mil jayega",
       "Paise vapas kar denge",
       "पैसा वापस मिल जाएगा",
@@ -68,7 +68,7 @@ describe("templates (section 9.8)", () => {
       "No delivery charges this time",
       "डिलीवरी चार्ज नहीं लगेगा",
       "டெலிவரி கட்டணம் இல்லை",
-      // "Off" and "less" in Hindi and Tamil script, "ka" before "charge", Devanagari digits (second confirmation pass).
+      // "Off" and "less" in Hindi and Tamil script, "ka" before "charge", Devanagari digits.
       "आपको 10% ऑफ मिलेगा",
       "आपको १०% ऑफ मिलेगा",
       "₹100 ऑफ",
@@ -80,7 +80,7 @@ describe("templates (section 9.8)", () => {
       "डिलीवरी का चार्ज नहीं लगेगा",
       "डिलीवरी का कोई चार्ज नहीं है",
       "டெலிவரிக்கு கட்டணம் இல்லை",
-      // The short-i spelling, and Tamil "free" without ஃ (third confirmation pass).
+      // The short-i spelling, and Tamil "free" without ஃ.
       "फ्री डिलिवरी कर देंगे",
       "डिलिवरी का चार्ज नहीं लगेगा",
       "ப்ரீ டெலிவரி",

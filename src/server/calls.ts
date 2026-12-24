@@ -1,4 +1,4 @@
-// Ring Rescue (the calls brief): the calls job, Twilio's webhooks, and what the console shows and does. The engine
+// Ring Rescue: the calls job, Twilio's webhooks, and what the console shows and does. The engine
 // queues a call when the reminder goes (queueCall); this places it when it falls due, inside calling hours and only to
 // an allowed number, then follows it through Twilio's callbacks. Every keypress acts once: each prompt carries its step
 // number, and a callback for a step already taken gets the same answer and changes nothing. No speech, no model, no
@@ -443,8 +443,8 @@ export async function callNow(d: EngineDeps, v: VoiceCfg, id: string, by: string
   return { ok: true, conversationId: r.conv.id };
 }
 
-// The test person (the calls brief, section 3): a fresh sandbox parcel the console made, whose call goes to
-// VOICE_TEST_TO, or to the number the tester typed (`to`, the user's ask of 24 Dec). One at a time for each number: a
+// The test person: a fresh sandbox parcel the console made, whose call goes to
+// VOICE_TEST_TO, or to the number the tester typed (`to`). One at a time for each number: a
 // new one cancels one still waiting for the same number. Fast timing changes only this conversation's copy of the
 // brand's delays: the reminder 30 s after the opener, the call 30 s after the reminder. Call at: that HH:MM IST, the
 // next time it comes round.

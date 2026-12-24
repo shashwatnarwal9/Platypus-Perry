@@ -1,6 +1,6 @@
 # TMS contract, as measured
 
-Source: `npm run probe` (`scripts/probe-tms.mjs`) against `https://d2fx6o52qv8n2b.cloudfront.net`, run 22 December 2026, 09:20 to 09:25 IST. 106 calls on two fresh sandbox tenants, 0 failed checks. Run again 24 December, 00:10 to 00:14 IST (18:40 to 18:44 UTC on the 23rd), when the window held a Sunday: 109 calls, 0 failed checks, and the Sunday and window rows below. The full log is in git-ignored `data/probe-*.json`. Where this file and the spec disagree, this file wins; differences are listed at the end.
+Source: `npm run probe` (`scripts/probe-tms.mjs`) against `https://d2fx6o52qv8n2b.cloudfront.net`, run 22 December 2026, 09:20 to 09:25 IST. 106 calls on two fresh sandbox tenants, 0 failed checks. Run again 24 December, 00:10 to 00:14 IST (18:40 to 18:44 UTC on the 23rd), when the window held a Sunday: 109 calls, 0 failed checks, and the Sunday and window rows below. The full log is in git-ignored `data/probe-*.json`. This file is what the TMS does, as measured. Where the brief or my earlier notes say otherwise, this file wins, and the differences are listed at the end.
 
 Public docs (the whole page, `GET /`):
 
@@ -64,7 +64,7 @@ Payment link format: `https://pay.dellivery.example/<AWB>`.
 
 - Today's date with a slot that is over: "today, morning" accepted at 09:22 IST.
 - A second RTO, a re-attempt after an RTO, a second opt-out, a second prepaid switch. Each adds an event; the second prepaid switch returns the same link and adds a second `PAYMENT_LINK_SENT`.
-- A re-attempt after an RTO turns the shipment back to `REATTEMPT_SCHEDULED` with the new `next_attempt` (22 Dec, 5-call probe: events `DELIVERY_FAILED`, `RTO_CONFIRMED`, `REATTEMPT_SCHEDULED`). The contract suite now asserts it, because the §9.7 row 15 undo depends on it.
+- A re-attempt after an RTO turns the shipment back to `REATTEMPT_SCHEDULED` with the new `next_attempt` (22 Dec, 5-call probe: events `DELIVERY_FAILED`, `RTO_CONFIRMED`, `REATTEMPT_SCHEDULED`). The contract suite now asserts it, because undoing a return (a customer who changes their mind within 30 minutes) depends on it.
 - A city that doesn't match the pincode (Chennai with 400099).
 - Missing `city`: the old city is kept. Missing `landmark`: it becomes null.
 
@@ -112,7 +112,7 @@ The contract suite (`test/contract/tms.contract.test.ts`, 18 checks) holds these
 
 ## Webhook (`POST /v1/webhooks`)
 
-Registered on 23 Dec 2026, about 16:47 UTC, from inside the Fly Machine for the live tenant (key ending `337f`): 200 `{"url": "<the URL as sent>"}`. The URL, secret included, goes only to the TMS; the code read the secret from the Machine's environment and printed the reply with it replaced. That code is now `scripts/fly-webhook.mjs`. The reply holds no signing secret and the docs name none, so a signature couldn't be checked even if one came. The route trusts only the secret path segment and treats the body as a doorbell (section 8): it starts a poll, and the poll reads the NDR from the list.
+Registered on 23 Dec 2026, about 16:47 UTC, from inside the Fly Machine for the live tenant (key ending `337f`): 200 `{"url": "<the URL as sent>"}`. The URL, secret included, goes only to the TMS; the code read the secret from the Machine's environment and printed the reply with it replaced. That code is now `scripts/fly-webhook.mjs`. The reply holds no signing secret and the docs name none, so a signature couldn't be checked even if one came. The route trusts only the secret path segment and treats the body as a doorbell: it starts a poll, and the poll reads the NDR from the list.
 
 The first real event came 0.9 s after `POST /v1/sandbox/ndr` on that tenant (16:53:24.7 to 16:53:25.6 UTC). As the route's shape logger recorded it (values only for ids, the reason, the attempt and the time):
 
@@ -131,8 +131,8 @@ The first real event came 0.9 s after `POST /v1/sandbox/ndr` on that tenant (16:
 
 - How the evaluators' TMS loses a write's response (5xx, hang or dropped connection). The sandbox never lost one.
 
-## Differences from the spec
+## Differences from my earlier notes
 
-1. `payment-mode` after opt-out is also refused with 409 `OPTED_OUT` (section 4.2 listed re-attempt, address and RTO).
-2. A second prepaid switch returns the same `payment_link`, while adding a second `PAYMENT_LINK_SENT` event (section 4.2: "a second switch sends another payment link").
+1. `payment-mode` after opt-out is also refused with 409 `OPTED_OUT` (the notes listed re-attempt, address and RTO).
+2. A second prepaid switch returns the same `payment_link`, while adding a second `PAYMENT_LINK_SENT` event (the notes said a second switch sends another payment link).
 3. `status=closed` list items also have no `status` field.

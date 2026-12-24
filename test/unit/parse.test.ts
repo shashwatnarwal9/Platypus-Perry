@@ -196,7 +196,7 @@ describe("hard set coverage (rows 1, 3, 10, 12, 28, 31, 32)", () => {
   it.each(["hmm", "हम्म", "paakalaam", "देखते हैं", "पता नहीं", "theriyala"])("a non-answer is unclear without the model (row 32): %s", (text) => {
     expect(parse(text)).toMatchObject({ intents: ["unclear"], complete: true, negation: false, hedge: true });
   });
-  // Gate 3 review, finding 2: the hedge stays visible next to a yes, so the policy never takes it as one.
+  // The hedge stays visible next to a yes, so the policy never takes it as one.
   it.each(["haan pata nahi", "ok dekhte hain", "sari paakalaam", "ஆமா தெரியல", "ok not sure", "yes maybe"])("a yes with a hedge is flagged: %s", (text) => {
     expect(parse(text)).toMatchObject({ hedge: true });
   });
@@ -216,7 +216,7 @@ describe("hard set coverage, second run (rows 21, 31)", () => {
   });
 });
 
-// Live hard run after the Gate 3 review: each of these went to the model, which read them right most runs, not all.
+// From a live hard-set run: each of these went to the model, which read them right most runs, not all.
 describe("hard set coverage, live run after the review (rows 4, 9, 21)", () => {
   it.each(["हाँ भेजो", "हाँ भेज देना"])("a yes with 'send it' in Devanagari is read whole: %s", (text) => {
     expect(parse(text)).toMatchObject({ complete: true, negation: false });

@@ -1,5 +1,5 @@
 // Home (UI §7, §10): public, no sign-in. Fixed text, three example notes, the three ways in (customer, desk team, ops
-// head: the user's ask, 24 Dec), and the pilot's figures from /api/home: numbers only, never a name, phone, address,
+// head), and the pilot's figures from /api/home: numbers only, never a name, phone, address,
 // AWB or message. Left out for time (UI §13's cut list, item 1): the pilot polaroids, the weather card and the rider row.
 import { useQuery } from "@tanstack/react-query";
 import { Clock, Hand, Headphones, type LucideIcon, MapPin, Undo2, Wallet } from "lucide-react";

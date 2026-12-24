@@ -1,7 +1,7 @@
-// Gate 5 (section 12; UI §11, §12): the console in real Chromium against the in-process app. The desk's flow: filter,
+// The console (section 12; UI §11, §12) in real Chromium against the in-process app. The desk's flow: filter,
 // open, take over in the middle of a bot turn, reply, book, hand back. Then every screen at 1440 × 900, 1366 × 768 and
-// phone width: screenshots for the gate report in test-results/screens, an axe check, no sideways scrolling at
-// 1280 × 720. Then the three modes picked on Home (the user's ask, 24 Dec). Needs `vite build` first (npm run test:e2e).
+// phone width: screenshots in test-results/screens, an axe check, no sideways scrolling at
+// 1280 × 720. Then the three modes picked on Home. Needs `vite build` first (npm run test:e2e).
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
@@ -109,7 +109,7 @@ async function axe(page: Page, name: string) {
   const r = await new AxeBuilder({ page }).analyze();
   return r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${name}: ${v.id} ×${v.nodes.length}: ${v.nodes.slice(0, 3).map((x) => x.target.join(" ")).join(" | ")}`);
 }
-// Nobody signs in (the user's ask, 24 Dec): each page is a desk of its own. Its mode, picked on Home and kept per tab
+// Nobody signs in: each page is a desk of its own. Its mode, picked on Home and kept per tab
 // (sessionStorage, with localStorage for a new tab), is set here straight. The page's clock is the app's frozen clock, so ages agree with the flags.
 type Mode = "customer" | "desk" | "ops";
 const setMode = (page: Page, mode: Mode) =>
@@ -203,7 +203,7 @@ test("the desk: filter, open, take over in the middle of a bot turn, reply, book
   await expect(page).toHaveURL(`${base}/c/${main.id}/report`);
   await expect(page.getByText("One booking")).toBeVisible();
   await expect(page.getByText("Opening this page made no TMS or AI call.")).toBeVisible();
-  // The customer's name and phone, shown as it opens (the user's ask, 24 Dec); the audit log says who saw them.
+  // The customer's name and phone, shown as it opens; the audit log says who saw them.
   await expect(page.locator("article dl dd").first()).toHaveText("Desk Flow");
   await expect(page.locator("article dl dd").nth(1)).toHaveText("9000077777");
   await expect(page.getByRole("switch")).toHaveCount(0);
@@ -307,7 +307,7 @@ test("every console screen: screenshots at 1440 × 900, 1366 × 768 and phone wi
     ["report", `${base}/c/${main.id}/report`, "ops"],
     ["metrics", `${base}/metrics`, "ops"],
     ["brands", `${base}/brands`, "ops"],
-    ["gone", `${base}/try`, "desk"], // no Try it page any more (the user's ask, 24 Dec)
+    ["gone", `${base}/try`, "desk"], // no Try it page any more
     ["customers", `${base}/customers?c=${main.id}`, "customer"],
     ["ui", `${base}/ui`, "desk"],
     ["other-mode", `${base}/metrics`, "desk"],
@@ -402,7 +402,7 @@ test("Home (UI §7, §10): the pilot's figures and nothing personal; the three w
     await page.goto(`${base}/`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Every failed delivery gets a second chance.");
     await expect(page.locator("dl dd")).toHaveText([figures.contacted, figures.waiting, figures.desk, figures.doubles].map(String));
-    await expect(page.getByText(/masked before any AI|the messages stop|Our logs hold/u)).toHaveCount(0); // no fine print (the user's ask, 24 Dec)
+    await expect(page.getByText(/masked before any AI|the messages stop|Our logs hold/u)).toHaveCount(0); // no fine print
     await fonts(page);
     await page.screenshot({ path: shot(name), fullPage: true });
     expect.soft(await sideways(page), `${name} scrolls sideways`).toEqual([]);
@@ -442,7 +442,7 @@ test("the first load is under 350 KB of gzipped JS (UI §11)", () => {
   expect(kb).toBeLessThan(350);
 });
 
-// The timeline scrolls in its own box (the user's ask, 24 Dec): beside the chat it ends where the chat ends, it opens
+// The timeline scrolls in its own box: beside the chat it ends where the chat ends, it opens
 // at the latest note, and a keyboard can reach it to scroll.
 test("the timeline scrolls in its own box, level with the chat, opened at the latest note", async ({ page }) => {
   await asMode(page, "desk");
@@ -521,7 +521,7 @@ test("a message landing scrolls only the chat box, and only when it was at the b
   expect(await state()).toMatchObject({ page: 0, top: 0 }); // left where they were reading
 });
 
-// Switching pages keeps what was typed and picked (the user's ask, 24 Dec): the top bar goes back to each page as it
+// Switching pages keeps what was typed and picked: the top bar goes back to each page as it
 // was left, half-typed text waits in its box, and a mode's pages wait as they were while another mode works.
 test("switching pages keeps the queue's filters, the customer you were, half-typed replies and the brand search", async ({ page }) => {
   await asMode(page, "desk");
@@ -579,7 +579,7 @@ test("switching pages keeps the queue's filters, the customer you were, half-typ
   await expect(page).toHaveURL(/reason=ADDRESS_ISSUE/);
 });
 
-// The Queue tab keeps your place (the user's ask, 24 Dec): leave a conversation for another page and the Queue tab
+// The Queue tab keeps your place: leave a conversation for another page and the Queue tab
 // brings it back; "Back to queue" goes to the list as it was left.
 test("the Queue tab goes back to the conversation you left, and Back to queue goes to the list", async ({ page }) => {
   await asMode(page, "desk");
@@ -612,7 +612,7 @@ test("the Queue tab goes back to the conversation you left, and Back to queue go
   await expect(page).toHaveURL(listUrl);
 });
 
-// Nobody signs in (the user's ask, 24 Dec), so Reveal needs no password: the audit log says which desk looked.
+// Nobody signs in, so Reveal needs no password: the audit log says which desk looked.
 test("the desk's Reveal shows the phone and address with no password, and the audit log records it", async ({ page }) => {
   await asMode(page, "desk");
   const before = (await w.db.select().from(auditLog).where(and(eq(auditLog.conversationId, main.id), eq(auditLog.action, "reveal")))).length;
@@ -623,7 +623,7 @@ test("the desk's Reveal shows the phone and address with no password, and the au
   expect(await w.db.select().from(auditLog).where(and(eq(auditLog.conversationId, main.id), eq(auditLog.action, "reveal")))).toHaveLength(before + 1);
 });
 
-// The three modes (the user's ask, 24 Dec): picked on Home, each sees only its own pages, and Home is a tab on every
+// The three modes: picked on Home, each sees only its own pages, and Home is a tab on every
 // page. A page of another mode, opened by its address, says whose it is and offers the switch.
 test("modes: the Desk team and the Ops head each see only their pages; another mode's page offers the switch; Home is everywhere", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -659,7 +659,7 @@ test("modes: the Desk team and the Ops head each see only their pages; another m
   await ctx.close();
 });
 
-// The Customers page (the user's ask, 24 Dec): customer mode picks any customer in the queue and replies as them. It
+// The Customers page: customer mode picks any customer in the queue and replies as them. It
 // all goes through the engine, so the desk's open conversation shows it with no reload, and the customer's own
 // tracking beside the chat moves as the booking lands. The Telegram card for that customer is there too.
 test("customer mode: pick a customer in the queue and reply as them; the desk sees it live; their tracking and Telegram beside; a test parcel; Home and the switch", async ({ browser }) => {

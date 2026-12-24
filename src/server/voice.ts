@@ -1,4 +1,4 @@
-// Ring Rescue's telephony (the calls brief): a provider interface with a Twilio adapter (tests use a mock), Twilio's
+// Ring Rescue's telephony: a provider interface with a Twilio adapter (tests use a mock), Twilio's
 // request signature, and the TwiML a call is made of. Nothing here logs or keeps a phone number.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Lang } from "../core/lang.js";

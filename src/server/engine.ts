@@ -193,7 +193,7 @@ export type Started = { ok: true; conversationId: string; messages: Out } | { ok
 // from the feed and the shipment it has just read (section 8), so it costs no more calls here.
 // Simulate and the Customers page's test parcels make a sandbox NDR on the console's own account, where outreach works too. They claim it the
 // way outreach does, before anything else, so outreach never sends it a live opener and their turns never land in a
-// live conversation (section 12's source filter; Gate 6 review). False: someone claimed it first.
+// live conversation (section 12's source filter). False: someone claimed it first.
 export async function claimNdr(d: EngineDeps, tenant: Tenant, item: NdrItem): Promise<boolean> {
   const at = d.now();
   const phoneHash = hash("phone", item.customer.phone.replace(/\D/gu, "").slice(-10));
@@ -297,7 +297,7 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
     await understood(d, conv, messageId, { reader: "exact_stop", intents: ["opt_out"], gloss_en: "STOP" });
     return optOut(d, conv, ctx, [], deadline);
   }
-  // A newer conversation has this AWB (Gate 4 review): the old link may still say STOP, but it can't book beside it.
+  // A newer conversation has this AWB: the old link may still say STOP, but it can't book beside it.
   if (conv.outcome === "superseded") return;
 
   // Section 9.3: Tamil in Latin letters is answered in Tamil script. Section 13: in a language the brand uses.
@@ -523,7 +523,7 @@ export async function takeOver(d: EngineDeps, conversationId: string, by: string
   return { ok: false, status: 409, code: "HELD", holder: conv.controlBy };
 }
 
-// Any desk gives it back, not just the holder (the user's ask, 24 Dec): nobody signs in, so a holder who closes the
+// Any desk gives it back, not just the holder: nobody signs in, so a holder who closes the
 // browser never comes back for it. The desk has dealt with whatever it was called for, so the flag goes too.
 export async function handBack(d: EngineDeps, conversationId: string, by: string): Promise<{ ok: true; controlVersion: number } | DeskFail> {
   const [got] = await d.db
@@ -628,7 +628,7 @@ export async function deskWrite(d: EngineDeps, conversationId: string, by: strin
 // One stuck proposal: its pending writes finished with their stored keys, under the conversation's turn lease, then
 // the confirmation. True if it was sent. The stuck list is read before the lease, and a newer decision (the
 // customer's or the desk's) may have replaced rows meanwhile: a replaced row is no longer this proposal's, so it is
-// neither confirmed nor put in the facts, and a proposal with nothing left pending is skipped (Gate 6 review).
+// neither confirmed nor put in the facts, and a proposal with nothing left pending is skipped.
 export async function resumeProposal(d: EngineDeps, proposalId: string, cid: string): Promise<boolean> {
   let resumed = false;
   await withLease(d, cid, 0, async () => {
@@ -714,7 +714,7 @@ export async function runDue(d: EngineDeps): Promise<{ resumed: number; reminded
   return out;
 }
 
-// ---- Ring Rescue (the calls brief): one call to a customer still silent after the reminder ------------------------
+// ---- Ring Rescue: one call to a customer still silent after the reminder ------------------------
 
 // Queued when the reminder goes, due N minutes later (the brand's call delay): one per NDR (the unique key), never on
 // eval. The test person's row is already there, waiting for this moment with the time picked for it, if one was.

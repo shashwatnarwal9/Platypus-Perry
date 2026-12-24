@@ -73,7 +73,7 @@ describe("Telegram on the Customers page and on the timeline (UI §6)", () => {
     expect(html).toContain(`href="${link}"`);
     expect(html).toContain(">t.me/dellivery_test_bot<");
     expect(html).toContain("press Start");
-    expect(html).not.toContain("Demo only"); // the user's ask, 24 Dec: no fine print
+    expect(html).not.toContain("Demo only"); // no fine print
     expect(renderToStaticMarkup(<TelegramCard t={{ link, linked: true }} />)).toContain("on Telegram now");
   });
   it("the timeline shows the customer moving to Telegram", () => {

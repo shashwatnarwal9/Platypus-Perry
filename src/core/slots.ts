@@ -9,7 +9,7 @@ export const LAST_CALL: Record<Slot, string> = { morning: "09:00", afternoon: "1
 const IST_MS = 330 * 60_000;
 export const istDate = (now: Date, plusDays = 0) => new Date(now.getTime() + IST_MS + plusDays * 86_400_000).toISOString().slice(0, 10);
 export const istTime = (now: Date) => new Date(now.getTime() + IST_MS).toISOString().slice(11, 16);
-// The TMS may still say REATTEMPT_SCHEDULED once the day has gone (Gate 6 confirmation passes): that booking is no
+// The TMS may still say REATTEMPT_SCHEDULED once the day has gone: that booking is no
 // booking, wherever it is read. Today's still stands.
 // Ring Rescue's calling hours, 10:00 to 19:00 IST, and when they next open. The server dials by it; the console's chip
 // shows it from its own ticking clock.

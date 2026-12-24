@@ -1,4 +1,4 @@
-// One test call to the LLM endpoint (Gate 0). Prints status, latency and the reply, never the key.
+// One test call to the LLM endpoint. Prints status, latency and the reply, never the key.
 // Usage: node --env-file=.env scripts/llm-ping.mjs [model]
 const base = process.env.LLM_BASE_URL ?? "https://integrate.api.nvidia.com/v1";
 const key = process.env.LLM_API_KEY;

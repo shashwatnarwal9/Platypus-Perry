@@ -1,6 +1,6 @@
 // Section 17: stage the app's secrets on Fly without printing any of them.
 // Usage: node --env-file=.env scripts/fly-secrets.mjs [--app dellivery-ndr-rescue]
-// - LLM_API_KEY comes from .env (typed by the user) and is always staged.
+// - LLM_API_KEY comes from .env and is always staged.
 // - TMS_API_KEY (the live demo tenant): from .env if set; else kept if Fly has it; else a new sandbox tenant is made.
 // - APP_ENCRYPTION_KEY, SESSION_SECRET, WEBHOOK_SECRET: random, and only if Fly doesn't have them yet. Never rotate
 //   APP_ENCRYPTION_KEY: stored TMS keys would become unreadable.

@@ -41,7 +41,7 @@ const GENERIC = new Set(
     "दिसम्बर ஜனவரி பிப்ரவரி மார்ச் ஏப்ரல் மே ஜூன் ஜூலை ஆகஸ்ட் செப்டம்பர் அக்டோபர் நவம்பர் டிசம்பர் am pm baje बजे மணி மணிக்கு " +
     "tareekh tarikh tarik तारीख தேதி").split(" "),
 );
-// ponytail: a bundled list of common Indian first names and surnames, not a name model. Names that are also words
+// Known limit: a bundled list of common Indian first names and surnames, not a name model. Names that are also words
 // the parser reads (das = ten) are left out by the VOCAB filter or by hand.
 export const NAMES = new Set(
   ("aarav aarti abdul abhishek aditi aditya ajay akash akshay alok aman amit amita amrita anand ananya anil anita anitha " +
@@ -88,7 +88,7 @@ const NAME_SAID = /(?:my name is|mera naam|मेरा नाम|என் ப�
 // letter for each consonant Latin spells, so its key keeps k, kh, g, gh and h apart (t and d, s and sh, ch and j too);
 // Tamil has one letter for k, g and h (t and d, s and j, p and b), so its key merges them. Both keys keep the vowels,
 // which tell करना from Karan and நாளை from Anil.
-// ponytail: cue words and a sound key, not a name model; a name with no sign around it still passes.
+// Known limit: cue words and a sound key, not a name model; a name with no sign around it still passes.
 const VOWEL = /^[aeiou]/u;
 // Latin units map to a pattern, script letters to the key letter that pattern matches. ड़ and ढ़ (key R) are written r
 // in Latin (Arora, अरोड़ा) or d (Hegde, हेगड़े); ग़ (key X) is gh or g (Ghulam, ग़ुलाम), and gh is ग too, since the nukta

@@ -175,7 +175,7 @@ export function openQuestion(c: Ctx): Piece {
 }
 
 // Pincode to city for the read-back (section 4.5: accept a pincode from another city, show the city it belongs to).
-// ponytail: the pilot cities by prefix; an unknown prefix leaves `city` out, and the TMS keeps the old one.
+// Known limit: the pilot cities by prefix; an unknown prefix leaves `city` out, and the TMS keeps the old one.
 const PIN_CITY: [string, string][] = [
   ["110", "Delhi"],
   ["400", "Mumbai"],
@@ -574,7 +574,7 @@ export function afterWrite(c0: Ctx, ops: Op[], outcome: "done" | "pending" | "fa
     c.facts.address = { line1: String(b.line1), landmark: b.landmark ?? null, city: b.city ?? c.facts.address.city, pincode: String(b.pincode) };
   }
   // Row 11: an address or payment fix doesn't bring the courier back, so ask when, unless the TMS still has a
-  // re-attempt booked after it: the desk's, made while this write was pending (Gate 6 confirmation review). The TMS's
+  // re-attempt booked after it: the desk's, made while this write was pending. The TMS's
   // own answer decides, because the contract doesn't say whether an address write keeps an earlier booking.
   if (!types.includes("reattempt") && !types.includes("rto")) {
     if (tms.booked && SLOTS.includes(tms.booked.slot as Slot)) {

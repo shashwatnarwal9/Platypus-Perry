@@ -142,9 +142,9 @@ const lines = [
     ? [
         "| Written by | Passed |",
         "|---|---|",
-        ...by((r) => (r.author === "B" ? "B: fresh subagent, from section 9.7 only" : "A: the builder")).map(([k, v]) => `| ${k} | ${v.ok}/${v.n} |`),
+        ...by((r) => (r.author === "B" ? "B: written blind, from the conversation rules only" : "A: the builder")).map(([k, v]) => `| ${k} | ${v.ok}/${v.n} |`),
         "",
-        "| Section 9.7 row | Passed |",
+        "| Message kind (row) | Passed |",
         "|---|---|",
         ...by((r) => r.rows.map(String)).map(([k, v]) => `| ${k} | ${v.ok}/${v.n} |`),
         "",

@@ -1,4 +1,4 @@
-// Gate 4, on the React chat (UI §7): the web chat works on a phone. A real page in phone-sized Chromium against the
+// The React chat (UI §7): the web chat works on a phone. A real page in phone-sized Chromium against the
 // in-process app: the opener, a chip, a typed yes, the booking in the TMS. Needs `vite build` first (npm run test:e2e).
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";

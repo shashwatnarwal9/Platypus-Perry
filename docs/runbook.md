@@ -132,7 +132,7 @@ Every request must carry Twilio's signature (`X-Twilio-Signature`, HMAC-SHA1 of 
 - **A tester can't add a test person.** The page says why: not an Indian mobile, a number a TMS parcel carries, that number's three calls today, today's twenty typed calls, or that number already in a call. The caps start again at midnight IST.
 - **Keys pressed but not taken** ("No key pressed" twice, then the desk). Twilio received no digits and reports no error. On the trial's route to an Indian mobile, wait for the menu to end, then hold each key for a second (it worked on 24 Dec).
 - **Calls go out but nothing moves on Ring Rescue.** Twilio can't reach the app, or its signature fails. Look for `voice_rejected`; after rotating the auth token, set the new one here too.
-- **Try it locally.** `cloudflared tunnel --url http://localhost:8080` gives a temporary https URL. Start the app with `VOICE_PUBLIC_URL` set to it (and `VOICE_TRIAL_UNSIGNED=true` on a trial), add a test person, then stop the tunnel.
+- **Run it locally.** `cloudflared tunnel --url http://localhost:8080` gives a temporary https URL. Start the app with `VOICE_PUBLIC_URL` set to it (and `VOICE_TRIAL_UNSIGNED=true` on a trial), add a test person, then stop the tunnel.
 - **Turn it off.** `fly secrets unset TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN`. Ring Rescue says calls are off and nothing is dialled. Conversations carry on as before: the reminder, then the desk.
 
 ## Turn outreach off

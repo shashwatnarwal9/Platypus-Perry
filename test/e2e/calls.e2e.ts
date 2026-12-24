@@ -1,4 +1,4 @@
-// Ring Rescue (the calls brief, section 2) in real Chromium, against the in-process app and the mock telephony
+// Ring Rescue in real Chromium, against the in-process app and the mock telephony
 // provider: the call queue with its live timers, one call followed live from queued to booked over the console's live
 // stream (no reload), a sandbox customer not dialled, the test person, and the calls elsewhere: the Queue's Phone
 // filter, Live tracking's Called step, the conversation's timeline and the Ops head's figures. At 1280 × 720 and phone

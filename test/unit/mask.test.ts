@@ -20,7 +20,7 @@ describe("PII masking before the LLM (section 11.1)", () => {
     expect(m.masked).not.toMatch(/\d{4}|Kavya|gmail|okaxis/u);
     expect(mask("mera naam Rohit Verma hai, kal shaam", known).masked).toBe("mera naam ⟦NAME1⟧ ⟦NAME2⟧ hai, kal shaam");
     expect(mask("my name is Zorawar, deliver tomorrow", known).masked).toBe("my name is ⟦NAME1⟧, deliver tomorrow");
-    // Gate 3 review, finding 8: a name that is also a lexicon word ("velli" is Friday in Tamil) is still a name here.
+    // A name that is also a lexicon word ("velli" is Friday in Tamil) is still a name here.
     expect(mask("my name is Velli, deliver tomorrow", known).masked).toBe("my name is ⟦NAME1⟧, deliver tomorrow");
     expect(mask("मेरा नाम Sani है, कल शाम", known).masked).toBe("मेरा नाम ⟦NAME1⟧ है, कल शाम");
     expect(mask("I'll collect it myself tomorrow", known).masked).toBe("I'll collect it myself tomorrow"); // not a name lead
@@ -33,7 +33,7 @@ describe("PII masking before the LLM (section 11.1)", () => {
     expect(m.masked).not.toContain("shanti");
   });
 
-  // Gate 6 second confirmation pass, finding 1: Hindi and Tamil have no capital letters, and our name list is Latin.
+  // Hindi and Tamil have no capital letters, and our name list is Latin.
   it("a name in Devanagari or Tamil, or a rare one starting a sentence, is masked when something marks it as a name", () => {
     const rahul = { name: "Rahul Verma" };
     // The customer's own name, in their script: it sounds like the TMS name.
@@ -47,7 +47,7 @@ describe("PII masking before the LLM (section 11.1)", () => {
     expect(mask("mere bhai gurmeet ne order kiya tha", known).masked).toBe("mere bhai ⟦NAME1⟧ ne order kiya tha");
   });
 
-  // Third confirmation pass: spellings the sound match missed, and common words it took for names.
+  // Spellings the sound match missed, and common words it took for names.
   it("the TMS name's sound survives a final y, ng and ny, and a Tamil case ending", () => {
     expect(mask("पांडे जी घर पर नहीं थे, कल शाम भेज दो", { name: "Ravi Pandey" }).masked).toBe("⟦NAME1⟧ जी घर पर नहीं थे, कल शाम भेज दो");
     expect(mask("दुबे जी को दे देना", { name: "Amit Dubey" }).masked).toBe("⟦NAME1⟧ जी को दे देना");
@@ -95,7 +95,7 @@ describe("PII masking before the LLM (section 11.1)", () => {
       expect(mask(t, { name }).masked, t).toBe(t);
   });
 
-  // Fourth confirmation pass: Latin spellings the sound key still read wrong, and words it took for names.
+  // Latin spellings the sound key still read wrong, and words it took for names.
   it("the sound key reads ou, ow, ei, a silent e, qu, x, ड़, ज्ञ and gn the way each script writes them", () => {
     for (const [t, name, w] of [
       ["चौधरी जी घर पर नहीं हैं", "Ramesh Choudhary", "चौधरी"], // ou and ow are au
@@ -124,7 +124,6 @@ describe("PII masking before the LLM (section 11.1)", () => {
     expect(mask("mary's brother will take it", { line1: "Mary's Church Road" }).masked).toBe("⟦W1⟧ brother will take it");
   });
 
-  // Fifth confirmation pass.
   it("a name with ji, a Tanglish ending or a bare possessive s on it, and -que, ग़ and jn spellings, are masked", () => {
     for (const [t, name, w] of [
       ["rahulji ko de dena", "Rahul Verma", "rahul"],
@@ -141,7 +140,6 @@ describe("PII masking before the LLM (section 11.1)", () => {
     expect(mask("naalaiku sureshkitta kudunga", { name: "Suresh Kumar" }).masked).toBe("naalaiku ⟦NAME1⟧ kudunga");
   });
 
-  // Sixth confirmation pass.
   it("a Tanglish ending after a glide or the name's own u or k, a k-final name in Tamil script, and ग for gh are masked", () => {
     for (const [t, name, w] of [
       ["meenavukku kudunga", "Meena Das", "meena"], // the glide before an ending that starts with a vowel

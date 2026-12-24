@@ -1,4 +1,4 @@
-// Section 12's console API. Nobody signs in (the user's ask, 24 Dec; docs/decisions.md): each visitor works as a desk
+// Section 12's console API. Nobody signs in (docs/decisions.md): each visitor works as a desk
 // of their own, named for the audit log. The queue, one conversation, takeover and the desk's actions, reveal, test
 // parcels, metrics, and the live feed. Reads use stored records only; the desk's writes and test parcels are the only
 // TMS calls made from here.
@@ -137,7 +137,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
 
   // ---- the queue -----------------------------------------------------------------------------------------------
   // Every NDR in the chosen sources with its latest conversation: one row per failed delivery. NDRs nobody has
-  // contacted yet belong to the live tenant. ponytail: filters and order run in JS over at most a few thousand rows;
+  // contacted yet belong to the live tenant. Known limit: filters and order run in JS over at most a few thousand rows;
   // page in SQL past that.
   async function queueRows(sources: Source[], only?: string[]): Promise<QueueRow[]> {
     const ids = only && only.length > 0 ? sql`and c.id in (${sql.join(only.map((i) => sql`${i}::uuid`), sql`, `)})` : sql``;
@@ -149,7 +149,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       from ndrs n
       join tenants t on t.id = n.tenant_id
       -- The newest conversation, superseded or not: a restart of this NDR is newer than what it replaced, and an NDR
-      -- whose conversation a later failed delivery replaced shows as closed, not as new (Gate 6 review).
+      -- whose conversation a later failed delivery replaced shows as closed, not as new.
       left join lateral (
         select * from conversations c where c.tenant_id = n.tenant_id and c.ndr_id = n.ndr_id
         order by c.created_at desc limit 1
@@ -355,7 +355,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     return c.json(r);
   });
   // Section 11.2: the queue and the conversation mask the phone and address; this shows them, and the audit log says who
-  // saw them. The report asks for them when it opens (the user's ask, 24 Dec).
+  // saw them. The report asks for them when it opens.
   api.post("/conversations/:id/reveal", async (c) => {
     const who = c.get("who");
     const conv = await conversationFor(c.req.param("id"));
@@ -393,9 +393,9 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     return c.json({ id, token: chatToken(id) });
   });
 
-  // ---- Ring Rescue (the calls brief): the call queue, Call now, and the test person ---------------------------------
-  // The test person is a fresh sandbox parcel (Not reachable, Hindi) whose call goes to the number the tester typed
-  // (the user's ask of 24 Dec), else to VOICE_TEST_TO, read when it dials. Fast timing: the reminder 30 s after the
+  // ---- Ring Rescue: the call queue, Call now, and the test person ---------------------------------
+  // The test person is a fresh sandbox parcel (Not reachable, Hindi) whose call goes to the number the tester typed,
+  // else to VOICE_TEST_TO, read when it dials. Fast timing: the reminder 30 s after the
   // opener, the call 30 s after the reminder. Call at: HH:MM IST. A typed number is in no log or audit row.
   const TestPerson = z.object({ fast: z.boolean().default(true), at: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u).nullable().optional(), phone: z.string().optional() });
   const noCalls = () => err(503, "NO_CALLS", "Calls are off: they need Twilio's settings (see the runbook).");
@@ -548,7 +548,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
 
   // ---- live tracking (UI §7): each open shipment's tracker, the stage counts over them, the latest events --------
   // The tracker is trackerSteps() on the same records as the conversation page, read in bulk.
-  // ponytail: the newest 200 open shipments by last activity; page past that.
+  // Known limit: the newest 200 open shipments by last activity; page past that.
   api.get("/live", async (c) => {
     const sources = DESK_SOURCES;
     const open = (await queueRows(sources)).filter((r) => r.id !== null && r.phase !== "closed");
@@ -646,7 +646,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   // ---- Home (UI §7, §10): public, so numbers only, over every source but eval (what Live tracking shows ops) ------
   // Double bookings come from the write ledger: a re-attempt the TMS accepted more than once without a replay (a lost
   // answer was accepted too). The ledger holds one re-attempt per proposal, so this is what could go wrong.
-  // ponytail: one answer per 10 s by the engine's clock, so a busy or hostile page costs one read per 10 s.
+  // Known limit: one answer per 10 s by the engine's clock, so a busy or hostile page costs one read per 10 s.
   const HOME: Source[] = ["live", "demo", "simulated"];
   let home: { at: number; p: Promise<HomeView> } | null = null;
   app.get("/home", async (c) => {

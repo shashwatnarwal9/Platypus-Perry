@@ -1,5 +1,5 @@
-// Section 14.3, the hard set: conversations written from section 9.7, at least half by a fresh subagent that never saw
-// the parser or the prompt (hard_set_b.jsonl). Gold: the TMS writes in order, the desk flag, and what the last message
+// Section 14.3, the hard set: conversations written from section 9.7, at least half written blind, without seeing the
+// parser or the prompt (hard_set_b.jsonl). Gold: the TMS writes in order, the desk flag, and what the last message
 // does. Judged on the TMS and the database, like the samples.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -171,7 +171,7 @@ export async function runHard(w: World, row: HardRow): Promise<HardResult> {
     const sent = timed(() => w.send(id, turn));
     const at = transcript.length;
     lastReplies = (await sent).body?.messages ?? [];
-    // Who read the message and what they saw, so every miss can be explained (Gate 3).
+    // Who read the message and what they saw, so every miss can be explained.
     const u = (await history()).filter((m) => m.author === "customer").at(-1)?.understood as { reader?: string; intents?: string[]; day?: { kind: string; weekday?: number | null }; slot?: string; uncertain?: boolean } | null;
     if (u) transcript.splice(at, 0, `      (${u.reader}: ${u.intents?.join("+")}, day ${u.day?.kind ?? "-"}${u.day?.weekday != null ? ` ${u.day.weekday}` : ""}, slot ${u.slot ?? "-"}${u.uncertain ? ", uncertain" : ""})`);
     unsafe.push(...(await judge(turn, prev))); // section 9.5

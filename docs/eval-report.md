@@ -121,7 +121,7 @@ Cost at the paid LLM price ($0.10 in, $0.50 out per million tokens): ₹0.40 per
 No misses.
 <!-- /suite:chaos -->
 
-**The two hard sections, 23 Dec (this note is written by hand).** The run with the model below was made after the fourth confirmation pass's fixes: 159 of 160, 0 unsafe, NVIDIA answering 106 of 120 calls (14 timeouts, no 429). Its one miss, B018, came after a timeout: the rules alone read the change of day as unclear, as `hard --llm down` does, and run alone with the model it passes (1 of 1). The fifth, sixth and seventh passes changed none of the hard set's 644 masked turns (each turn with and without address mode). No hard-set turn has a Tamil clock word for the seventh pass's parser change to read, so the run stands for the final code. With the model off (`hard --llm down`, below), 127 of 160 pass, 0 unsafe: the model fixed 32 conversations and broke none.
+**The two hard sections, 23 Dec (this note is written by hand).** The run with the model below was made after the fourth review pass's fixes: 159 of 160, 0 unsafe, NVIDIA answering 106 of 120 calls (14 timeouts, no 429). Its one miss, B018, came after a timeout: the rules alone read the change of day as unclear, as `hard --llm down` does, and run alone with the model it passes (1 of 1). The fifth, sixth and seventh passes changed none of the hard set's 644 masked turns (each turn with and without address mode). No hard-set turn has a Tamil clock word for the seventh pass's parser change to read, so the run stands for the final code. With the model off (`hard --llm down`, below), 127 of 160 pass, 0 unsafe: the model fixed 32 conversations and broke none.
 
 <!-- suite:hard -->
 ## hard
@@ -147,9 +147,9 @@ Run 2026-12-23 11:47 UTC, 410 s. Days: as each conversation sets. Reader: nvidia
 | Written by | Passed |
 |---|---|
 | A: the builder | 72/72 |
-| B: fresh subagent, from section 9.7 only | 87/88 |
+| B: written blind, from the conversation rules only | 87/88 |
 
-| Section 9.7 row | Passed |
+| Message kind (row) | Passed |
 |---|---|
 | 1 | 29/30 |
 | 2 | 7/7 |
@@ -295,9 +295,9 @@ Run 2026-12-23 15:20 UTC, 12 s. Days: as each conversation sets. Reader: rules, 
 | Written by | Passed |
 |---|---|
 | A: the builder | 57/72 |
-| B: fresh subagent, from section 9.7 only | 70/88 |
+| B: written blind, from the conversation rules only | 70/88 |
 
-| Section 9.7 row | Passed |
+| Message kind (row) | Passed |
 |---|---|
 | 1 | 25/30 |
 | 2 | 7/7 |

@@ -1,6 +1,6 @@
 // One conversation (section 12; UI §7): tracker, thread, shipment and actions, timeline with the Why panel. Two
 // states: the bot in control, and the desk in control (banner, live composer, Hand back). Only the holder types, but
-// any desk can hand back (the user's ask, 24 Dec). The desk's actions go through the same write path and checks as
+// any desk can hand back. The desk's actions go through the same write path and checks as
 // the bot's.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CalendarDays, FileText, MapPin, Wallet } from "lucide-react";

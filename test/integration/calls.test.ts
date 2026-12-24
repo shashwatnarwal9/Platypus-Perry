@@ -1,4 +1,4 @@
-// Ring Rescue (the calls brief), on the mock provider: when a call happens (the window after the reminder, calling
+// Ring Rescue, on the mock provider: when a call happens (the window after the reminder, calling
 // hours, one call per NDR, never an opted-out customer or an eval conversation), the allowlist and "Sandbox: not
 // dialled", the call itself (menu, read-back, a confirmed choice booked through the ledger; 3 for the desk, 9 to stop,
 // no answer to the desk), Twilio's signature and replayed callbacks, and the test person.
@@ -382,7 +382,7 @@ describe("the test person", () => {
     expect(active.map((r) => r.conversationId)).toEqual([second.conversationId]);
   });
 
-  // A tester's own phone, typed into the card (the user's ask of 24 Dec): on no allowlist, and not VOICE_TEST_TO.
+  // A tester's own phone, typed into the card: on no allowlist, and not VOICE_TEST_TO.
   const TYPED = "+919811122233";
   const OTHER = "97000 11122"; // another tester
   const refused = async (x: World, body: Record<string, unknown>) => {

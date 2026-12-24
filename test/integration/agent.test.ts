@@ -187,7 +187,7 @@ describe("returns and counter-proposals (rows 9 and 14)", () => {
     expect(await lastIds(c.id)).toContain("q.return");
   });
 
-  // Gate 3 review, finding 1: a cancellation that names the day it cancels is not a booking for that day.
+  // A cancellation that names the day it cancels is not a booking for that day.
   it("cancelling the very delivery we proposed is a no to it, never a yes", async () => {
     const c = await begin();
     await c.say("kal subah"); // proposal: Tue, 22 Dec, morning
@@ -213,7 +213,7 @@ describe("returns and counter-proposals (rows 9 and 14)", () => {
   });
 });
 
-// Gate 3 review, finding 2 (section 9.2 rules 1 and 3, section 9.5): a yes with a hedge is not a yes.
+// Section 9.2 rules 1 and 3, section 9.5: a yes with a hedge is not a yes.
 describe("a yes with a hedge", () => {
   it.each(["haan pata nahi", "ok dekhte hain", "sari paakalaam", "ஆமா தெரியல", "ok not sure"])("%s to a proposal writes nothing", async (text) => {
     const c = await begin();
@@ -223,7 +223,7 @@ describe("a yes with a hedge", () => {
   });
 });
 
-// Gate 3 review, finding 4 (section 9.5): only a proposal can be accepted with a bare yes, so a reply that asks
+// Section 9.5: only a proposal can be accepted with a bare yes, so a reply that asks
 // something else ends the proposal it doesn't repeat.
 describe("a yes after we answered something else", () => {
   it.each([
@@ -287,7 +287,7 @@ describe("T18 and T19 pincodes and short addresses", () => {
   });
 });
 
-// Gate 6 review: the due job reads its list of stuck proposals once per run, and a turn can replace one of them while
+// The due job reads its list of stuck proposals once per run, and a turn can replace one of them while
 // earlier ones are being sent. Reaching it later, it must not confirm the replaced decision or copy its day.
 describe("the due job and a replaced decision", () => {
   it("a proposal with no pending row left is skipped: no late Done, the facts keep the newer booking", async () => {
@@ -598,7 +598,7 @@ describe("with an LLM in the loop", () => {
     expect(events?.filter((e) => e === "RTO_CONFIRMED" || e === "CUSTOMER_OPTED_OUT")).toEqual(["RTO_CONFIRMED", "CUSTOMER_OPTED_OUT"]);
   });
 
-  // Gate 3 review, finding 3: section 9.2 rule 6 with a proposal pending.
+  // Section 9.2 rule 6 with a proposal pending.
   it("a no the model drops while a proposal is pending is kept: the same details with a no are not a yes", async () => {
     v.at(MONDAY_1030);
     const key = v.mock.addTenant();
@@ -665,8 +665,8 @@ describe("with an LLM in the loop", () => {
   });
 });
 
-// Gate 4 review: what the due job may send once nobody has answered.
-describe("Gate 4 review: reminders", () => {
+// What the due job may send once nobody has answered.
+describe("reminders", () => {
   const silence = async () => {
     w.advance(61 * 60_000);
     await w.due();
@@ -780,7 +780,7 @@ describe("a no to a read-back never gets the same read-back (section 9.5)", () =
   });
 });
 
-// Second Gate 6 confirmation pass: the TMS may still say REATTEMPT_SCHEDULED once the day has gone. That booking is
+// The TMS may still say REATTEMPT_SCHEDULED once the day has gone. That booking is
 // gone; today's still stands.
 describe("a booking whose day has passed is no booking", () => {
   const WEDNESDAY_1030 = "2026-12-23T05:00:10Z";
@@ -812,7 +812,7 @@ describe("a booking whose day has passed is no booking", () => {
   });
 });
 
-// Third confirmation pass: a booking made in the conversation passes too, and "when will it come?" mustn't name it.
+// A booking made in the conversation passes too, and "when will it come?" mustn't name it.
 describe("asked when, a day that has passed is no booking", () => {
   it("names the booking while it's ahead, and not once its day has gone", async () => {
     const c = await begin();

@@ -61,7 +61,7 @@ describe("T24 PII canary", () => {
   }, 180_000);
 });
 
-describe("T24 PII canary on the hard set (Gate 3)", () => {
+describe("T24 PII canary on the hard set", () => {
   const hard = loadHard();
   const pii = new Set(["Asha", "Verma", "9000000001", "12, MG Road"]); // the harness's NDR
   for (const r of hard) {

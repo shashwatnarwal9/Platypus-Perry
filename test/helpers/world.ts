@@ -52,7 +52,7 @@ export async function world(o: { at: string; ndrs?: number; hooks?: boolean; llm
     },
     console: { sessionSecret: o.sessionSecret ?? SESSION_SECRET, liveTenantId: live.id, secure: false, listen: t.listen, goLiveAt: new Date(o.at), outreachMode: "fresh", voice },
   });
-  // A browser at the desk and its session cookie on every request. Nobody signs in (the user's ask, 24 Dec): the
+  // A browser at the desk and its session cookie on every request. Nobody signs in: the
   // console makes the desk's session, and its name ("Desk 3FA2"), on the first call.
   const desk = async () => {
     const res = await app.request("/api/console/me");

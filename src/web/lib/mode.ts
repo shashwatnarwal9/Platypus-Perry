@@ -1,5 +1,5 @@
-// The three ways in (the user's ask, 24 Dec): picked on Home and kept per tab. Each mode sees only its own
-// pages, and a page of another mode offers the switch. ponytail: a view, not access control. Nobody signs in, so anyone
+// The three ways in: picked on Home and kept per tab. Each mode sees only its own
+// pages, and a page of another mode offers the switch. Known limit: a view, not access control. Nobody signs in, so anyone
 // can pick any mode and the server doesn't check it.
 import { useSyncExternalStore } from "react";
 import { lastUrl } from "./router";
