@@ -164,6 +164,25 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 
 </details>
 
+## AI usage log
+
+| Tool | What I used it for |
+|---|---|
+| Google Stitch | The console's screen designs (`docs/design/mockups/`) |
+| Gemini Deep Research | Research before the build |
+| Claude | Prompt engineering and prompt design for the build brief |
+| Claude Code | Building from that brief: the code, tests and docs |
+| Ponytail and gstack, skills for Claude Code | Ponytail for the smallest solution that works; gstack for working and writing rules |
+| An NVIDIA-hosted model, in the product | Reading the messages the rules can't, after masking. Code decides every action ([`docs/bakeoff.md`](docs/bakeoff.md)) |
+
+What I did myself:
+
+- The scope and the product calls: the three modes, no sign-in, Telegram, Ring Rescue.
+- The accounts (Fly, Twilio, Telegram, NVIDIA), and every push to GitHub.
+- Testing the calls on my own phone, and the demo recording.
+
+Each measured result in these docs comes from running this repo's code: `npm run eval`, `npm run smoke`, `npm run probe`.
+
 ## Docs, in reading order
 
 1. [`docs/discovery.md`](docs/discovery.md): for Ritu, the client. What the pilot data says, what we'd build, and what we still need to ask.
