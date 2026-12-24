@@ -15,7 +15,8 @@ function ToggleGroup({ className, ...props }: React.ComponentProps<typeof Toggle
 }
 
 function ToggleGroupItem({ className, ...props }: React.ComponentProps<typeof ToggleGroupPrimitive.Item>) {
-  return <ToggleGroupPrimitive.Item data-slot="toggle-group-item" className={cn(toggleVariants({ variant: "segment" }), "focus-visible:z-10", className)} {...props} />;
+  // Two chosen segments side by side (type="multiple") keep a light line between them, or they read as one.
+  return <ToggleGroupPrimitive.Item data-slot="toggle-group-item" className={cn(toggleVariants({ variant: "segment" }), "focus-visible:z-10 data-[state=on]:has-[+[data-state=on]]:border-e-surface-card", className)} {...props} />;
 }
 
 export { ToggleGroup, ToggleGroupItem };

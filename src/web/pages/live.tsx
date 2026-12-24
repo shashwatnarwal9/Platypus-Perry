@@ -236,9 +236,9 @@ function Feed({ v, className }: { v: LiveView; className?: string }) {
       {items.length === 0 ? (
         <p className="px-5 py-4 text-muted">Nothing yet. Events show up here as they happen.</p>
       ) : (
-        // Scrolls on its own below 1440 px, so it is focusable for keyboard scrolling.
+        // Scrolls in its own box at every width, as the side column from 1440 px too, so it is focusable for keyboard scrolling.
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region needs keyboard access (axe)
-        <ol tabIndex={0} aria-label="Latest events" className="max-h-64 overflow-y-auto min-[1440px]:max-h-none">
+        <ol tabIndex={0} aria-label="Latest events" className="max-h-64 overflow-y-auto min-[1440px]:max-h-[70dvh]">
           {items.map((e) => (
             <li key={e.id} className={cn("border-b border-hairline px-5 py-3 last:border-b-0", justChanged(e.conversationId) && "animate-flash")}>
               <div className="font-mono text-mono-sm text-muted">

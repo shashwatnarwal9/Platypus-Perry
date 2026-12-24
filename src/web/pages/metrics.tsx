@@ -20,12 +20,17 @@ const pct = (p: number | null) => (p === null ? "—" : `${Math.round(p)}%`);
 
 // Eval is the evaluators' traffic: its figures only, never its conversations (the console lists leave it out).
 const SOURCES: Source[] = ["live", "demo", "simulated", "eval"];
+// Counted at first: the live feed and the test parcels, people talking to the bot through the TMS. Simulated and eval
+// only when picked.
+const FIRST: Source[] = ["live", "demo"];
+const named = (s: string[]) => new Intl.ListFormat("en-GB", { type: "conjunction" }).format(s.map((x) => SOURCE_LABEL[x as Source] ?? x));
 
 export default function Metrics() {
-  const [picked, setSource] = useSessionState<string>("metrics:source", "live");
-  const source = SOURCES.find((s) => s === picked) ?? "live";
+  const [picked, setPicked] = useSessionState<string[]>("metrics:sources", FIRST);
+  const chosen = SOURCES.filter((s) => picked.includes(s));
+  const on = chosen.length > 0 ? chosen : FIRST;
   const [days, setDays] = useSessionState("metrics:days", 1);
-  const q = useQuery({ queryKey: ["metrics", source, days], queryFn: () => api<Res>(metricsPath(source, days)), placeholderData: keepPreviousData });
+  const q = useQuery({ queryKey: ["metrics", on.join(","), days], queryFn: () => api<Res>(metricsPath(on.join(","), days)), placeholderData: keepPreviousData });
   React.useEffect(() => {
     document.title = "Metrics · Dellivery NDR Rescue";
   }, []);
@@ -33,7 +38,7 @@ export default function Metrics() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-4">
         <h1 className="font-display text-display-lg">Metrics</h1>
-        <ToggleGroup type="single" value={source} onValueChange={(v) => v && setSource(v)} aria-label="Source" className="sm:ml-auto">
+        <ToggleGroup type="multiple" value={on} onValueChange={(v) => v.length > 0 && setPicked(v)} aria-label="Source" className="sm:ml-auto">
           {SOURCES.map((s) => (
             <ToggleGroupItem key={s} value={s}>
               {SOURCE_LABEL[s]}
@@ -72,7 +77,7 @@ function Board({ m }: { m: Res }) {
   return (
     <>
       <p className="text-body-sm text-muted">
-        {m.eligible} eligible NDRs: open, not opted out, inside outreach mode <span className="font-mono">{m.mode}</span>. Every percentage shows its count.
+        {m.eligible} eligible NDRs from {named(m.sources)}: open, not opted out, inside outreach mode <span className="font-mono">{m.mode}</span>. Every percentage shows its count.
       </p>
       <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
         <Stat icon={Phone} tone="bg-blue" title="Contacted" value={pct(m.contacted.pct)}>

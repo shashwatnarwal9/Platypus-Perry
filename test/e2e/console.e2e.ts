@@ -219,8 +219,13 @@ test("the desk: filter, open, take over in the middle of a bot turn, reply, book
 test("T30 on screen: the Metrics page shows the figures its query returns", async ({ page }) => {
   await asMode(page, "ops");
   await page.goto(`${base}/metrics`);
-  await expect(page.getByRole("radiogroup", { name: "Source" }).getByRole("radio")).toHaveText(["Live", "Test parcels", "Simulated", "Eval"]);
-  const m = (await (await page.request.get(`${base}${metricsPath("live", 1)}`)).json()) as Metrics;
+  // Live and the test parcels count from the start: people talking to the bot, through the TMS. Simulated and eval
+  // only when picked, so they never pass as real (section 12).
+  const sources = page.getByRole("toolbar", { name: "Source" }).getByRole("button");
+  await expect(sources).toHaveText(["Live", "Test parcels", "Simulated", "Eval"]);
+  for (const [i, on] of [true, true, false, false].entries()) await expect(sources.nth(i)).toHaveAttribute("aria-pressed", String(on));
+  await expect(page.getByText(/eligible NDRs from Live and Test parcels:/)).toBeVisible();
+  const m = (await (await page.request.get(`${base}${metricsPath("live,demo", 1)}`)).json()) as Metrics;
   expect(m.rescued.n).toBeGreaterThan(0); // the bot booked one, the desk another
   const card = (name: string) => page.getByRole("region", { name, exact: true });
   await expect(card("Contacted")).toContainText(`${m.contacted.n} of ${m.contacted.of}`);
@@ -231,6 +236,13 @@ test("T30 on screen: the Metrics page shows the figures its query returns", asyn
   await expect(card("Against the client's goals")).toContainText(`${m.returned.n} of ${m.returned.of} · goal below 24%`);
   // Section 19: every figure is shown with its definition.
   for (const [name, def] of Object.entries(DEFINITIONS)) await expect(card(name), name).toContainText(def);
+  // Sources switch on and off; the last one stays on, so the page always counts something.
+  await sources.nth(0).click();
+  await expect(page.getByText(/eligible NDRs from Test parcels:/)).toBeVisible();
+  await sources.nth(1).click();
+  await expect(sources.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await sources.nth(0).click();
+  await expect(page.getByText(/eligible NDRs from Live and Test parcels:/)).toBeVisible();
 });
 
 // Section 13 on screen: the editor, the previews that follow the unsaved form, the save and its audit trail.
@@ -457,6 +469,27 @@ test("the timeline scrolls in its own box, level with the chat, opened at the la
   expect(m.tab).toBe(0);
 });
 
+// At 1440 px and wider the feed is a side column; it kept growing with every event. It scrolls in its own box there too.
+test("the live feed scrolls in its own box, also as the side column at 1440 px and wider", async ({ page }) => {
+  await asMode(page, "desk");
+  await page.setViewportSize({ width: 1600, height: 720 });
+  for (const [name, phone] of [["Feed One", "9000077771"], ["Feed Two", "9000077772"]] as const) {
+    const n = w.mock.addNdr(w.liveKey, { reason_code: "CUSTOMER_NOT_REACHABLE", customer: { name, phone, preferred_language: "en" } });
+    await poll({ db: w.db, tms: w.engine.tms(w.live), tenantId: w.live.id, now: w.now });
+    const s = await startConversation(w.engine, w.live, n.awb, "live");
+    if (!s.ok) throw new Error(`start failed: ${s.status}`);
+    for (const text of ["hello", "who is this?", "tomorrow evening", "yes"]) await handleInbound(w.engine, s.conversationId, text);
+  }
+  await page.goto(`${base}/live`);
+  const list = page.getByRole("list", { name: "Latest events" });
+  await expect(list.getByRole("listitem").first()).toBeVisible();
+  const m = await list.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight, max: getComputedStyle(el).maxHeight, tab: el.tabIndex, vh: window.innerHeight }));
+  expect(m.max).not.toBe("none");
+  expect(m.client).toBeLessThanOrEqual(m.vh * 0.75);
+  expect(m.scroll).toBeGreaterThan(m.client);
+  expect(m.tab).toBe(0);
+});
+
 // A message landing moved the whole page (scrollIntoView scrolls every box up to the window). Only the chat box
 // follows, and only when the reader was at its bottom.
 test("a message landing scrolls only the chat box, and only when it was at the bottom; the page stays put", async ({ page }) => {
@@ -606,10 +639,10 @@ test("modes: the Desk team and the Ops head each see only their pages; another m
 
   await page.goto(`${base}/metrics`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page is for the Ops head");
-  await expect(page.getByRole("radiogroup", { name: "Source" })).toHaveCount(0);
+  await expect(page.getByRole("toolbar", { name: "Source" })).toHaveCount(0);
   await page.getByRole("button", { name: "Switch to Ops head" }).click();
   await expect(nav.getByRole("link")).toHaveText(["Home", "Metrics", "Live tracking", "Brands"]);
-  await expect(page.getByRole("radiogroup", { name: "Source" }).getByRole("radio")).toHaveText(["Live", "Test parcels", "Simulated", "Eval"]);
+  await expect(page.getByRole("toolbar", { name: "Source" }).getByRole("button")).toHaveText(["Live", "Test parcels", "Simulated", "Eval"]);
 
   // The Ops head's Live tracking opens each shipment's report, and the report goes back there.
   await nav.getByRole("link", { name: "Live tracking" }).click();
