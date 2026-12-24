@@ -83,7 +83,7 @@ export const CALL_CANCELLED: Record<string, string> = {
   eval: "an eval conversation",
   replaced: "a new test person replaced it",
 };
-// A Ring Rescue call event as a step, in the calls brief's words: the call's own timeline, and the conversation's.
+// A Ring Rescue call event as a step, in plain words: the call's own timeline, and the conversation's.
 export function callStep(e: Pick<EventView, "kind" | "detail">): string {
   const d = e.detail;
   switch (e.kind) {
@@ -300,13 +300,23 @@ export function WhyPanel({ why }: { why: Why }) {
 }
 
 // Its own scroll box, so a long story doesn't stretch the page: at most 75% of the screen, or as tall as the page
-// makes room for. It opens at the latest note and follows new ones, unless the reader has scrolled up. Focusable, so a
-// keyboard can scroll it; the padding keeps the cards' hard shadows inside the box.
+// makes room for. It opens at the latest note and follows new ones, unless the reader has scrolled up. It keeps to the
+// end when a note or the box changes size after the first draw too (a late font, a stamp or a Why panel filling in),
+// or it stops a line short. Focusable, so a keyboard can scroll it; the padding keeps the cards' hard shadows inside.
 export function Timeline({ notes, className }: { notes: Note[]; className?: string }) {
   const box = React.useRef<HTMLOListElement>(null);
   const atEnd = React.useRef(true);
   React.useLayoutEffect(() => {
-    if (box.current && atEnd.current && notes.length > 0) box.current.scrollTop = box.current.scrollHeight;
+    const el = box.current;
+    if (!el || notes.length === 0) return;
+    const toEnd = () => {
+      if (atEnd.current) el.scrollTop = el.scrollHeight;
+    };
+    toEnd();
+    const resized = new ResizeObserver(toEnd);
+    resized.observe(el);
+    for (const li of el.children) resized.observe(li);
+    return () => resized.disconnect();
   }, [notes.length]);
   return (
     <ol
