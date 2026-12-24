@@ -66,16 +66,24 @@ try {
 console.log(`confirm: ${yes.status} in ${(yes.ms / 1000).toFixed(1)} s, ${newlines} keep-alive newlines, valid JSON: ${reply !== null}`);
 console.log(`reply: ${(reply?.messages ?? []).map((m) => m.text).join(" | ").slice(0, 200)}`);
 
-// The turn wrote in the next minute and used only a few of its calls: read the result back now.
-const ship = await (await tms("GET", `/v1/shipments/${awb}`, key)).json();
+// The turn wrote in the next minute and used only a few of its calls: read the result back now. The TMS answers about
+// one GET in fifteen with a 500 (docs/tms-contract.md), so a 5xx is retried here as the app retries it.
+let read;
+for (let i = 0; i < 3; i++) {
+  read = await tms("GET", `/v1/shipments/${awb}`, key);
+  if (read.status < 500) break;
+  await sleep(1000);
+}
+const ship = await read.json().catch(() => ({}));
 const writes = (ship.timeline ?? []).filter((e) => e.event !== "DELIVERY_FAILED").map((e) => e.event);
-console.log(`TMS: next_attempt ${JSON.stringify(ship.next_attempt)}, events after the failure: ${writes.join(",") || "none"}`);
+console.log(`TMS: read ${read.status}, next_attempt ${JSON.stringify(ship.next_attempt)}, events after the failure: ${writes.join(",") || "none"}`);
 
 const problems = [];
 if (yes.status !== 200) problems.push(`status ${yes.status}`);
 if (reply === null) problems.push("reply is not JSON");
 if (yes.ms < 40_000) problems.push(`the turn took ${yes.ms} ms, not most of a minute`);
-if (ship.next_attempt?.date !== tomorrow() || ship.next_attempt?.slot !== "evening") problems.push("TMS not rescheduled to tomorrow evening");
+if (read.status !== 200) problems.push(`the read-back got ${read.status}`);
+else if (ship.next_attempt?.date !== tomorrow() || ship.next_attempt?.slot !== "evening") problems.push("TMS not rescheduled to tomorrow evening");
 if (new Set(writes).size !== writes.length) problems.push("duplicate events");
 console.log(problems.length ? `T31 FAIL: ${problems.join("; ")}` : "T31 PASS");
 process.exit(problems.length ? 1 : 0);
