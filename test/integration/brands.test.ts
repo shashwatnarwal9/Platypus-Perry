@@ -1,4 +1,4 @@
-// Section 13 and G2: a brand's config, set in the console and audited, captured when a conversation starts, and
+// A brand's config, set in the console and audited, captured when a conversation starts, and
 // enforced by the policy and the desk's write path, not by a prompt. Brands belong to the console's tenant (the
 // TMS_API_KEY one): an evaluator's own key gets the defaults.
 import { and, asc, eq } from "drizzle-orm";
@@ -100,7 +100,7 @@ describe("brand config is captured when a conversation starts", () => {
   });
 });
 
-describe("allowed actions (section 13: policy code enforces them)", () => {
+describe("allowed actions (policy code enforces them)", () => {
   it("no online payment: the opener offers a day with cash ready, and asking to pay online is told it isn't available", async () => {
     await setBrand("Plum", { actions: { ...ALL, prepaid: false } });
     const c = await begin({ brand: "Plum", reason_code: "COD_NOT_READY", courier_remark: "Customer did not have cash" });
@@ -197,7 +197,7 @@ describe("languages, delays, tone and desk contact", () => {
   });
 });
 
-describe("the Brands screen's API (section 13: editable in the console and audited)", () => {
+describe("the Brands screen's API (editable in the console and audited)", () => {
   it("lists the brands with their config, which desk changed each last, and the history of changes", async () => {
     await begin({ brand: "Noise" });
     const [ritu, fatima] = [await w.desk(), await w.desk()];

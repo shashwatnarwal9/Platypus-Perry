@@ -1,6 +1,6 @@
-// npm run smoke -- --url <site>: section 14.4. Creates a sandbox tenant and fresh sandbox NDRs on the live TMS, runs
+// npm run smoke -- --url <site>. Creates a sandbox tenant and fresh sandbox NDRs on the live TMS, runs
 // 12 conversations in four languages through the site's eval hooks (one with a pincode from another city), checks
-// that each answer has exactly section 2's fields, then reads each shipment back from the TMS. Prints the key's last 4
+// that each answer has exactly the hook's fields, then reads each shipment back from the TMS. Prints the key's last 4
 // characters only. Exit 1 on any failure.
 import { parseArgs } from "node:util";
 
@@ -44,7 +44,7 @@ async function hook(path, body) {
   return { status: res.status, ms: Math.round(performance.now() - t0), body: text.trim() ? JSON.parse(text) : null };
 }
 
-// Section 2: exactly {"conversation_id", "messages": [{"text"}]} from a start and {"messages": [{"text"}]} from a message.
+// Exactly {"conversation_id", "messages": [{"text"}]} from a start and {"messages": [{"text"}]} from a message.
 const shape = (body, top) => {
   const keys = Object.keys(body ?? {}).sort().join(",");
   const odd = (Array.isArray(body?.messages) ? body.messages : []).find((m) => Object.keys(m).join(",") !== "text" || typeof m.text !== "string");

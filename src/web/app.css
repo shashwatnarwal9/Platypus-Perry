@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
-/* UI §5: every DESIGN.md token, under DESIGN.md's names (the Stitch screens' Tailwind config). Components use these
-   classes and variables, never a hex value. The night colours are left out (UI §8.1: no night mode). Spacing tokens
+/* Every design token from the Stitch mockups' Tailwind config, under its own name. Components use these classes
+   and variables, never a hex value. The night colours are left out: there is no night mode. Spacing tokens
    sit on Tailwind's 4 px scale: xs 1, sm 2, md 4, lg 6, xl 8, 2xl 12, 3xl 18. They aren't named in the theme because
    a --spacing-lg would also change max-w-lg. */
 @theme {
@@ -27,7 +27,7 @@
   --color-note-butter: #fbf3d9;
   --color-note-sky: #e8f0fb;
   --color-note-mint: #e6f2ea;
-  /* Tag fills mixed over the card, not see-through: the text keeps 4.5:1 on the canvas too (UI §11). */
+  /* Tag fills mixed over the card, not see-through: the text keeps 4.5:1 on the canvas too. */
   --color-note-red: color-mix(in srgb, var(--color-red) 10%, var(--color-surface-card));
   --color-note-purple: color-mix(in srgb, var(--color-purple) 10%, var(--color-surface-card));
   --color-note-blue: color-mix(in srgb, var(--color-blue) 10%, var(--color-surface-card));
@@ -50,7 +50,7 @@
   --radius-lg: 10px;
   --radius-phone: 44px;
 
-  /* Devanagari and Tamil fall through to Noto in every stack, so they never render in Caveat or DM Serif (UI §9). */
+  /* Devanagari and Tamil fall through to Noto in every stack, so they never render in Caveat or DM Serif. */
   --font-*: initial;
   --font-display: "DM Serif Display", "Noto Sans Devanagari", "Noto Sans Tamil", serif;
   --font-headline: "DM Serif Display", "Noto Sans Devanagari", "Noto Sans Tamil", serif;
@@ -120,7 +120,7 @@
   --shadow-paper: 0 6px 14px color-mix(in srgb, var(--color-ink) 18%, transparent);
 
   --animate-live: pulse-ring 1.6s ease-in-out infinite;
-  /* A row that just changed: the highlight fades over 2 s (UI §6). */
+  /* A row that just changed: the highlight fades over 2 s. */
   --animate-flash: flash 2s ease-out;
   @keyframes flash {
     from {
@@ -181,22 +181,22 @@
   color: var(--color-red);
 }
 
-/* Every animation stops when reduced motion is on (UI §4). Hidden tabs: the browser stops CSS animations, and the
+/* Every animation stops when reduced motion is on. Hidden tabs: the browser stops CSS animations, and the
    JS-driven ones (odometer, snow) check document.hidden. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
   ::after {
-    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every utility's animation (UI §4) */
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every utility's animation */
     animation: none !important;
-    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every utility's animation (UI §4) */
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every utility's animation */
     transition: none !important;
   }
 }
 
 @media print {
   .no-print {
-    /* biome-ignore lint/complexity/noImportantStyles: printing hides the bars whatever display utility they carry (UI §7) */
+    /* biome-ignore lint/complexity/noImportantStyles: printing hides the bars whatever display utility they carry */
     display: none !important;
   }
 }

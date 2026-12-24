@@ -1,5 +1,5 @@
-// The Queue (section 12; UI §7): live list, filters kept in the URL, AWB search, the 30-minute and 2-hour marks,
-// needs-a-person first. Virtualised for 2,000 rows (UI §11). Arrow keys move, Enter opens, T takes over.
+// The Queue: live list, filters kept in the URL, AWB search, the 30-minute and 2-hour marks,
+// needs-a-person first. Virtualised for 2,000 rows. Arrow keys move, Enter opens, T takes over.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Globe, Phone, Search, Send, X } from "lucide-react";
@@ -24,7 +24,7 @@ const FILTERS = ["phase", "reason", "brand", "lang", "source", "channel"] as con
 type Filter = (typeof FILTERS)[number];
 const LABEL: Record<Filter, string> = { phase: "Phase", reason: "Reason", brand: "Brand", lang: "Language", source: "Source", channel: "Channel" };
 const CHANNELS: Record<string, string> = { web: "Web", telegram: "Telegram", phone: "Phone" };
-// A cell too narrow for its text fades out at the edge: one line, never "…" (UI §8).
+// A cell too narrow for its text fades out at the edge: one line, never "…".
 const FADE = "overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,black_85%,transparent)]";
 const PHASES = Object.fromEntries(Object.entries(DISPLAY_LABEL).filter(([k]) => k !== "closed"));
 const COLS = [

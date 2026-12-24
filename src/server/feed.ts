@@ -1,4 +1,4 @@
-// Section 8, feed sync. New NDRs are appended to the last page and closing ones shift later items towards page 1,
+// Feed sync. New NDRs are appended to the last page and closing ones shift later items towards page 1,
 // so read from the last page back and upsert by ndr_id. Reading forwards skips NDRs (T13 shows it).
 // Background priority, with minutes of deadline: a 2,000-NDR sweep is 41 requests, more than a minute's quota.
 import { and, desc, eq, isNull, notExists, sql } from "drizzle-orm";
@@ -100,7 +100,7 @@ export async function outreach(d: EngineDeps, tenant: Tenant, o: { mode: Outreac
     const [claimed] = await d.db.update(ndrs).set({ contactedAt: d.now() }).where(and(row, isNull(ndrs.contactedAt))).returning({ id: ndrs.ndrId });
     if (!claimed) continue; // another process has it
     // The next run tries again, unless a conversation got started. Anything that throws after the claim (a dropped
-    // connection, section 6) gives it back too, so the customer still gets an opener.
+    // connection) gives it back too, so the customer still gets an opener.
     // Known limit: a crash between the claim and the start still loses that opener; if that happens, also take back
     // claims older than a few minutes that have no conversation.
     const release = () =>

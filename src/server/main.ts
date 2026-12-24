@@ -34,7 +34,7 @@ const voice: VoiceCfg | undefined =
 const { tmsUrl, cfg } = fromEnv(env);
 const engine = wire({ db, tmsUrl, cfg: { ...cfg, ...(voice ? { callAfterMin: 30 } : {}) }, llm: llmFromEnv(db), owner });
 // The live demo tenant (TMS_API_KEY) gets the feed and outreach. A key the eval hook registered first stays an eval
-// tenant, and an eval tenant never gets either (section 8).
+// tenant, and an eval tenant never gets either.
 const live = env.TMS_API_KEY ? await tenantFor(db, env.TMS_API_KEY, "live") : null;
 const outreachMode: OutreachMode = env.OUTREACH_MODE === "off" || env.OUTREACH_MODE === "all" ? env.OUTREACH_MODE : "fresh";
 const jobs: Job[] = [{ name: "due", everyMs: 15_000, run: () => runDue(engine) }];
@@ -48,7 +48,7 @@ if (live?.kind === "live") {
   );
 }
 
-// UI §6: Telegram, with TELEGRAM_BOT_TOKEN. On Fly the bot's webhook points here; anywhere else setup only checks the
+// Telegram, with TELEGRAM_BOT_TOKEN. On Fly the bot's webhook points here; anywhere else setup only checks the
 // token, so a developer's run never takes the bot's updates away from production. Setup runs on every Machine (each
 // needs the bot's name for the Customers page's link) and again each minute until it works; the outbox, every 2 s, on one.
 const telegram = env.TELEGRAM_BOT_TOKEN ? telegramClient(env.TELEGRAM_BOT_TOKEN) : null;
@@ -67,7 +67,7 @@ if (telegram) {
   });
 }
 
-// The console (section 12). Without SESSION_SECRET, every desk gets a new name at each restart.
+// The console. Without SESSION_SECRET, every desk gets a new name at each restart.
 if (!env.SESSION_SECRET) log("session_secret_missing", { hint: "set SESSION_SECRET, or desk names change at each restart" });
 const pg = sql;
 

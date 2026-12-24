@@ -9,7 +9,7 @@ CREATE TABLE "audit_log" (
 --> statement-breakpoint
 ALTER TABLE "conversations" ADD COLUMN "control_by" text;--> statement-breakpoint
 CREATE INDEX "audit_log_conversation_id_at_index" ON "audit_log" USING btree ("conversation_id","at");--> statement-breakpoint
--- Section 11.2: the audit log is append-only, like the timeline.
+-- The audit log is append-only, like the timeline.
 CREATE FUNCTION audit_log_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'audit_log is append-only';
@@ -18,7 +18,7 @@ END $$;
 CREATE TRIGGER audit_log_append_only BEFORE UPDATE OR DELETE ON audit_log
   FOR EACH ROW EXECUTE FUNCTION audit_log_append_only();
 --> statement-breakpoint
--- Section 12: the console hears about changes through LISTEN/NOTIFY on channel "console". The payload is the
+-- The console hears about changes through LISTEN/NOTIFY on channel "console". The payload is the
 -- conversation id and nothing else; the page refetches what it shows. The argument names the id column.
 CREATE FUNCTION notify_console() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE

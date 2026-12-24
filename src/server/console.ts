@@ -1,4 +1,4 @@
-// Section 12's console API. Nobody signs in (docs/decisions.md): each visitor works as a desk
+// The console API. Nobody signs in (docs/decisions.md): each visitor works as a desk
 // of their own, named for the audit log. The queue, one conversation, takeover and the desk's actions, reveal, test
 // parcels, metrics, and the live feed. Reads use stored records only; the desk's writes and test parcels are the only
 // TMS calls made from here.
@@ -35,7 +35,7 @@ export interface ConsoleOpts {
   listen?: Listen | undefined;
   goLiveAt?: Date | undefined; // NDRs that failed before this are the seeded backlog (metrics)
   outreachMode?: OutreachMode | undefined; // which live NDRs are eligible (metrics)
-  usdInr?: number | undefined; // USD_INR (section 17): the paid LLM figure's dollar rate
+  usdInr?: number | undefined; // USD_INR: the paid LLM figure's dollar rate
   telegram?: { readonly username: string | null } | undefined; // the bot, once it answers: the Customers page's start link
   voice?: VoiceCfg | undefined; // Ring Rescue: Twilio's settings; without them the tab says calls are off
 }
@@ -113,7 +113,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     c.header("cache-control", "no-store");
     await next();
   });
-  // Section 9.2 rule 7: "LLM degraded" while the model is unavailable, meaning none is configured or the last call
+  // "LLM degraded" while the model is unavailable, meaning none is configured or the last call
   // (the fallback's, when the main model failed) didn't answer. The rules carry the conversations meanwhile.
   api.get("/me", async (c) => {
     const [last] = engine.llm ? await db.select({ outcome: llmCalls.outcome }).from(llmCalls).orderBy(desc(llmCalls.at)).limit(1) : [];
@@ -188,7 +188,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       } satisfies QueueRow;
     });
   }
-  // Section 12's order: needs a human, then second attempts, then higher COD, then oldest. A customer who pressed 3 on
+  // Queue order: needs a human, then second attempts, then higher COD, then oldest. A customer who pressed 3 on
   // Ring Rescue's call was told the team will contact them shortly: first of all.
   const urgent = (r: QueueRow) => (r.phase === "needs_person" ? (r.needsHumanReason === PHONE_DESK ? 2 : 1) : 0);
   const order = (a: QueueRow, b: QueueRow) => urgent(b) - urgent(a) || Number(b.attempt >= 2) - Number(a.attempt >= 2) || b.cod - a.cod || a.failedAt.localeCompare(b.failedAt);
@@ -224,7 +224,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const f = ctx.facts;
     const [thread, timeline, ops, [ship]] = await Promise.all([
       db.select().from(messages).where(eq(messages.conversationId, conv.id)).orderBy(asc(messages.seq)),
-      // The timeline is the shipment's (section 1): an earlier conversation on this AWB keeps its events here. The ops
+      // The timeline is the shipment's: an earlier conversation on this AWB keeps its events here. The ops
       // stay this conversation's: the Why panels and the tracker explain its own decisions.
       db.select().from(timelineEvents).where(and(eq(timelineEvents.tenantId, conv.tenantId), eq(timelineEvents.awb, conv.awb))).orderBy(asc(timelineEvents.id)),
       db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, conv.id)).orderBy(asc(tmsOperations.createdAt)),
@@ -354,7 +354,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     await audit(who.email, "desk_write", conv.id, { action: a.action, outcome: r.outcome });
     return c.json(r);
   });
-  // Section 11.2: the queue and the conversation mask the phone and address; this shows them, and the audit log says who
+  // The queue and the conversation mask the phone and address; this shows them, and the audit log says who
   // saw them. The report asks for them when it opens.
   api.post("/conversations/:id/reveal", async (c) => {
     const who = c.get("who");
@@ -431,7 +431,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     return c.json({ ok: true });
   });
 
-  // ---- brands (section 13): the console's own TMS account's brands, editable in the console and audited -------------
+  // ---- brands: the console's own TMS account's brands, editable in the console and audited -------------
   // Every brand the account has sent an NDR for, and any with a config.
   const noBrands = () => err(503, "NO_TMS", "Brands need the console's TMS key (TMS_API_KEY).");
   api.get("/brands", async (c) => {
@@ -457,7 +457,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const body = BrandConfig.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return err(400, "BAD_REQUEST", body.error.issues[0]?.message ?? "Bad config.");
     const next = body.data;
-    // These words go to customers: the same guard as every message (section 11.4).
+    // These words go to customers: the same guard as every message.
     for (const text of [next.displayName, ...Object.values(next.deskContact)]) {
       const g = promiseGuard(text ?? "", { strict: true });
       if (!g.ok) return err(422, "PROMISE", `Not saved: ${g.reason}. Nobody may promise a refund, a discount or free delivery.`);
@@ -487,7 +487,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     return c.json({ history: rows.map((r) => ({ by: shown(r.actor), at: iso(r.at), changes: (r.detail as { changes?: unknown }).changes ?? {} })) });
   });
 
-  // ---- metrics (section 12): the counts beside every percentage, per source ------------------------------------
+  // ---- metrics: the counts beside every percentage, per source ------------------------------------
   // Eval counts only when asked for, so it never mixes into the pilot's figures; its numbers name nobody.
   api.get("/metrics", async (c) => {
     const asked = (c.req.query("source") ?? "").split(",").filter((s): s is Source => (ALL_SOURCES as string[]).includes(s));
@@ -546,7 +546,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     }));
   }
 
-  // ---- live tracking (UI §7): each open shipment's tracker, the stage counts over them, the latest events --------
+  // ---- live tracking: each open shipment's tracker, the stage counts over them, the latest events --------
   // The tracker is trackerSteps() on the same records as the conversation page, read in bulk.
   // Known limit: the newest 200 open shipments by last activity; page past that.
   api.get("/live", async (c) => {
@@ -643,7 +643,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     return c.json({ now: engine.now().toISOString(), total: open.length, rows, stages: stageCounts(rows.map((r) => r.steps)), feed } satisfies LiveView);
   });
 
-  // ---- Home (UI §7, §10): public, so numbers only, over every source but eval (what Live tracking shows ops) ------
+  // ---- Home: public, so numbers only, over every source but eval (what Live tracking shows ops) ------
   // Double bookings come from the write ledger: a re-attempt the TMS accepted more than once without a replay (a lost
   // answer was accepted too). The ledger holds one re-attempt per proposal, so this is what could go wrong.
   // Known limit: one answer per 10 s by the engine's clock, so a busy or hostile page costs one read per 10 s.
@@ -695,7 +695,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     };
   }
 
-  // ---- the live feed (section 12): ids of changed conversations; the page refetches them -------------------------
+  // ---- the live feed: ids of changed conversations; the page refetches them -------------------------
   const subs = new Set<(id: string) => void>();
   const closers = new Set<() => void>();
   let listening: Promise<unknown> | null = null;
@@ -720,7 +720,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       });
       stream.onAbort(stop);
       closers.add(stop);
-      // live false: no LISTEN here, so the page polls every 15 s instead (section 12's fallback).
+      // live false: no LISTEN here, so the page polls every 15 s instead (the fallback).
       await stream.writeSSE({ event: "hello", data: JSON.stringify({ live: Boolean(o.listen) }) });
       const flush = setInterval(() => {
         if (changed.size === 0) return;

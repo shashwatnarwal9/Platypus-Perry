@@ -1,4 +1,4 @@
-// UI §5 and §6: Telegram, a second way into the same engine (section 7). The Customers page shows t.me/<bot>?start=<code>; Start
+// Telegram, a second way into the same engine. The Customers page shows t.me/<bot>?start=<code>; Start
 // links that Telegram chat to the conversation, and from then on the chat's messages go through handleInbound like
 // the web chat's. The outbox job sends every bot and desk message stored after the link, in order: replies,
 // reminders and the desk's words alike. What stops a message (an opt-out, the promise guard) runs before it is

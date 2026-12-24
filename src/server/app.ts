@@ -1,4 +1,4 @@
-// The HTTP side: section 10's eval hooks and health, plus the job runner and graceful stop. main.ts wires the real
+// The HTTP side: the eval hooks and health, plus the job runner and graceful stop. main.ts wires the real
 // dependencies; tests and the eval harness build the same app around the mock TMS and PGlite.
 import { timingSafeEqual } from "node:crypto";
 import type { Server } from "node:http";
@@ -32,7 +32,7 @@ import { onUpdate, type Telegram } from "./telegram.js";
 import { type CallOpts, tmsClient } from "./tms.js";
 
 // The engine's dependencies from a database and a TMS URL. `now` and `sleep` are for tests.
-// The engine's settings from the environment (section 17's fly.toml), shared by the app and `npm run simulate`.
+// The engine's settings from the environment (fly.toml), shared by the app and `npm run simulate`.
 export const fromEnv = (e: NodeJS.ProcessEnv): { tmsUrl: string; cfg: EngineCfg } => ({
   tmsUrl: e.TMS_BASE_URL ?? "https://d2fx6o52qv8n2b.cloudfront.net",
   cfg: {
@@ -65,7 +65,7 @@ export interface AppDeps {
   startedAt: Date;
   webhookSecret?: string | undefined; // WEBHOOK_SECRET, the webhook's path segment: without it there is no webhook
   doorbell?: () => void; // runs the poll now (serveApp's kick)
-  console?: ConsoleOpts; // section 12's console API; without it, only the hooks, the chat and health
+  console?: ConsoleOpts; // the console API; without it, only the hooks, the chat and health
   webRoot?: string; // the built pages (vite build), relative to the working directory
   telegram?: Telegram | undefined; // TELEGRAM_BOT_TOKEN: without it there is no Telegram webhook and no start link
   voice?: VoiceCfg | undefined; // Ring Rescue (TWILIO_*): without it there are no calls and no Twilio webhooks
@@ -86,7 +86,7 @@ const MessageBody = z.object({ text: z.string().max(100_000) });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 // A tenant per TMS key, found by keyed hash; the key itself is stored encrypted. Eval tenants come from the hooks
-// (section 10); the live tenant from TMS_API_KEY. A key keeps the kind it was first seen with.
+//; the live tenant from TMS_API_KEY. A key keeps the kind it was first seen with.
 export async function tenantFor(db: Db, key: string, kind: Tenant["kind"]): Promise<Tenant> {
   const keyHash = hash("tms-key", key);
   const find = async () => (await db.select().from(tenants).where(eq(tenants.keyHash, keyHash)))[0];
@@ -101,7 +101,7 @@ export async function tenantFor(db: Db, key: string, kind: Tenant["kind"]): Prom
 export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown> } {
   const { db } = a.engine;
   const app = new Hono();
-  // Section 11.2: Hono's default handler prints the whole error, and Drizzle puts a failed query's parameters (names,
+  // Hono's default handler prints the whole error, and Drizzle puts a failed query's parameters (names,
   // phones, message text) in its message. The route and the error's name only.
   app.onError((e, c) => {
     if (e instanceof HTTPException) return e.getResponse();
@@ -134,7 +134,7 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
   // Ring Rescue: Twilio's webhooks (the call's TwiML and its progress), signed with the auth token.
   if (a.voice) app.route("/api/voice", voiceRoutes(a.engine, a.voice, background));
 
-  // Section 8: the TMS webhook is a doorbell. The secret path segment keeps strangers from ringing it, and its body
+  // The TMS webhook is a doorbell. The secret path segment keeps strangers from ringing it, and its body
   // is never trusted: only its shape is logged.
   const secret = a.webhookSecret ? Buffer.from(a.webhookSecret) : null;
   app.post(
@@ -156,7 +156,7 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
     },
   );
 
-  // UI §6: Telegram's webhook. Telegram sends back the secret_token that setWebhook gave it; without it, 401. The
+  // Telegram's webhook. Telegram sends back the secret_token that setWebhook gave it; without it, 401. The
   // update runs after the answer, as Telegram wants a quick one.
   // Known limit: an update lost to a crash mid-turn isn't sent again; Telegram's own retry covers only a missing answer.
   if (a.telegram) {
@@ -177,7 +177,7 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
     );
   }
 
-  // Section 12's web chat. The signed link is the customer's only key; a bad one gets the same 404 as a missing
+  // The web chat. The signed link is the customer's only key; a bad one gets the same 404 as a missing
   // conversation. Showing a bot or desk message marks it delivered, as a hook response does.
   const ChatBody = z.object({ text: z.string().trim().min(1).max(2000) });
   const langFor = (conv: typeof conversations.$inferSelect): Lang => {
@@ -204,13 +204,13 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
     const ctx = conv.ctx as { ask?: Ask; facts?: { brand?: string }; brand?: { displayName?: string } };
     const language = langFor(conv);
     const chips = conv.phase === "opted_out" ? [] : chipsFor(language, ctx.ask ?? "none", conv.pendingProposal != null);
-    const brand = ctx.brand?.displayName || ctx.facts?.brand || ""; // section 13: the name customers know
+    const brand = ctx.brand?.displayName || ctx.facts?.brand || ""; // the name customers know
     const ui = { header: render(language, [["ui.header", { brand }]]).text, placeholder: render(language, ["ui.placeholder"]).text, send: render(language, ["ui.send"]).text, demo: render(language, ["ui.demo"]).text, messages: render(language, ["ui.messages"]).text };
-    // UI §7: after a fix lands, the link chip to the tracking page.
+    // After a fix lands, the link chip to the tracking page.
     const track = fixed.length > 0 ? render(language, ["track.title"]).text : null;
     return { brand, language, messages: thread, chips, demo: conv.source === "demo", ui, track };
   };
-  // UI §7, §10: the tracking page, opened by the chat's own signed link. The item, amount, slot and step times in the
+  // The tracking page, opened by the chat's own signed link. The item, amount, slot and step times in the
   // customer's language; never the address. The steps are the console tracker's, cut to the four a customer follows.
   const trackView = async (id: string) => {
     const [conv] = await db.select().from(conversations).where(eq(conversations.id, id));
@@ -375,7 +375,7 @@ export function createApp(a: AppDeps): { app: Hono; drain: () => Promise<unknown
   };
 }
 
-// ---- jobs (section 7): each under a lease in job_leases, so two Machines never run the same job at once ---------
+// ---- jobs: each under a lease in job_leases, so two Machines never run the same job at once ---------
 
 export interface Job {
   name: string;
@@ -416,7 +416,7 @@ export function serveApp(app: { app: Hono; drain: () => Promise<unknown> }, port
   const server = serve({ fetch: app.app.fetch, port }, (info) => onListen?.(info.port)) as Server;
   return {
     server,
-    // The webhook doorbell: run a job now, at most once in 20 s however often it rings (section 13).
+    // The webhook doorbell: run a job now, at most once in 20 s however often it rings.
     kick(name: string): boolean {
       const j = jobs.find((x) => x.name === name);
       if (!j || stopping || Date.now() - (lastKick.get(name) ?? 0) < 20_000) return false;

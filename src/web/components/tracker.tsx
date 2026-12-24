@@ -1,5 +1,5 @@
-// UI §6 status tracker: horizontal (console), vertical (phones), and the list version (Live tracking). The same
-// short names everywhere, every done step with its time (UI §8.7). Steps come from trackerSteps() in core/view.ts.
+// Status tracker: horizontal (console), vertical (phones), and the list version (Live tracking). The same
+// short names everywhere, every done step with its time. Steps come from trackerSteps() in core/view.ts.
 import { Check, X } from "lucide-react";
 import { STEP_KEYS, STEP_LABEL, type Step } from "../../core/view";
 import { cn } from "../lib/utils";
@@ -29,7 +29,7 @@ const lit = (steps: Step[], i: number) => steps[i]?.state === "done" && steps[i 
 const isReturn = (s: Step) => s.key === "end" && s.label === "Returned";
 const cols = (n: number) => ({ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` });
 
-// The list version (Live tracking, UI §6): one header row of step names, then rows of dots and times only. A time
+// The list version (Live tracking): one header row of step names, then rows of dots and times only. A time
 // from another day takes two lines, so the columns stay narrow.
 export function TrackerHead({ className }: { className?: string }) {
   return (

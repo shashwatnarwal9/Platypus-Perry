@@ -1,6 +1,6 @@
-// Section 9.7 as code: conversation state + what the message meant + the clock -> what to say and what to write.
+// docs/conversation-rules.md as code: conversation state + what the message meant + the clock -> what to say and what to write.
 // Pure. The engine does the I/O (pincode check, writes) and picks the outcome template from what actually happened.
-// Only a proposal (complete details + one yes/no question) can be accepted with a bare yes (section 9.5).
+// Only a proposal (complete details + one yes/no question) can be accepted with a bare yes.
 import { type Action, allows, type BrandRules } from "./brand.js";
 import type { Lang } from "./lang.js";
 import { type Intent, type Parsed, parse } from "./parse.js";
@@ -29,7 +29,7 @@ export type Ask =
 // What the TMS told us, captured when the conversation started and refreshed after writes.
 export interface Facts {
   first: string;
-  name?: string; // the full name, for masking only (section 11.1); conversations from before it was kept lack it
+  name?: string; // the full name, for masking only; conversations from before it was kept lack it
   brand: string;
   item: string;
   amount: number;
@@ -59,7 +59,7 @@ export interface Ctx {
   n: { clarify: number; concession: number; changes: number; pin: number };
   lastWrite?: { ops: OpType[]; at: string };
   silent?: boolean; // closed after abuse: no reminder
-  brand?: BrandRules; // section 13, as it was when the conversation started; older conversations have none
+  brand?: BrandRules; // as it was when the conversation started; older conversations have none
 }
 export interface Proposal {
   id: string;
@@ -92,10 +92,10 @@ export interface Plan {
 }
 
 export const newCtx = (facts: Facts, lang: Lang, ask: Ask): Ctx => ({ facts, lang, ask, draft: {}, n: { clarify: 0, concession: 0, changes: 0, pin: 0 } });
-// What the customer sees: the brand's display name (section 13), not the TMS's string.
+// What the customer sees: the brand's display name, not the TMS's string.
 const facts = (c: Ctx) => ({ first: c.facts.first, brand: c.brand?.displayName || c.facts.brand, item: c.facts.item, amount: c.facts.amount });
 
-// Section 13: a question offers only what the brand allows. One that would offer nothing allowed asks how to proceed,
+// A question offers only what the brand allows. One that would offer nothing allowed asks how to proceed,
 // and whatever the answer asks for that isn't allowed goes to the desk (build).
 const HOW = { pieces: ["q.how_proceed"] as Piece[], ask: "how_proceed" as Ask };
 export function offer(b: BrandRules | undefined, ask: Ask): { pieces: Piece[]; ask: Ask } {
@@ -115,7 +115,7 @@ const CHOICES: [1 | 2 | 3 | 4, Action][] = [
   [4, "rto"],
 ];
 
-// Section 9.6: the opener asks an open question, never a proposal (a bare "yes" must not book anything).
+// The opener asks an open question, never a proposal (a bare "yes" must not book anything).
 export function opener(f: Facts, b?: BrandRules): { pieces: Piece[]; ask: Ask } {
   const p = { first: f.first, brand: b?.displayName || f.brand, item: f.item, amount: f.amount };
   const greet: Piece = ["open.greet", p];
@@ -174,7 +174,7 @@ export function openQuestion(c: Ctx): Piece {
   return q[c.ask];
 }
 
-// Pincode to city for the read-back (section 4.5: accept a pincode from another city, show the city it belongs to).
+// Pincode to city for the read-back (accept a pincode from another city, show the city it belongs to).
 // Known limit: the pilot cities by prefix; an unknown prefix leaves `city` out, and the TMS keeps the old one.
 const PIN_CITY: [string, string][] = [
   ["110", "Delhi"],
@@ -376,7 +376,7 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
     return { pieces, ctx: c, phase: p.phase ?? (ask === "none" ? phase : "collecting"), ...p };
   };
   const actionable = r.intents.some((i) => ACTIONABLE.includes(i)) || hasDetails(r);
-  // Section 9.5: only a proposal can be accepted with a bare yes. A reply that answers something and comes back
+  // Only a proposal can be accepted with a bare yes. A reply that answers something and comes back
   // repeats the pending proposal, so a yes still has one to answer; a reply that changes course drops it.
   const back = (): Piece[] => (proposal ? proposal.pieces.filter((x) => x !== "rb.ok") : [openQuestion(c)]);
 
@@ -437,7 +437,7 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
     const newRequest = (any || I.has("reschedule") || I.has("fix_address") || I.has("pay_online")) && (any || !I.has("reject_proposal"));
     if (newRequest) {
       const b = build(c, d, t, I.has("fix_address"), I.has("reschedule"));
-      // The same details again count as a yes (section 9.5), but only to a plain proposal, and never with a no:
+      // The same details again count as a yes, but only to a plain proposal, and never with a no:
       // insisting on Sunday against "Monday instead?" is not a yes to Monday. A return's detail is the refusal:
       // "send it back" to "Should we return it?".
       const again = hasDetails(r) || (proposal.ops.every((o) => o.op === "rto") && (I.has("refuse") || I.has("never_ordered")));
@@ -511,7 +511,7 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
     }
   }
 
-  // Section 9.5 and row 32: a bare yes to an open question answers nothing, so it counts as unclear below; never a
+  // A bare yes to an open question answers nothing, so it counts as unclear below; never a
   // write. "Would you like to change it?" is the one yes-or-no question we ask without a proposal.
   if (I.has("confirm") && !I.has("reject_proposal") && c.ask === "change") return reply(["q.day_slot"], "day_slot");
   if (I.has("reject_proposal")) {
@@ -542,7 +542,7 @@ export function plan(c0: Ctx, phase: Phase, proposal: Proposal | null, t: Turn):
   }
 }
 
-// Section 9.1 step 7: the reply after the write comes from what actually happened.
+// The reply after the write comes from what actually happened.
 // `tms`: what the TMS said once the writes were done (its payment link, and the re-attempt it has booked, if any).
 export function afterWrite(c0: Ctx, ops: Op[], outcome: "done" | "pending" | "failed", tms: { link: string | null; booked: { date: string; slot: string } | null }, code: string | null, now: Date): { pieces: Piece[]; ctx: Ctx; phase: Phase; human?: string } {
   const link = tms.link;
@@ -589,7 +589,7 @@ export function afterWrite(c0: Ctx, ops: Op[], outcome: "done" | "pending" | "fa
   return { pieces, ctx: c, phase: "resolved" };
 }
 
-// Section 9.4: check again at the moment of confirmation. A proposal made at 23:50 can be wrong at 00:10 (T15):
+// Check again at the moment of confirmation. A proposal made at 23:50 can be wrong at 00:10 (T15):
 // the same details are rebuilt against the clock, which gives a counter-proposal if the day or slot ran out.
 export function recheck(c0: Ctx, proposal: Proposal, now: Date): Plan {
   const c: Ctx = structuredClone(c0);

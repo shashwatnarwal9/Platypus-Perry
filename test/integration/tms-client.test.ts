@@ -32,7 +32,7 @@ const awb = (i: number) => mock.tenant(key).ndrs[i]?.awb as string;
 const seen = () => mock.requests.filter((q) => q.key === key);
 const fillMinute = () => Object.assign(mock.tenant(key), { minute: Math.floor(clock / 60_000), used: 30 });
 
-describe("TMS client (section 8)", () => {
+describe("TMS client", () => {
   it("T01: a read fails with 500 twice, then works", async () => {
     mock.fail.reads = 2;
     const r = await client().shipment(awb(0));

@@ -1,9 +1,9 @@
-// Section 12's cost per rescued shipment, priced once for the Metrics page and the eval report: the paid LLM figure
-// follows the dollar rate the deployment sets (USD_INR, section 17), and messages carry GST.
+// The cost per rescued shipment, priced once for the Metrics page and the eval report: the paid LLM figure
+// follows the dollar rate the deployment sets (USD_INR), and messages carry GST.
 import { describe, expect, it } from "vitest";
 import { computeMetrics, costParts } from "../../src/core/metrics.js";
 
-describe("cost parts (section 12)", () => {
+describe("cost parts", () => {
   it("prices input and output tokens apart, messages with GST, desk time by the minute", () => {
     const c = costParts({ promptTokens: 2_000_000, completionTokens: 1_000_000, sent: 10, deskMin: 3 });
     expect(c.llmPaidInr).toBeCloseTo((2 * 0.1 + 1 * 0.5) * 92.35, 6);
@@ -18,7 +18,7 @@ describe("cost parts (section 12)", () => {
   });
 });
 
-// Section 19's definition: "Up to the booking or return that closed the NDR". The TMS closes it at the first one; a
+// Time to resolve runs "up to the booking or return that closed the NDR". The TMS closes it at the first one; a
 // later change of slot (row 26) doesn't close it again, so it moves neither the time nor who resolved it.
 describe("time to resolve and who resolved", () => {
   it("count to the first booking or return, and credit whoever made it", () => {

@@ -6,8 +6,8 @@ kill_timeout = "90s"
 # Settings that aren't secret. Secrets (keys, passwords, DATABASE_URL) go in with scripts/fly-secrets.mjs and
 # `fly mpg attach`.
 [env]
-  EVAL_HOOKS_ENABLED = "true"         # section 2: the two test hooks, behind a flag on the deployment
-  # The bake-off's pick (docs/bakeoff.md): structured output, reasoning off (section 9.2 rule 5).
+  EVAL_HOOKS_ENABLED = "true"         # the two eval hooks, behind a flag on the deployment
+  # The bake-off's pick (docs/bakeoff.md): structured output, reasoning off.
   LLM_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
   LLM_JSON_MODE = "json_schema"
   LLM_EXTRA = '{"chat_template_kwargs":{"enable_thinking":false}}'

@@ -1,4 +1,4 @@
-// UI §6 timeline notes, the Why panel (section 12) and the "TMS CONFIRMED" stamp. Notes come from the stored
+// Timeline notes, the Why panel and the "TMS CONFIRMED" stamp. Notes come from the stored
 // timeline events, so the console and the report tell the same story. "lost" attempts
 // come from the old Try it page's simulated network loss: production still holds some.
 import * as React from "react";
@@ -34,7 +34,7 @@ export function landedText(o: Pick<OpView, "opType" | "body">) {
 const optedOut = (d: Record<string, unknown>) =>
   d.source === "tms" ? (["TMS", "Opted out in the TMS"] as const) : d.source === "desk" ? (["Desk", "The desk opted the customer out"] as const) : (["Customer", "Customer opted out"] as const);
 
-// The live feed's line for one event (Live tracking, UI §7), in the timeline's words; null for what the feed leaves out.
+// The live feed's line for one event (Live tracking), in the timeline's words; null for what the feed leaves out.
 // Why a Telegram chat left a conversation (telegram_unlinked): the customer is on the web chat again.
 const LEFT: Record<string, string> = { moved: "the chat moved to another parcel", blocked: "blocked the bot", not_found: "Telegram doesn't know the chat" };
 const left = (d: Record<string, unknown>) => LEFT[String(d.reason)] ?? "unlinked";

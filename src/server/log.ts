@@ -1,4 +1,4 @@
-// Section 11.2: one logger, structured JSON, redacting. Never message text, names, addresses, keys or
+// One logger, structured JSON, redacting. Never message text, names, addresses, keys or
 // Authorization headers; phones appear as 91670•••21. Log ids, intents, template ids, status codes and timings.
 const DROP = /^(?:text|message|messages|name|first|address|line1|landmark|phone|key|api_?key|tms_api_key|authorization|gloss(?:_en)?|masked)$/iu;
 export const maskPhones = (s: string) => s.replace(/(?<!\d)(\d{5})\d{3}(\d{2})(?!\d)/gu, "$1•••$2");

@@ -1,4 +1,4 @@
-// Section 8: the TMS rate limiter lives in Postgres, so it survives restarts and holds when two Machines overlap.
+// The TMS rate limiter lives in Postgres, so it survives restarts and holds when two Machines overlap.
 // 30 for work a customer is waiting on, 20 for openers, 12 for background work: each tier yields to the one above,
 // and a sweep that has used its 12 still leaves openers 8 slots and customer turns the last 10.
 // The minute comes from the injected clock (tests freeze time); Machines are NTP-synced.

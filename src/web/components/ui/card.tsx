@@ -1,4 +1,4 @@
-// shadcn/ui Card, restyled (UI §5): card fill, 2 px ink border, 6 px corners, the hard 4 px shadow.
+// shadcn/ui Card, restyled: card fill, 2 px ink border, 6 px corners, the hard 4 px shadow.
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 

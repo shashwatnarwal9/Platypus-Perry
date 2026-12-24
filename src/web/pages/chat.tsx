@@ -1,4 +1,4 @@
-// The customer's web chat (section 12; UI §7), phone-first. Every word on it comes from the templates, in the
+// The customer's web chat, phone-first. Every word on it comes from the templates, in the
 // customer's language, but Home in customer mode. Chips send ordinary text through the same engine as typing. A signed
 // link opens it.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,7 +21,7 @@ export interface ChatView {
   chips: string[];
   demo: boolean;
   ui: { header: string; placeholder: string; send: string; demo: string; messages: string };
-  track: string | null; // UI §7: the tracking page link chip, once a fix has landed
+  track: string | null; // The tracking page link chip, once a fix has landed
 }
 export const HTML_LANG: Record<Lang, string> = { en: "en", hinglish: "en", hi: "hi", ta: "ta" };
 
@@ -80,7 +80,7 @@ export function CustomerChat({ token, embedded = false }: { token: string; embed
 }
 
 // Home, for someone who picked customer mode on Home; a customer from the bot's link has no mode and sees only the
-// templates' words (UI §9).
+// templates' words.
 export function HomeLink() {
   return useMode() === "customer" ? (
     <Link to="/" lang="en" className="ml-auto font-label text-body-sm font-semibold text-blue underline underline-offset-4">

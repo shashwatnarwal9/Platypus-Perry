@@ -1,4 +1,4 @@
-// The browser entry. Fonts are self-hosted, only the weights used (UI §4). Each file is split by unicode range, so
+// The browser entry. Fonts are self-hosted, only the weights used. Each file is split by unicode range, so
 // the Devanagari and Tamil files download only on pages that show those scripts.
 import "@fontsource/work-sans/400.css";
 import "@fontsource/work-sans/400-italic.css";

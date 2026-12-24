@@ -1,4 +1,4 @@
-// shadcn/ui Table, restyled (UI §6): sunken header in label caps, 40 px rows, one line per cell, sunken hover.
+// shadcn/ui Table, restyled: sunken header in label caps, 40 px rows, one line per cell, sunken hover.
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 

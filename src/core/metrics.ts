@@ -1,4 +1,4 @@
-// Section 12's metric definitions, in one place. Every percentage comes with its count and denominator.
+// The metric definitions, in one place. Every percentage comes with its count and denominator.
 // - Eligible: open, not opted out, inside OUTREACH_MODE. Not eligible: a conversation opted out before its opener;
 //   a live NDR outreach claimed without starting one (closed since, or no such shipment); a live NDR nobody contacted
 //   that outreach would never pick (mode off, or fresh and it failed more than a day before go-live).
@@ -9,7 +9,7 @@
 //   prepaid switch alone leaves the NDR open). Split by who made the write that closed it (the first one): the bot
 //   after a customer's yes, or the desk.
 // - Rescued ÷ contacted: at least one landed fix (re-attempt, address or prepaid) with no landed return after it, so a
-//   re-attempt that undoes a return (§9.7 row 15) counts. "With a re-attempt booked" counts those with such a
+//   re-attempt that undoes a return counts. "With a re-attempt booked" counts those with such a
 //   re-attempt, since a fix alone doesn't send the courier. Returned: a landed return, and not rescued.
 // - Time to resolve: medians, in minutes, from the failed attempt and from the opener, to the write that closed the
 //   NDR. A later change of slot (row 26) or an undone return (row 15) leaves it closed, so it moves neither.
@@ -34,8 +34,8 @@ export interface MetricRow {
   desk: { action: string; at: string }[]; // takeover and handback, in order
 }
 export const PRICES = { usdInr: 92.35, inPerM: 0.1, outPerM: 0.5, message: 0.115, gst: 0.18, deskPerMin: 2, limit: 10, rto: [150, 200] } as const;
-// Section 12's cost parts in ₹: the LLM at the paid stand-in price (₹0 today on the free key), messages with GST, desk
-// time. The Metrics page and the eval report both use it. usdInr: the deployment's USD_INR (section 17).
+// The cost parts in ₹: the LLM at the paid stand-in price (₹0 today on the free key), messages with GST, desk
+// time. The Metrics page and the eval report both use it. usdInr: the deployment's USD_INR.
 export function costParts(o: { promptTokens: number; completionTokens: number; sent: number; deskMin: number; usdInr?: number | undefined }) {
   return {
     llmPaidInr: ((o.promptTokens / 1e6) * PRICES.inPerM + (o.completionTokens / 1e6) * PRICES.outPerM) * (o.usdInr ?? PRICES.usdInr),
@@ -138,8 +138,8 @@ export function computeMetrics(all: MetricRow[], o: { goLive: string; now: strin
 }
 export type Metrics = ReturnType<typeof computeMetrics>;
 
-// Section 19: each figure is shown with its definition, keyed by its card's title. "Resolved" is our reading of
-// section 12's "reached an outcome": the NDR closed in the TMS (docs/decisions.md, a departure).
+// Each figure is shown with its definition, keyed by its card's title. "Resolved" means the NDR closed in the TMS
+// (docs/decisions.md has why).
 export const DEFINITIONS = {
   Contacted: "Openers sent ÷ eligible NDRs.",
   "Contacted within 30 min": "Opener within 30 min of the failed attempt.",

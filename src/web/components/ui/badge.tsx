@@ -1,6 +1,6 @@
-// shadcn/ui Badge, restyled as the tag (UI §6): 4 px corners, label caps, one line. Tones follow UI §5's status
+// shadcn/ui Badge, restyled as the tag: 4 px corners, label caps, one line. Tones follow the status
 // colours: green done, amber waiting, red needs a person, blue bot, purple returned. `case: "keep"` is for brand
-// names and anything else whose own case matters (UI §6: brand names keep their own case).
+// names and anything else whose own case matters (brand names keep their own case).
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 import { cn } from "@/lib/utils";

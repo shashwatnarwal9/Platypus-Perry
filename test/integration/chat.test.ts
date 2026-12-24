@@ -1,4 +1,4 @@
-// Section 12's web chat: a signed link, the thread, and quick-reply chips that send ordinary text through the same
+// The web chat: a signed link, the thread, and quick-reply chips that send ordinary text through the same
 // engine as typing.
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -46,7 +46,7 @@ describe("chips (ordinary text, read by the same parser)", () => {
   });
 });
 
-describe("web chat (section 12)", () => {
+describe("web chat", () => {
   async function begin(over: Record<string, unknown> = {}) {
     const key = w.mock.addTenant();
     const n = w.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE", ...over });
@@ -75,7 +75,7 @@ describe("web chat (section 12)", () => {
     expect(chatConversation(`${id}.`)).toBe(null);
   });
 
-  it("the page's own words come from the templates, in the customer's language (UI section 9)", async () => {
+  it("the page's own words come from the templates, in the customer's language", async () => {
     const { id } = await begin({ customer: { name: "Ravi Sharma", phone: "9876501234", preferred_language: "hi" } });
     const v = await (await get(`/api/chat/${chatToken(id)}`)).json();
     expect(v.language).toBe("hi");
@@ -115,7 +115,7 @@ describe("web chat (section 12)", () => {
     expect((await post("/api/chat/not-a-token/messages", { text: "hi" })).status).toBe(404);
   });
 
-  it("the page is made for a phone and carries no WhatsApp name (UI §8.9); message text is only ever set as text", () => {
+  it("the page is made for a phone and carries no WhatsApp name; message text is only ever set as text", () => {
     const web = new URL("../../src/web/", import.meta.url);
     expect(readFileSync(new URL("index.html", web), "utf8")).toContain('name="viewport"');
     const files = readdirSync(web, { recursive: true, encoding: "utf8" }).filter((f) => /\.(tsx?|html|css)$/u.test(f));
@@ -127,7 +127,7 @@ describe("web chat (section 12)", () => {
     }
   });
 
-  it("the tracking page (UI §7, §10): the chat's own link, after a fix the TMS confirmed; steps, reason and slot in the customer's language; never the address", async () => {
+  it("the tracking page: the chat's own link, after a fix the TMS confirmed; steps, reason and slot in the customer's language; never the address", async () => {
     const c = await begin({ customer: { name: "Ravi Sharma", phone: "9876501234", preferred_language: "hi" } });
     const token = chatToken(c.id);
     expect((await (await get(`/api/chat/${token}`)).json()).track).toBeNull(); // nothing to track yet

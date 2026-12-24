@@ -1,4 +1,4 @@
-// One conversation (section 12; UI §7): tracker, thread, shipment and actions, timeline with the Why panel. Two
+// One conversation: tracker, thread, shipment and actions, timeline with the Why panel. Two
 // states: the bot in control, and the desk in control (banner, live composer, Hand back). Only the holder types, but
 // any desk can hand back. The desk's actions go through the same write path and checks as
 // the bot's.
@@ -201,7 +201,7 @@ function Shipment({ v }: { v: ConversationView }) {
 }
 
 type DeskDialog = "book" | "address" | "prepaid" | "rto" | "optout";
-// Section 13: the brand's allowed actions bind the desk too; the server refuses them anyway (NOT_ALLOWED).
+// The brand's allowed actions bind the desk too; the server refuses them anyway (NOT_ALLOWED).
 export function DeskActions({ v, mine, closed, open }: { v: ConversationView; mine: boolean; closed: boolean; open: (d: DeskDialog) => void }) {
   const off = (a: keyof ConversationView["actions"]) => (v.actions[a] ? {} : { disabled: true, title: `${v.brand} doesn't allow this. Its settings are on the Brands page.` });
   const can = mine && !closed;
@@ -325,7 +325,7 @@ function Actions({ v, open, onClose, act }: { v: ConversationView; open: string 
               </>
             )}
             {open === "rto" && (
-              // A fixed reason, never typed text: it goes to the TMS (section 8: no PII in reason).
+              // A fixed reason, never typed text: it goes to the TMS (no PII in reason).
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="reason">Reason sent to the TMS</Label>
                 <NativeSelect id="reason" name="reason" className="w-full">

@@ -1,5 +1,5 @@
-// node scripts/fly-uptime.mjs [since]: section 19, "the app has run for 24 hours without stopping, and it polled the
-// whole time". Reads /api/health for the uptime, then counts, inside the Fly Machine, the minutes since [since] (default:
+// node scripts/fly-uptime.mjs [since]: the 24-hour check. Has the app run for 24 hours without stopping, polling the
+// whole time? Reads /api/health for the uptime, then counts, inside the Fly Machine, the minutes since [since] (default:
 // 24 hours ago) in which the live key made a TMS call: tms_rate keeps one row per key and minute and never deletes
 // one, and the poll makes a call every minute. Passes with 24 hours of uptime and no gap over two minutes: between
 // calls, from [since] to the first call, and from the last call to now (three minutes there, for a poll due). Needs flyctl.

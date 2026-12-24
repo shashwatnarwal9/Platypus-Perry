@@ -1,4 +1,4 @@
-// Brands (section 13, G2; UI §7): each brand's display name, tone, languages, allowed actions, delays and desk contact
+// Brands: each brand's display name, tone, languages, allowed actions, delays and desk contact
 // text. The policy code enforces them, not a prompt; a change applies to conversations that start after it and goes in
 // the audit log. The opener previews render the real templates from the unsaved form. Loaded on demand, like Metrics.
 import { useQuery, useQueryClient } from "@tanstack/react-query";

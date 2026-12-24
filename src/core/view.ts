@@ -1,4 +1,4 @@
-// What the console shows (section 12; UI §6, §7), shared by the server that builds it and the pages that draw it.
+// What the console shows, shared by the server that builds it and the pages that draw it.
 // Pure: the phases people see, the tracker's steps, and the Why panel behind each write.
 import type { Action } from "./brand.js";
 import type { Lang } from "./lang.js";
@@ -7,7 +7,7 @@ import type { OpType } from "./policy.js";
 export type Source = "live" | "demo" | "simulated" | "eval";
 // On screen: a "demo" conversation is a test parcel, made on the Customers page.
 export const SOURCE_LABEL: Record<Source, string> = { live: "Live", demo: "Test parcels", simulated: "Simulated", eval: "Eval" };
-// The only reasons a return carries to the TMS, for the bot and the desk alike: never typed text (section 8: no PII
+// The only reasons a return carries to the TMS, for the bot and the desk alike: never typed text (no PII
 // in note or reason).
 export const RTO_REASONS = ["Customer asked to return", "Customer says not ordered"] as const;
 export type RtoReason = (typeof RTO_REASONS)[number];
@@ -103,7 +103,7 @@ export interface ConversationView {
   ops: OpView[];
   shipment: { event: string; at: string }[]; // the TMS's own timeline: OUT_FOR_DELIVERY, DELIVERED, RTO_CONFIRMED...
   token: string; // the customer's chat link
-  telegram: { link: string; linked: boolean } | null; // the Customers page's start link (UI §6), when the bot is set up
+  telegram: { link: string; linked: boolean } | null; // the Customers page's start link, when the bot is set up
   actions: Record<Action, boolean>; // the brand's allowed actions, captured when the conversation started
   now: string; // the server's clock: booking days and ages follow it, not the browser's
 }
@@ -118,12 +118,12 @@ export function display(c: { phase: string; needsHuman: boolean; outcome: string
   return "waiting";
 }
 
-// ---- the tracker (UI §6: Failed, Contacted, Replied, Confirmed, In TMS, Reminder, Out, Delivered or Returned) ----
-// Our only reminder is the no-reply one (section 9), so it sits where it happens: after Contacted, skipped when the
+// ---- the tracker (Failed, Contacted, Replied, Confirmed, In TMS, Reminder, Out, Delivered or Returned) ----
+// Our only reminder is the no-reply one, so it sits where it happens: after Contacted, skipped when the
 // customer answered first. Ring Rescue's one call comes after it. Every done step carries its time.
 export const STEP_KEYS = ["failed", "contacted", "reminder", "called", "replied", "confirmed", "tms", "out", "end"] as const;
 export type StepKey = (typeof STEP_KEYS)[number];
-// The same short names everywhere (UI §8.7); "end" reads "Returned" on a returned shipment.
+// The same short names everywhere; "end" reads "Returned" on a returned shipment.
 export const STEP_LABEL: Record<StepKey, string> = { failed: "Failed", contacted: "Contacted", reminder: "Reminder", called: "Called", replied: "Replied", confirmed: "Confirmed", tms: "In TMS", out: "Out", end: "Delivered" };
 // The call's events the tracker reads.
 export const CALL_STEPS = ["call_queued", "call_answered", "call_key", "call_ended", "call_cancelled"];
@@ -205,7 +205,7 @@ export function trackerSteps(v: TrackerInput): Step[] {
   ];
 }
 
-// ---- Live tracking (UI §7): one tracker per open shipment, the stage counts over them, the latest events ----
+// ---- Live tracking: one tracker per open shipment, the stage counts over them, the latest events ----
 export const STAGES = ["failed", "contacted", "replied", "confirmed", "tms", "out", "delivered", "returned", "reminder", "called"] as const;
 export type StageKey = (typeof STAGES)[number];
 export function stageCounts(trackers: Step[][]): Record<StageKey, number> {
@@ -246,7 +246,7 @@ export interface LiveView {
   feed: LiveFeedItem[];
 }
 
-// ---- Home (UI §7, §10): the public page's figures, numbers only ----
+// ---- Home: the public page's figures, numbers only ----
 export interface HomeView {
   rescued: number; // as Metrics counts them
   contacted: number;
@@ -290,7 +290,7 @@ export interface CallsView {
   rows: CallRow[];
 }
 
-// ---- the Why panel (section 12): what was understood, by which rule, the proposal, the yes, the operation and its
+// ---- the Why panel: what was understood, by which rule, the proposal, the yes, the operation and its
 // key, each attempt, and whether the TMS replayed it ----
 export interface Why {
   proposalId: string;
@@ -311,7 +311,7 @@ export const RULE: Record<OpType, string> = {
   rto: "A return is written only after a clear yes.",
   "opt-out": "STOP opts out at once: recorded on our side first, then in the TMS.",
 };
-// Row 22: an instruction in the same message as an opt-out is written without a read-back (section 9.5).
+// Row 22: an instruction in the same message as an opt-out is written without a read-back.
 export const WITH_OPT_OUT_RULE = "Written without a read-back because it came in the same message as an opt-out: asking would mean messaging them again. Then the opt-out.";
 // A desk write: a person decided, so no read-back was answered. The checks and the write path are the bot's.
 export const DESK_RULE: Record<OpType, string> = {

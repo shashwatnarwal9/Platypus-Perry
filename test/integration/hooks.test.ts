@@ -12,7 +12,7 @@ beforeAll(async () => {
 afterAll(() => w.close());
 
 describe("T26 hooks", () => {
-  it("start and message return exactly the section 2 fields", async () => {
+  it("start and message return exactly the hook fields", async () => {
     const key = w.mock.addTenant();
     const n = w.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE", courier_remark: "Phone switched off, no answer at door" });
     const s = await w.start(n.awb, key);
@@ -28,7 +28,7 @@ describe("T26 hooks", () => {
     expect(Object.keys(m.body.messages?.[0] ?? {})).toEqual(["text"]);
   });
 
-  it("take a JSON body whatever its content-type says: curl -d, a string body, none (section 2: keep them exactly)", async () => {
+  it("take a JSON body whatever its content-type says: curl -d, a string body, none (keep them exactly)", async () => {
     const key = w.mock.addTenant();
     const n = w.mock.addNdr(key, { reason_code: "CUSTOMER_NOT_REACHABLE" });
     const raw = (path: string, body: unknown, type?: string) =>
@@ -95,7 +95,7 @@ describe("T26 hooks", () => {
 });
 
 describe("the TMS webhook in the full app", () => {
-  it("rings whatever the TMS says the body is (section 8)", async () => {
+  it("rings whatever the TMS says the body is", async () => {
     const before = w.rung();
     for (const type of ["application/json", "text/plain", "application/x-www-form-urlencoded"]) {
       const res = await w.app.request(`/api/tms/webhook/${WEBHOOK_SECRET}`, { method: "POST", headers: { "content-type": type }, body: "{}" });

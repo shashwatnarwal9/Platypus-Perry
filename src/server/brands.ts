@@ -1,4 +1,4 @@
-// Section 13: brand configs, read when a conversation starts and edited in the console. One per TMS account and brand
+// Brand configs, read when a conversation starts and edited in the console. One per TMS account and brand
 // string; a brand without one gets the defaults, with the deployment's reminder and hand-off delays.
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";

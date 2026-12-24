@@ -1,4 +1,4 @@
-// UI §6: loading, empty and error states for every list and card.
+// Loading, empty and error states for every list and card.
 import { AlertTriangle, Inbox } from "lucide-react";
 import type * as React from "react";
 import { errorText } from "../lib/api";

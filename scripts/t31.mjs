@@ -1,4 +1,4 @@
-// node scripts/t31.mjs --url <site>: section 14.2, T31. A turn that waits most of a minute returns valid JSON through
+// node scripts/t31.mjs --url <site>: must-pass case T31. A turn that waits most of a minute returns valid JSON through
 // the public URL. Takes a fresh sandbox key, has the site propose a slot, uses up the key's 30 calls at the start of a
 // TMS minute, then confirms, so the turn meets a 429 and waits it out behind the keep-alive. Prints the key's last 4
 // characters only. Exit 1 on any failure.

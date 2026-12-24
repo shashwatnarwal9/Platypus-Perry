@@ -1,4 +1,4 @@
-// Section 12: sample conversations played through the real pipeline, tagged `simulated`, so the console has something
+// Sample conversations played through the real pipeline, tagged `simulated`, so the console has something
 // to show. Each sample gets a fresh sandbox NDR on the console's TMS account, its opener, then the customer's turns
 // from the pilot pack, a pause apart. The caller wires the engine at background priority (src/simulate.ts), so
 // customers and openers always go first.

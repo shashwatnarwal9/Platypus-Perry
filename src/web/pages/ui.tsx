@@ -1,4 +1,4 @@
-// /ui (UI §6): every component, in every state, for the desk team and the ops head. Sample values are made up for this page.
+// /ui: every component, in every state, for the desk team and the ops head. Sample values are made up for this page.
 import { CalendarDays, Plus } from "lucide-react";
 import * as React from "react";
 import { DESK_RULE, RULE, type Step, type Why } from "../../core/view";
@@ -86,7 +86,7 @@ export default function UiPreview() {
     <div className="flex flex-col gap-10">
       <div>
         <h1 className="font-display text-display-lg">Components</h1>
-        <p className="text-muted">UI §6, in every state. Sample values are made up.</p>
+        <p className="text-muted">Every component, in every state. Sample values are made up.</p>
       </div>
       <Block title="Buttons">
         <div className="flex flex-wrap items-center gap-3">

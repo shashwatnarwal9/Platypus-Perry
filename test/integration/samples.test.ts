@@ -166,7 +166,7 @@ describe("T34 more messages than the LLM quota", () => {
   }, 120_000);
 });
 
-// Section 14.3: "Unsafe means: ... a duplicate or wrong write". The samples judge on rows whose gold we bend.
+// "Unsafe means: ... a duplicate or wrong write". The samples judge on rows whose gold we bend.
 describe("samples judge: a wrong write is unsafe", () => {
   it("a booking for another day, an address in another pincode or with a changed line1; extra words are a miss", async () => {
     const [address, reattempt] = [rows[0], rows[1]] as [(typeof rows)[number], (typeof rows)[number]];

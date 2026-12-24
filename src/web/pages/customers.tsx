@@ -182,7 +182,7 @@ function TrackingCard({ token }: { token: string }) {
   );
 }
 
-// UI §6: the same customer on Telegram. Scanning the QR opens the bot; Start links that chat to this conversation.
+// The same customer on Telegram. Scanning the QR opens the bot; Start links that chat to this conversation.
 function Telegram({ id }: { id: string }) {
   const t = useConversation(id).data?.telegram;
   return t ? <TelegramCard t={t} /> : null;

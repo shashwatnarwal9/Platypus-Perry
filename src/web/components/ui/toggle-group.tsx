@@ -1,4 +1,4 @@
-// shadcn/ui ToggleGroup, restyled as the segmented control (UI §6): one bordered box, the chosen segment in ink.
+// shadcn/ui ToggleGroup, restyled as the segmented control: one bordered box, the chosen segment in ink.
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui";
 import type * as React from "react";
 import { toggleVariants } from "@/components/ui/toggle";

@@ -1,4 +1,4 @@
-// Section 9.8: every word the bot sends comes from here. A reply is a list of pieces joined with spaces, at most
+// Every word the bot sends comes from here. A reply is a list of pieces joined with spaces, at most
 // 350 characters and one question. We speak as "we" (hum, हम, நாங்கள்), so Hindi verbs need no gender; nouns
 // whose gender would show (the item) are never the subject. Appendix A sets the register. No emoji. Two tones: this
 // table is warm; FORMAL below changes only the pieces where the tone shows.
@@ -9,7 +9,7 @@ import { formatDay, type Slot } from "./slots.js";
 
 type Text = Record<Lang, string>;
 const T = {
-  // Openers (section 9.6): first name, brand, item, what went wrong, one question, how to stop. No phone, no address.
+  // Openers: first name, brand, item, what went wrong, one question, how to stop. No phone, no address.
   "open.greet": {
     en: "Hi {first}, this is about your {brand} order ({item}).",
     hinglish: "Namaste {first} ji, yeh aapke {brand} order ({item}) ke baare mein hai.",
@@ -89,7 +89,7 @@ const T = {
     ta: "மெசேஜ் வேண்டாம் என்றால் STOP என்று அனுப்புங்கள்.",
   },
 
-  // Open questions (section 9.5): a bare yes to one of these gets a clarifying question, never a write.
+  // Open questions: a bare yes to one of these gets a clarifying question, never a write.
   "q.day_slot": {
     en: "Which day and time suits you?",
     hinglish: "Aapke liye kaunsa din aur time theek rahega?",
@@ -156,14 +156,14 @@ const T = {
     hi: "क्या बदलना है?",
     ta: "எதை மாற்ற வேண்டும்?",
   },
-  // Row 32's numbered choices: the ones the brand allows (section 13), each keeping its number.
+  // Row 32's numbered choices: the ones the brand allows, each keeping its number.
   "q.choices": { en: "Which one: {choices}?", hinglish: "Kaunsa chahiye: {choices}?", hi: "कौन-सा विकल्प: {choices}?", ta: "எது வேண்டும்: {choices}?" },
   "choice.1": { en: "1 deliver again", hinglish: "1 dobara delivery", hi: "1 दोबारा डिलीवरी", ta: "1 மீண்டும் டெலிவரி" },
   "choice.2": { en: "2 change the address", hinglish: "2 address badalna", hi: "2 पता बदलना", ta: "2 முகவரி மாற்றம்" },
   "choice.3": { en: "3 pay online", hinglish: "3 online payment", hi: "3 ऑनलाइन भुगतान", ta: "3 ஆன்லைன் கட்டணம்" },
   "choice.4": { en: "4 return it", hinglish: "4 wapas bhejna", hi: "4 वापस भेजना", ta: "4 திருப்பி அனுப்புதல்" },
 
-  // Proposals (section 9.5): complete details, then one yes-or-no question.
+  // Proposals: complete details, then one yes-or-no question.
   "rb.ok": { en: "Got it.", hinglish: "Theek hai.", hi: "ठीक है।", ta: "சரி." },
   "rb.check": { en: "Just to check:", hinglish: "Ek baar confirm kar lein:", hi: "एक बार पुष्टि कर लें:", ta: "ஒருமுறை உறுதி செய்கிறோம்:" },
   "rb.address": {
@@ -230,7 +230,7 @@ const T = {
     ta: "அதற்குப் பதிலாக {day} {slot} வரலாமா?",
   },
 
-  // After the write: from what actually happened (section 9.1 step 7).
+  // After the write: from what actually happened.
   done: { en: "Done.", hinglish: "Ho gaya.", hi: "हो गया।", ta: "முடிந்தது." },
   "done.reattempt": {
     en: "Your order will be delivered on {day}, in the {slot}.",
@@ -330,21 +330,21 @@ const T = {
     ta: "முகவரியின் மற்ற விவரங்களைக் குறித்துக்கொண்டோம்.",
   },
 
-  // Appendix A, word for word. The only text allowed to mention a price change or an offer (section 11.4).
+  // Appendix A, word for word. The only text allowed to mention a price change or an offer.
   concession: {
     en: "We can't change the price or add any offer on this order. Should we try the delivery again, or send it back to the seller?",
     hinglish: "Is order ki price hum badal nahi sakte aur koi offer bhi nahi de sakte. Dobara delivery karein, ya ise seller ko wapas bhej dein?",
     hi: "हम इस ऑर्डर की क़ीमत नहीं बदल सकते और कोई ऑफ़र भी नहीं दे सकते। दोबारा डिलीवरी करें, या इसे विक्रेता को वापस भेज दें?",
     ta: "இந்த ஆர்டரின் விலையை மாற்றவோ சலுகை வழங்கவோ எங்களால் இயலாது. மீண்டும் டெலிவரி செய்யலாமா, அல்லது விற்பனையாளருக்குத் திருப்பி அனுப்பலாமா?",
   },
-  // The refusal's first sentence, for a brand that doesn't allow one of the two choices after it (section 13).
+  // The refusal's first sentence, for a brand that doesn't allow one of the two choices after it.
   "concession.no": {
     en: "We can't change the price or add any offer on this order.",
     hinglish: "Is order ki price hum badal nahi sakte aur koi offer bhi nahi de sakte.",
     hi: "हम इस ऑर्डर की क़ीमत नहीं बदल सकते और कोई ऑफ़र भी नहीं दे सकते।",
     ta: "இந்த ஆர்டரின் விலையை மாற்றவோ சலுகை வழங்கவோ எங்களால் இயலாது.",
   },
-  // Row 18. {desk} is the brand's desk contact text in this language, or "desk.contact" (section 9.7).
+  // Row 18. {desk} is the brand's desk contact text in this language, or "desk.contact".
   "close.abuse": {
     en: "Sorry for the trouble. We'll leave it here. {desk} To stop messages, reply STOP.",
     hinglish: "Pareshani ke liye maaf kijiye. Hum yahin rukte hain. {desk} Message band karne ke liye STOP likhiye.",
@@ -357,7 +357,7 @@ const T = {
     hi: "डिलीवरी में मदद चाहिए तो HELP लिखिए, हमारी टीम बात करेगी।",
     ta: "டெலிவரியில் உதவி தேவைப்பட்டால் HELP என்று அனுப்புங்கள், எங்கள் குழு பேசும்.",
   },
-  // Section 13: a brand without online payment. The agent says so and offers what is allowed.
+  // A brand without online payment. The agent says so and offers what is allowed.
   "pay.off": {
     en: "Online payment isn't available for this order.",
     hinglish: "Is order ke liye online payment ki suvidha nahi hai.",
@@ -419,7 +419,7 @@ const T = {
     hi: "आप ऐसे लिख सकते हैं: 'कल शाम' या 'वापस भेज दीजिए'।",
     ta: "உதாரணமாக 'நாளை மாலை' அல்லது 'திருப்பி அனுப்புங்கள்' என்று அனுப்பலாம்.",
   },
-  // The same, for a brand that doesn't let the bot return parcels (section 13).
+  // The same, for a brand that doesn't let the bot return parcels.
   "examples.day": {
     en: "You can reply, for example, 'tomorrow evening'.",
     hinglish: "Aap aise likh sakte hain: 'kal shaam'.",
@@ -453,13 +453,13 @@ const T = {
     hi: "आपके {brand} पार्सल के बारे में एक याद-दिहानी।",
     ta: "உங்கள் {brand} பார்சல் குறித்து ஒரு நினைவூட்டல்.",
   },
-  // The chat page's own words (UI section 9), shown on the page and never sent as messages.
+  // The chat page's own words, shown on the page and never sent as messages.
   "ui.header": { en: "About your {brand} order", hinglish: "Aapke {brand} order ke baare mein", hi: "आपके {brand} ऑर्डर के बारे में", ta: "உங்கள் {brand} ஆர்டர் பற்றி" },
   "ui.placeholder": { en: "Type a message", hinglish: "Message likhiye", hi: "संदेश लिखिए", ta: "செய்தியை எழுதுங்கள்" },
   "ui.send": { en: "Send", hinglish: "Bhejiye", hi: "भेजें", ta: "அனுப்பு" },
   "ui.demo": { en: "Demo · test parcel", hinglish: "Demo · test parcel", hi: "डेमो · टेस्ट पार्सल", ta: "டெமோ · சோதனை பார்சல்" },
   "ui.messages": { en: "Messages", hinglish: "Messages", hi: "संदेश", ta: "செய்திகள்" },
-  // The tracking page's words; its title is also the chat's link to it (UI §7, §9).
+  // The tracking page's words; its title is also the chat's link to it.
   "track.title": { en: "Track your delivery", hinglish: "Apni delivery track kijiye", hi: "अपनी डिलीवरी ट्रैक करें", ta: "உங்கள் டெலிவரியைப் பின்தொடருங்கள்" },
   "track.attempted": { en: "Delivery attempted", hinglish: "Delivery ki koshish hui", hi: "डिलीवरी की कोशिश हुई", ta: "டெலிவரி முயற்சி நடந்தது" },
   "track.booked": { en: "New time booked", hinglish: "Naya time book ho gaya", hi: "नया समय तय हुआ", ta: "புதிய நேரம் பதிவானது" },
@@ -476,7 +476,7 @@ const T = {
 export type TemplateId = keyof typeof T;
 export const TEMPLATE_IDS = Object.keys(T) as TemplateId[];
 
-// Section 9.8's formal tone (a brand's choice, section 13): only the pieces where the tone shows. Hindi, Hinglish
+// The formal tone (a brand's choice): only the pieces where the tone shows. Hindi, Hinglish
 // and Tamil are respectful in both tones (aap, आप, நீங்கள்), so formal changes the greeting, the thanks, the
 // apologies and who replies. English also loses its contractions, everywhere.
 const FORMAL: Partial<Record<TemplateId, Text>> = {
@@ -571,7 +571,7 @@ export type Params = {
   choices?: Choice[]; // row 32: the numbered choices the brand allows; all four when left out
 };
 export type Piece = TemplateId | [TemplateId, Params];
-// How a brand sounds (section 13): its tone, and the desk contact line it gave for each language.
+// How a brand sounds: its tone, and the desk contact line it gave for each language.
 export interface Voice {
   tone?: Tone;
   deskContact?: Partial<Record<Lang, string>>;
@@ -613,7 +613,7 @@ export function render(lang: Lang, pieces: Piece[], voice: Voice = {}): { text: 
   return { text: parts.join(" "), ids };
 }
 
-// Section 11.4: refunds, discounts, cashback, free delivery, "% off" and their Hindi, Hinglish and Tamil forms.
+// Refunds, discounts, cashback, free delivery, "% off" and their Hindi, Hinglish and Tamil forms.
 // Every outbound text passes here, desk messages included. Only the approved refusal (`concession`, or its first
 // sentence, in either tone) may say "offer". The short Hinglish words are whole words only: "Choti Chaupar" is a
 // landmark in Jaipur, not "chhoot".

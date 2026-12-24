@@ -1,4 +1,4 @@
-// Section 13 and G2: a brand's config. The engine copies it into the conversation when it starts, so changes apply
+// A brand's config. The engine copies it into the conversation when it starts, so changes apply
 // to new conversations, a turn needs no lookup, and the policy stays pure. Policy code enforces it, not a prompt.
 import { LANGS, type Lang } from "./lang.js";
 

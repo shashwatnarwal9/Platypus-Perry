@@ -1,4 +1,4 @@
-// Home (UI §7, §10): the public page's figures. Aggregates only, from the records Metrics and the write ledger read.
+// Home: the public page's figures. Aggregates only, from the records Metrics and the write ledger read.
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { handleInbound, startConversation } from "../../src/server/engine.js";
@@ -14,7 +14,7 @@ beforeAll(async () => {
 });
 afterAll(() => x.close());
 
-describe("Home (UI §7, §10)", () => {
+describe("Home", () => {
   it("rescued, contacted, waiting, with the desk, double bookings and today's choices; numbers only, eval left out", async () => {
     const conv = async (...says: string[]) => {
       const n = x.mock.addNdr(x.liveKey);
@@ -46,7 +46,7 @@ describe("Home (UI §7, §10)", () => {
       expect(r.status).toBe(200);
       return r.json();
     };
-    // toEqual: these keys and nothing else, so no name, phone, address, AWB or message text (UI §10).
+    // toEqual: these keys and nothing else, so no name, phone, address, AWB or message text.
     expect(await home()).toEqual({ rescued: 2, contacted: 7, waiting: 3, desk: 1, doubles: 0, today: { newTime: 2, newAddress: 0, payOnline: 0, sendBack: 0, person: 1, stop: 1 } });
 
     // A booking the TMS took twice: a second accepted attempt for the same operation that wasn't a replay.

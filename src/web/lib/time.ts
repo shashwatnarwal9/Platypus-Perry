@@ -1,4 +1,4 @@
-// Console times: IST, 24-hour (UI §9). Dates as "Thu 24 Dec".
+// Console times: IST, 24-hour. Dates as "Thu 24 Dec".
 const ist = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hourCycle: "h23", ...o });
 const HM = ist({ hour: "2-digit", minute: "2-digit" });
 const HMS = ist({ hour: "2-digit", minute: "2-digit", second: "2-digit" });

@@ -1,4 +1,4 @@
-// Section 8's outreach and section 14.2's T33: openers for new NDRs on the live tenant, at most once per ndr_id,
+// The outreach and T33: openers for new NDRs on the live tenant, at most once per ndr_id,
 // newest failure first, never on an eval tenant; and two app processes on one database.
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -27,7 +27,7 @@ const started = (tenantId: string) => w.db.select().from(conversations).where(eq
 const botLines = async (conversationId: string) => (await w.db.select().from(messages).where(and(eq(messages.conversationId, conversationId), eq(messages.author, "bot")))).length;
 const shipmentGets = (key: string) => w.mock.requests.filter((r) => r.key === key && r.path.startsWith("/v1/shipments/")).length;
 
-describe("outreach (section 8)", () => {
+describe("outreach", () => {
   it("is not starved by the sweep: with the minute's background budget gone, the opener still goes", async () => {
     w.at("2026-12-21T06:00:10Z"); // the next minute is 50 s away, past the GET's 20 s deadline
     const { tenant } = await live();
@@ -126,7 +126,7 @@ describe(`T33 two app processes on one database${REAL_POSTGRES ? "" : " (PGlite:
   });
 });
 
-describe("webhook doorbell (section 8: never trust its body)", () => {
+describe("webhook doorbell (never trust its body)", () => {
   const SECRET = "doorbell-test-secret-0123456789";
   const ring = (app: ReturnType<typeof createApp>["app"], path: string, body: string) => app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body });
 

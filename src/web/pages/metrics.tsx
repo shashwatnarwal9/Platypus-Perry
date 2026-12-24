@@ -1,4 +1,4 @@
-// Metrics (section 12; UI §7): every percentage with its count, a source filter so simulated traffic never passes as
+// Metrics: every percentage with its count, a source filter so simulated traffic never passes as
 // real, and the figures Stitch left out. Definitions: src/core/metrics.ts. Loaded on demand (Recharts).
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlarmClock, CircleCheck, Clock, IndianRupee, Package, Phone } from "lucide-react";
@@ -211,7 +211,7 @@ function ByReason({ m }: { m: Res }) {
                 tickLine={false}
                 axisLine={false}
                 tick={(p: YAxisTickContentProps) => (
-                  // One line, never wrapped (UI §8): Recharts' own tick wraps when it thinks the axis is too narrow.
+                  // One line, never wrapped: Recharts' own tick wraps when it thinks the axis is too narrow.
                   <text x={p.x} y={p.y} dy={4} textAnchor="end" fontFamily="Work Sans" fontSize={13} fill={token("ink")}>
                     {String(p.payload?.value ?? "")}
                   </text>

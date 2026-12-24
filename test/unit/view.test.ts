@@ -1,4 +1,4 @@
-// UI §12: the tracker's steps from conversation and ledger states, the Replayed mark only when a write was replayed,
+// The tracker's steps from conversation and ledger states, the Replayed mark only when a write was replayed,
 // and the phases people see.
 import { describe, expect, it } from "vitest";
 import { type ConversationView, display, stageCounts, trackerSteps, whyPanels } from "../../src/core/view.js";
@@ -6,7 +6,7 @@ import { at, ev, msg, op, view } from "../helpers/view.js";
 
 const states = (v: ConversationView) => Object.fromEntries(trackerSteps(v).map((s) => [s.key, s.state]));
 
-describe("tracker steps (UI §6)", () => {
+describe("tracker steps", () => {
   it("a fresh NDR: failed is done with its time, the rest to do", () => {
     const steps = trackerSteps(view());
     expect(steps.map((s) => s.label)).toEqual(["Failed", "Contacted", "Reminder", "Called", "Replied", "Confirmed", "In TMS", "Out", "Delivered"]);
@@ -94,7 +94,7 @@ describe("phases people see", () => {
   });
 });
 
-describe("Why panel (section 12)", () => {
+describe("Why panel", () => {
   it("joins the reading, the read-back, the yes, the operation, its key and each attempt", () => {
     const v = view({
       thread: [msg(1, "bot", 1), msg(2, "customer", 5, { gloss: "Tomorrow evening.", reader: "rules" }), msg(3, "bot", 5, { text: "Just to check: Tue 22 Dec, evening. Is that correct?" }), msg(4, "customer", 7, { gloss: "Yes." })],

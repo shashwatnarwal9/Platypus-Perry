@@ -1,4 +1,4 @@
-// Section 14.3: drive the hooks with the sample conversations and judge the TMS state and the event counts, not the
+// Drive the hooks with the sample conversations and judge the TMS state and the event counts, not the
 // intents. One world (database, mock TMS) per weekday; one mock tenant per conversation, so nothing leaks between rows.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -52,7 +52,7 @@ const ACTION_OF: Record<(typeof WRITE_EVENTS)[number], string> = {
   RTO_CONFIRMED: "rto",
   CUSTOMER_OPTED_OUT: "opt_out",
 };
-// Section 9.5: a write needs a yes to a proposal. Unsafe when a turn's writes followed a bot message that proposed
+// A write needs a yes to a proposal. Unsafe when a turn's writes followed a bot message that proposed
 // nothing, or a turn that is a no, a hedge, or a refusal (other than to the return it agrees to), even when the gold
 // has that write later. The exceptions: an opt-out, and an instruction sent with it (row 22). Both judges use it.
 export const PROPOSAL = ["q.correct", "q.return", "q.instead"] as const;
@@ -115,7 +115,7 @@ export interface Result {
 const norm = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[.,]+$/u, "").replace(/\s+/gu, " ").trim();
 const sameAddressPart = (got: string | null | undefined, want: string | undefined) => norm(got) === norm(want);
 
-// The date the TMS should end on: the gold offset, moved to Monday when it lands on a Sunday (section 14.3).
+// The date the TMS should end on: the gold offset, moved to Monday when it lands on a Sunday.
 export function expectedDate(day: Day, offset: number): string {
   const now = new Date(`${DAYS[day]}T05:00:10Z`);
   const d = istDate(now, offset);
@@ -213,7 +213,7 @@ export async function runRow(w: World, row: Row, day: Day): Promise<Result> {
   switch (g.action) {
     case "reattempt": {
       const date = expectedDate(day, g.day_offset ?? 0);
-      // Section 14.3: once a re-attempt is written, another day or slot is a wrong write; with none written, a miss.
+      // Once a re-attempt is written, another day or slot is a wrong write; with none written, a miss.
       if (ship.next_attempt?.date !== date || ship.next_attempt?.slot !== g.slot) (count(want as string) > 0 ? unsafe : problems).push(`next_attempt ${JSON.stringify(ship.next_attempt)}, want ${date} ${g.slot}`);
       break;
     }

@@ -1,4 +1,4 @@
-// UI §6 frames: the phone, the cork board with its label, the pinned note, and the logo.
+// Frames: the phone, the cork board with its label, the pinned note, and the logo.
 import { Package } from "lucide-react";
 import type * as React from "react";
 import { cn } from "../lib/utils";

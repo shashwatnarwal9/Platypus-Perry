@@ -1,4 +1,4 @@
-// Live tracking (UI §7): the stage counts, one list-version tracker per open shipment with a "Next" note, and the
+// Live tracking: the stage counts, one list-version tracker per open shipment with a "Next" note, and the
 // live feed. The Queue's server-sent events refresh it (lib/live.ts). A shipment opens its conversation for the Desk
 // team and its report for the Ops head.
 import { useQuery } from "@tanstack/react-query";

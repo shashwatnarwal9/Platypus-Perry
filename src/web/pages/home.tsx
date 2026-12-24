@@ -1,6 +1,6 @@
-// Home (UI §7, §10): public, no sign-in. Fixed text, three example notes, the three ways in (customer, desk team, ops
+// Home: public, no sign-in. Fixed text, three example notes, the three ways in (customer, desk team, ops
 // head), and the pilot's figures from /api/home: numbers only, never a name, phone, address,
-// AWB or message. Left out for time (UI §13's cut list, item 1): the pilot polaroids, the weather card and the rider row.
+// AWB or message. Left out for time: the pilot polaroids, the weather card and the rider row.
 import { useQuery } from "@tanstack/react-query";
 import { Clock, Hand, Headphones, type LucideIcon, MapPin, Undo2, Wallet } from "lucide-react";
 import * as React from "react";
@@ -14,7 +14,7 @@ import { Link, lastUrl } from "../lib/router";
 import { cn } from "../lib/utils";
 
 const REPO = "https://github.com/shashwatnarwal9/platypus-perry";
-// What customers can choose, in the status colours where they mean the same (UI §5: red needs a person, purple returned).
+// What customers can choose, in the status colours where they mean the same (red needs a person, purple returned).
 const CHOICES: { key: keyof HomeView["today"]; label: string; icon: LucideIcon; strip: string; ink: string }[] = [
   { key: "newTime", label: "New time", icon: Clock, strip: "bg-amber", ink: "text-amber-text" },
   { key: "newAddress", label: "New address", icon: MapPin, strip: "bg-blue", ink: "text-blue" },
@@ -29,7 +29,7 @@ const TRAVELS: [string, string][] = [
   ["Confirmed", "We read it back. Nothing is written until they say yes."],
   ["Rebooked", "Written to the TMS exactly once, so the courier never gets it twice."],
 ];
-const STEPS = ["Pick a reason", "Pick a language", "Make a test parcel", "Reply as the customer"]; // UI §8.4
+const STEPS = ["Pick a reason", "Pick a language", "Make a test parcel", "Reply as the customer"];
 const navLink = "whitespace-nowrap border-b-2 border-transparent py-1 font-label font-semibold hover:border-hairline";
 
 export function Home() {
@@ -240,7 +240,7 @@ export function Home() {
   );
 }
 
-// The hand-drawn underline (UI §4): an inline SVG path.
+// The hand-drawn underline: an inline SVG path.
 const Underlined = ({ children }: { children: React.ReactNode }) => (
   <span className="relative inline-block whitespace-nowrap">
     {children}
@@ -257,7 +257,7 @@ const NoteTag = ({ icon: Icon, className, children }: { icon: LucideIcon; classN
   </p>
 );
 
-// The odometer (UI §4): one window per digit over a 0 to 9 strip. A digit rolls only when the value changes, and the
+// The odometer: one window per digit over a 0 to 9 strip. A digit rolls only when the value changes, and the
 // reduced-motion rule stops the roll. Screen readers get the number.
 function Odometer({ value }: { value: number }) {
   // Keyed by place value, so a number that grows a digit keeps its windows (and their rolls) in place.

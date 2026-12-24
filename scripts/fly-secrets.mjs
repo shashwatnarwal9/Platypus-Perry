@@ -1,10 +1,10 @@
-// Section 17: stage the app's secrets on Fly without printing any of them.
+// Stage the app's secrets on Fly without printing any of them.
 // Usage: node --env-file=.env scripts/fly-secrets.mjs [--app dellivery-ndr-rescue]
 // - LLM_API_KEY comes from .env and is always staged.
 // - TMS_API_KEY (the live demo tenant): from .env if set; else kept if Fly has it; else a new sandbox tenant is made.
 // - APP_ENCRYPTION_KEY, SESSION_SECRET, WEBHOOK_SECRET: random, and only if Fly doesn't have them yet. Never rotate
 //   APP_ENCRYPTION_KEY: stored TMS keys would become unreadable.
-// - TELEGRAM_BOT_TOKEN (optional, UI §6): from the environment if set; else Fly keeps what it has.
+// - TELEGRAM_BOT_TOKEN (optional): from the environment if set; else Fly keeps what it has.
 // - Ring Rescue (optional): TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER, VOICE_TEST_TO and
 //   VOICE_TRIAL_UNSIGNED, the same way. On a trial: VOICE_TRIAL_UNSIGNED=true node --env-file=.env scripts/fly-secrets.mjs
 // - DATABASE_URL is set by `fly mpg attach`, not here.

@@ -25,7 +25,7 @@ export function unseal(sealed: string): string {
   return Buffer.concat([decipher.update(body), decipher.final()]).toString("utf8");
 }
 
-// The web chat's signed link (section 12): the conversation id and a MAC of it. It doesn't expire: the link is the
+// The web chat's signed link: the conversation id and a MAC of it. It doesn't expire: the link is the
 // customer's for as long as the conversation lives.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 export const chatToken = (conversationId: string) => `${conversationId}.${hash("chat", conversationId).slice(0, 32)}`;
@@ -37,7 +37,7 @@ export function chatConversation(token: string): string | null {
   return got.length === want.length && timingSafeEqual(got, want) ? id : null;
 }
 
-// Telegram's start code (UI §6): the chat link's id and MAC as 64 hex characters, the most a start parameter takes
+// Telegram's start code: the chat link's id and MAC as 64 hex characters, the most a start parameter takes
 // (A-Z, a-z, 0-9, _ and -). Anyone with it can talk as the customer, as with the web link.
 export const telegramStart = (conversationId: string) => `${conversationId.replaceAll("-", "")}${hash("chat", conversationId).slice(0, 32)}`;
 export function telegramConversation(code: string): string | null {

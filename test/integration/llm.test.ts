@@ -1,4 +1,4 @@
-// Section 9.2: the LLM call. Fallback chain, schema check, the account-wide request budget, and what is recorded.
+// The LLM call. Fallback chain, schema check, the account-wide request budget, and what is recorded.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type LlmCfg, llmReader } from "../../src/server/llm.js";
 import { llmCalls, tmsRate } from "../../src/server/schema.js";

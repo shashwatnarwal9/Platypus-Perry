@@ -1,4 +1,4 @@
-// node scripts/scan-logs.mjs <log file> <ndr_events.jsonl>: section 19, "a scan of the production logs finds none".
+// node scripts/scan-logs.mjs <log file> <ndr_events.jsonl>: checks that no customer data reached the production logs.
 // Capture the logs first with `fly logs -a dellivery-ndr-rescue > <log file>`, stopped after the run; the pack file
 // comes from `npm run fetch-pack`. Looks for the pack's names, phones and street lines, a fresh sandbox tenant's
 // seeded names and phones, the names test parcels get (the Customers page's and the simulation's), the phrases smoke types,

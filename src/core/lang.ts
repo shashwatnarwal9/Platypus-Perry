@@ -1,4 +1,4 @@
-// Section 9.3. Hindi means Devanagari script, Hinglish means Hindi in Latin letters. Tamil typed in Latin letters
+// Hindi means Devanagari script, Hinglish means Hindi in Latin letters. Tamil typed in Latin letters
 // (Tanglish) is answered in Tamil script.
 export type Lang = "en" | "hi" | "hinglish" | "ta";
 export const LANGS: readonly Lang[] = ["en", "hi", "hinglish", "ta"];

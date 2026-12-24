@@ -2,8 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 process.env.LOG ??= "off"; // the app's JSON logs, as in vitest
 
-// Browser tests (section 14): each file starts its own app in-process on PGlite and the mock TMS, so no web server
-// to manage. The customer chat runs in phone-sized Chromium; the console on a 1440 × 900 desktop (UI §12), Ring Rescue
+// Browser tests: each file starts its own app in-process on PGlite and the mock TMS, so no web server
+// to manage. The customer chat runs in phone-sized Chromium; the console on a 1440 × 900 desktop, Ring Rescue
 // at 1280 × 720.
 export default defineConfig({
   testDir: "test/e2e",

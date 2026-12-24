@@ -5,7 +5,7 @@ import { alternative, earliest, formatDay, istDate, resolveDay, slotProblem } fr
 const at = (iso: string) => new Date(iso);
 const mon0830 = at("2026-12-21T03:00:00Z");
 
-describe("slotProblem (section 9.4)", () => {
+describe("slotProblem", () => {
   it("accepts today to +3 days", () => {
     expect(slotProblem("2026-12-21", "afternoon", mon0830)).toBeNull();
     expect(slotProblem("2026-12-24", "evening", mon0830)).toBeNull();
@@ -47,7 +47,7 @@ const thu = at("2026-12-24T05:00:00Z");
 const fri = at("2026-12-25T05:00:00Z");
 const sat = at("2026-12-26T05:00:00Z");
 
-describe("days the customer names (section 9.4)", () => {
+describe("days the customer names", () => {
   it("resolves relative days, weekdays and dates in IST", () => {
     expect(resolveDay({ kind: "today" }, mon1030)).toBe("2026-12-21");
     expect(resolveDay({ kind: "tomorrow" }, mon1030)).toBe("2026-12-22");

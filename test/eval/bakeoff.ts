@@ -1,7 +1,7 @@
-// Section 9.2: the model bake-off. 60 masked messages, 15 per language, none from the samples or the hard set,
+// The model bake-off. 60 masked messages, 15 per language, none from the samples or the hard set,
 // scored on intent, day, slot, address spans, valid JSON and latency. It sends the reader's own request
-// (requestBody), masks and maps spans back like the engine, and paces calls under the 20 a minute that section 9.2
-// allows evals. Usage: npm run bakeoff [-- --models qwen,inkling] [-- --limit 5]. Partial runs don't write the report.
+// (requestBody), masks and maps spans back like the engine, and paces calls under 20 a minute, the evals'
+// cap (the account's 40 a minute is shared with the live app). Usage: npm run bakeoff [-- --models qwen,inkling] [-- --limit 5]. Partial runs don't write the report.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -121,7 +121,7 @@ export function scoreReading(r: BakeRow, x: Reading | null, m: Masked): Score {
   };
 }
 
-// Chat models that answered on 22 Dec 2026, with the switch that turns reasoning off (section 9.2 rule 5). The probe
+// Chat models that answered on 22 Dec 2026, with the switch that turns reasoning off. The probe
 // and the models left out are in docs/decisions.md.
 const THINK_OFF = { chat_template_kwargs: { enable_thinking: false } };
 const CANDIDATES: (Omit<ModelCfg, "jsonMode"> & { maker: string })[] = [
@@ -167,7 +167,7 @@ async function main() {
   const call = async (m: ModelCfg, input: { masked: string; asked: string }) => {
     const wait = next - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    next = Date.now() + 60_000 / 18; // section 9.2: evals stay under 20 a minute
+    next = Date.now() + 60_000 / 18; // evals stay under 20 a minute
     const t0 = performance.now();
     try {
       const res = await client.chat.completions.create(requestBody(m, input) as unknown as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming);

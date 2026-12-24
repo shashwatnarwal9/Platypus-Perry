@@ -1,4 +1,4 @@
-// Section 9.4: IST for everything, from the injected clock. Valid: today to +3 days, not Sunday, slot not over.
+// IST for everything, from the injected clock. Valid: today to +3 days, not Sunday, slot not over.
 import type { Lang } from "./lang.js";
 export type Slot = "morning" | "afternoon" | "evening";
 export const SLOTS: readonly Slot[] = ["morning", "afternoon", "evening"];
@@ -66,7 +66,7 @@ const windowDays = (now: Date) => [0, 1, 2, 3].map((n) => istDate(now, n));
 // The last day we deliver: three days out, or two when that is a Sunday.
 export const lastDay = (now: Date) => windowDays(now).filter((d) => weekdayOf(d) !== 0).at(-1) as string;
 
-// Section 9.7 row 4: one valid alternative with the same slot: the next valid day if it is inside the window,
+// One valid alternative with the same slot: the next valid day if it is inside the window,
 // else the last valid day before it.
 export function alternative(date: string, slot: Slot, now: Date, lastCall = LAST_CALL): string | null {
   const ok = windowDays(now).filter((d) => slotProblem(d, slot, now, lastCall) === null);

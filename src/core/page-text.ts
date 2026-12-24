@@ -1,4 +1,4 @@
-// The customer chat page's words for when it can't use the server's (UI §9), in all four languages. They are
+// The customer chat page's words for when it can't use the server's, in all four languages. They are
 // templates like the rest (src/core/templates.ts spreads them in, so the native readers see them), kept apart so the
 // page can import them without the whole table.
 export const PAGE_TEXT = {

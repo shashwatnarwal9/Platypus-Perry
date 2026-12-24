@@ -1,4 +1,4 @@
-// UI §5 and §6: Telegram, a second way into the same engine (section 7). The Customers page shows a start link; Start links that
+// Telegram, a second way into the same engine. The Customers page shows a start link; Start links that
 // Telegram chat to the conversation; from then on the chat's messages go through handleInbound like the web chat's,
 // and the outbox job sends the bot's and the desk's messages there. A fake Telegram API answers here.
 import { asc, eq } from "drizzle-orm";

@@ -1,4 +1,4 @@
-// A migrated database per test file. PGlite by default (section 14.4: fast database tests). With TEST_DATABASE_URL,
+// A migrated database per test file. PGlite by default (fast database tests). With TEST_DATABASE_URL,
 // a fresh database on a real Postgres instead, which the lock and concurrency tests (T08, T11) need to mean anything.
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";

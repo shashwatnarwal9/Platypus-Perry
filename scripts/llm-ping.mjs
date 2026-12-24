@@ -7,7 +7,7 @@ if (!key) {
   process.exit(1);
 }
 const model = process.argv[2] ?? process.env.LLM_MODEL ?? "nvidia/nemotron-3.5-super-vl-120b-a12b";
-const extra = process.env.LLM_EXTRA && !process.argv[2] ? JSON.parse(process.env.LLM_EXTRA) : {}; // e.g. reasoning off (section 9.2)
+const extra = process.env.LLM_EXTRA && !process.argv[2] ? JSON.parse(process.env.LLM_EXTRA) : {}; // e.g. reasoning off
 const t0 = performance.now();
 const res = await fetch(`${base}/chat/completions`, {
   method: "POST",

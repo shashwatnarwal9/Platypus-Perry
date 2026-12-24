@@ -1,4 +1,4 @@
--- Section 7: the timeline is append-only. A trigger rejects UPDATE and DELETE.
+-- The timeline is append-only. A trigger rejects UPDATE and DELETE.
 CREATE FUNCTION timeline_events_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'timeline_events is append-only';

@@ -1,4 +1,4 @@
-// The customer's chat shows only the customer's words (UI §9; section Names): no console terms like "Desk", and dates
+// The customer's chat shows only the customer's words: no console terms like "Desk", and dates
 // in their language. The console's thread keeps the desk label.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";

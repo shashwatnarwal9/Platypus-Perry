@@ -1,4 +1,4 @@
-// shadcn/ui Progress, restyled as the progress bar against a goal (UI §6): a flat bar in a 2 px ink box, with an
+// shadcn/ui Progress, restyled as the progress bar against a goal: a flat bar in a 2 px ink box, with an
 // optional goal marker.
 import { Progress as ProgressPrimitive } from "radix-ui";
 import type * as React from "react";

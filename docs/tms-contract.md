@@ -125,7 +125,7 @@ The first real event came 0.9 s after `POST /v1/sandbox/ndr` on that tenant (16:
   "items": [{"sku": "string", "name": "string", "qty": "number"}]}}
 ```
 
-`data` is the list item, field for field, so it carries the customer's name, phone and address; the route logs only the shape. Registering the same URL again (17:26 UTC) still gave one delivery for the next NDR, 0.8 s after it was made. Whether a new URL replaces the old one, and retries after a failed delivery, were not tested. A missed event costs at most a minute, because the poll finds a new NDR on the last page without it (T14).
+`data` is the list item, field for field, so it carries the customer's name, phone and address; the route logs only the shape. Registering the same URL again (17:26 UTC) still gave one delivery for the next NDR, 0.8 s after it was made. Whether a new URL replaces the old one, and retries after a failed delivery, were not tested. A missed event costs at most a minute, because the poll finds a new NDR on the last page without it (`test/integration/feed.test.ts` checks that).
 
 ## Not yet known
 

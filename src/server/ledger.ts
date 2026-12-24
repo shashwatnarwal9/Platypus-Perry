@@ -1,4 +1,4 @@
-// Section 8: the write path. Customer, desk and background writes all use it.
+// The write path. Customer, desk and background writes all use it.
 // One UUID per confirmed decision, key "{awb}:{op_type}:{operation_id}", never a payload hash: evening, morning,
 // evening again must reach the TMS as three writes (T09). Unique (proposal_id, op_type) stops two quick yeses (T11).
 import { randomUUID } from "node:crypto";
@@ -25,7 +25,7 @@ export type Decision =
 type OpStatus = "pending" | "done" | "noop" | "reconciled" | "failed" | "superseded";
 
 // A newer decision replaces older ones still pending on the same AWB, so the due job can't send them after it
-// (§9.7 rows 14 and 26: only the final one). Payment mode is one-way and an opt-out is never taken back.
+// (only the final one). Payment mode is one-way and an opt-out is never taken back.
 const REPLACES: Record<OpType, OpType[]> = { reattempt: ["reattempt", "rto"], rto: ["reattempt", "rto"], address: ["address"], "payment-mode": [], "opt-out": [] };
 export interface Executed {
   outcome: "done" | "pending" | "failed"; // pending: tell the customer it is being saved, never that it is done
@@ -53,9 +53,9 @@ export async function decide(d: LedgerDeps, conversationId: string, proposalId: 
     if (existing.length > 0) return { ok: true, operations: existing, repeated: true };
     const proposal = conv.pendingProposal as Proposal | null;
     if (proposal?.id !== proposalId) return { ok: false, reason: "not_pending" };
-    // An opt-out goes through whoever is in control (section 9.1 step 8); anything else stops once the desk takes over.
+    // An opt-out goes through whoever is in control; anything else stops once the desk takes over.
     if (conv.controlVersion !== controlVersion && proposal.ops.some((o) => o.op !== "opt-out")) return { ok: false, reason: "control_moved" };
-    // Only the opt-out itself, and an instruction sent with it, may follow a STOP (section 9.5).
+    // Only the opt-out itself, and an instruction sent with it, may follow a STOP.
     if (conv.phase === "opted_out" && !proposal.ops.some((o) => o.op === "opt-out")) return { ok: false, reason: "opted_out" };
     for (const o of proposal.ops) {
       const problem = o.op === "reattempt" ? slotProblem(String(o.body.date), String(o.body.slot), d.now()) : null;
@@ -64,7 +64,7 @@ export async function decide(d: LedgerDeps, conversationId: string, proposalId: 
     const at = d.now();
     const rows = proposal.ops.map((o) => {
       const id = randomUUID();
-      // Section 8: every re-attempt's note leads back to the conversation (and holds nothing else). Stored with the op,
+      // Every re-attempt's note leads back to the conversation (and holds nothing else). Stored with the op,
       // so a retry sends the same body.
       const body = o.op === "reattempt" ? { ...o.body, note: `Dellivery NDR Rescue ${conversationId.slice(0, 8)}` } : o.body;
       return { id, tenantId: conv.tenantId, conversationId, proposalId, awb: conv.awb, opType: o.op, body, idempotencyKey: `${conv.awb}:${o.op}:${id}`, createdAt: at, updatedAt: at };
@@ -80,7 +80,7 @@ export async function decide(d: LedgerDeps, conversationId: string, proposalId: 
       if (old.length > 0)
         await tx.insert(timelineEvents).values(old.map((o) => ({ tenantId: o.tenantId, awb: o.awb, conversationId: o.conversationId, kind: "tms_superseded", detail: { op: o.opType, operation_id: o.id, by: proposalId }, at })));
     }
-    // An opt-out phase is never undone here: the engine sets it before the opt-out is decided (§11.3).
+    // An opt-out phase is never undone here: the engine sets it before the opt-out is decided.
     const phase = conv.phase === "opted_out" || proposal.ops.some((o) => o.op === "opt-out") ? "opted_out" : "writing";
     await tx.update(conversations).set({ pendingProposal: null, phase, updatedAt: at }).where(eq(conversations.id, conversationId));
     return { ok: true, operations, repeated: false };
@@ -134,7 +134,7 @@ async function sendOne(d: LedgerDeps, op: Operation, opts: CallOpts): Promise<{ 
   return { status, code };
 }
 
-// Sends a proposal's pending rows in section 8 order. Stops at the first that isn't finished: later writes may
+// Sends a proposal's pending rows in OP_TYPES order (tms.ts). Stops at the first that isn't finished: later writes may
 // depend on it (a re-attempt must not go out before its address). After a failure the rest are skipped. The
 // opt-out is the exception: it always goes out (row 22: the instruction first, then the opt-out, whatever happened).
 // One deadline covers every attempt and the reconcile GET.

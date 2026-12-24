@@ -45,7 +45,7 @@ const closeUnderneath = () => {
   };
 };
 
-describe("feed reader (section 8)", () => {
+describe("feed reader", () => {
   it("T13: a full sweep while NDRs close underneath misses none that stay open", async () => {
     closeUnderneath();
     expect(await sweep(deps())).toMatchObject({ pages: 11 });

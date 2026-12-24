@@ -1,4 +1,4 @@
-// Section 10 of the spec. If the work takes longer than `ms`, start a 200 response and send a newline
+// Keep-alive for the eval hooks. If the work takes longer than `ms`, start a 200 response and send a newline
 // every `ms`, then the JSON. Leading newlines are valid JSON and keep Fly's proxy from cutting a silent request.
 // The work keeps running if the client leaves. Check the body, ids and flags BEFORE calling this: once streaming
 // has started the status is already 200, so an error can only go in the body. Work that resolves to a Response

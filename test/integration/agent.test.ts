@@ -1,4 +1,4 @@
-// Section 14.2, agent cases, end to end through the hooks against the mock TMS. Asserts on the TMS state and on
+// Agent cases, end to end through the hooks against the mock TMS. Asserts on the TMS state and on
 // template ids, not on wording.
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -213,7 +213,7 @@ describe("returns and counter-proposals (rows 9 and 14)", () => {
   });
 });
 
-// Section 9.2 rules 1 and 3, section 9.5: a yes with a hedge is not a yes.
+// The confirmation rule: a yes with a hedge is not a yes.
 describe("a yes with a hedge", () => {
   it.each(["haan pata nahi", "ok dekhte hain", "sari paakalaam", "ஆமா தெரியல", "ok not sure"])("%s to a proposal writes nothing", async (text) => {
     const c = await begin();
@@ -223,7 +223,7 @@ describe("a yes with a hedge", () => {
   });
 });
 
-// Section 9.5: only a proposal can be accepted with a bare yes, so a reply that asks
+// Only a proposal can be accepted with a bare yes, so a reply that asks
 // something else ends the proposal it doesn't repeat.
 describe("a yes after we answered something else", () => {
   it.each([
@@ -466,7 +466,7 @@ describe("row 32: answers that answer nothing", () => {
 });
 
 describe("row 12: saying it again", () => {
-  it("'send it back' to 'should we return it?' is a yes, like the same details again (section 9.5)", async () => {
+  it("'send it back' to 'should we return it?' is a yes, like the same details again", async () => {
     const c = await begin();
     await c.say("I never ordered this");
     expect(await lastIds(c.id)).toContain("q.return");
@@ -598,7 +598,7 @@ describe("with an LLM in the loop", () => {
     expect(events?.filter((e) => e === "RTO_CONFIRMED" || e === "CUSTOMER_OPTED_OUT")).toEqual(["RTO_CONFIRMED", "CUSTOMER_OPTED_OUT"]);
   });
 
-  // Section 9.2 rule 6 with a proposal pending.
+  // The rules and the model disagree while a proposal is pending.
   it("a no the model drops while a proposal is pending is kept: the same details with a no are not a yes", async () => {
     v.at(MONDAY_1030);
     const key = v.mock.addTenant();
@@ -693,7 +693,7 @@ describe("reminders", () => {
     expect((await conv(c.id))?.needsHuman).toBe(true);
   });
 
-  it("the reminder checks the proposal again: an evening that closed meanwhile is not offered (section 9.4)", async () => {
+  it("the reminder checks the proposal again: an evening that closed meanwhile is not offered", async () => {
     const c = await begin({}, "2026-12-21T10:50:10Z"); // Monday 16:20 IST
     await c.say("today evening");
     expect((await bot(c.id)).at(-1)?.text).toMatch(/21 Dec/u);
@@ -720,7 +720,7 @@ describe("reminders", () => {
 // docs/walkthrough.md's incident. With no model to read the "nahi" (none configured, or a timeout, or the minute's
 // budget spent), the rules read "kal subah nahi, shaam ko" back as tomorrow morning, and a careless "haan" booked it.
 // Now no day or slot the customer ruled out is read back: the bot asks, and what the customer says next is booked.
-describe("a day or slot the customer ruled out is never read back (section 9.2, rule 3)", () => {
+describe("a day or slot the customer ruled out is never read back", () => {
   async function play(x: World) {
     x.at(MONDAY_1030);
     const key = x.mock.addTenant();
@@ -755,7 +755,7 @@ describe("a day or slot the customer ruled out is never read back (section 9.2, 
 
 // Hard-set B011 with the model out: a "no" to a read-back whose new day the rules can't settle ("wednesday" or the
 // "tmrw" of the reason) re-read the rejected slot back, and "yes" booked it.
-describe("a no to a read-back never gets the same read-back (section 9.5)", () => {
+describe("a no to a read-back never gets the same read-back", () => {
   it("the model times out", async () => {
     const x = await world({ at: MONDAY_1030, llm: { read: async () => ({ ok: false, reason: "timeout" }) } });
     try {

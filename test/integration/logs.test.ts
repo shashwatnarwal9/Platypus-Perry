@@ -1,4 +1,4 @@
-// Section 11.2: the logs carry ids, intents, template ids, status codes and timings, and nothing a customer typed.
+// The logs carry ids, intents, template ids, status codes and timings, and nothing a customer typed.
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { type World, world } from "../helpers/world.js";
 

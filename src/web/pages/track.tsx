@@ -1,4 +1,4 @@
-// The customer's tracking page (UI §7, §10), phone-first. The chat's link chip opens it with the chat's own signed
+// The customer's tracking page, phone-first. The chat's link chip opens it with the chat's own signed
 // token. Every word comes from the templates in the customer's language, and it never shows the address.
 import { useQuery } from "@tanstack/react-query";
 import { MessageCircle } from "lucide-react";
@@ -69,7 +69,7 @@ export function Track({ token }: { token: string }) {
 // The parcel in the customer's words: the tracking page's body, and the Customers page's card (an h2 there).
 export function TrackSummary({ v, level = 1, id }: { v: TrackView; level?: 1 | 2; id?: string }) {
   const H = level === 1 ? "h1" : "h2";
-  const script = v.language === "hi" || v.language === "ta"; // Noto, never DM Serif (UI §9)
+  const script = v.language === "hi" || v.language === "ta"; // Noto, never DM Serif
   return (
     <>
       <div>

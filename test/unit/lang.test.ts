@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeDigits, openerLanguage, turnLanguage } from "../../src/core/lang.js";
 
-describe("language (section 9.3)", () => {
+describe("language", () => {
   it("opener: preferred language if we support it, else by city", () => {
     expect(openerLanguage("ta", "Mumbai")).toBe("ta");
     expect(openerLanguage("hinglish", "Pune")).toBe("hinglish");

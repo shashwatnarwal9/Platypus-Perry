@@ -1,4 +1,4 @@
-// The console (section 12; UI §11, §12) in real Chromium against the in-process app. The desk's flow: filter,
+// The console in real Chromium against the in-process app. The desk's flow: filter,
 // open, take over in the middle of a bot turn, reply, book, hand back. Then every screen at 1440 × 900, 1366 × 768 and
 // phone width: screenshots in test-results/screens, an axe check, no sideways scrolling at
 // 1280 × 720. Then the three modes picked on Home. Needs `vite build` first (npm run test:e2e).
@@ -47,7 +47,7 @@ let addressIssues = 0;
 const booked = (awb: string) => w.mock.tenant(w.liveKey).shipments.get(awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").length ?? 0;
 
 test.beforeAll(async () => {
-  // A bot that answers getMe, so the Customers page shows its Telegram card (UI §6). Nothing here sends to Telegram.
+  // A bot that answers getMe, so the Customers page shows its Telegram card. Nothing here sends to Telegram.
   const telegram = telegramClient("0:e2e", { fetch: (async () => Response.json({ ok: true, result: { username: "dellivery_ndr_rescue_bot" } })) as typeof fetch });
   await telegram.setup(null);
   w = await world({ at: "2026-12-21T05:00:10Z", ndrs: 14, llm, telegram }); // Monday 10:30 IST
@@ -220,7 +220,7 @@ test("T30 on screen: the Metrics page shows the figures its query returns", asyn
   await asMode(page, "ops");
   await page.goto(`${base}/metrics`);
   // Live and the test parcels count from the start: people talking to the bot, through the TMS. Simulated and eval
-  // only when picked, so they never pass as real (section 12).
+  // only when picked, so they never pass as real.
   const sources = page.getByRole("toolbar", { name: "Source" }).getByRole("button");
   await expect(sources).toHaveText(["Live", "Test parcels", "Simulated", "Eval"]);
   for (const [i, on] of [true, true, false, false].entries()) await expect(sources.nth(i)).toHaveAttribute("aria-pressed", String(on));
@@ -234,7 +234,7 @@ test("T30 on screen: the Metrics page shows the figures its query returns", asyn
   await expect(card("Rescued")).toContainText(`${m.rescued.n} of ${m.rescued.of} contacted`);
   await expect(card("Rescued")).toContainText(`with a re-attempt booked: ${m.rescued.reattempt}`);
   await expect(card("Against the client's goals")).toContainText(`${m.returned.n} of ${m.returned.of} · goal below 24%`);
-  // Section 19: every figure is shown with its definition.
+  // Every figure is shown with its definition.
   for (const [name, def] of Object.entries(DEFINITIONS)) await expect(card(name), name).toContainText(def);
   // Sources switch on and off; the last one stays on, so the page always counts something.
   await sources.nth(0).click();
@@ -245,7 +245,7 @@ test("T30 on screen: the Metrics page shows the figures its query returns", asyn
   await expect(page.getByText(/eligible NDRs from Live and Test parcels:/)).toBeVisible();
 });
 
-// Section 13 on screen: the editor, the previews that follow the unsaved form, the save and its audit trail.
+// Brand settings on screen: the editor, the previews that follow the unsaved form, the save and its audit trail.
 test("Brands: the preview follows the form; saving applies it and the change is in the history", async ({ page }) => {
   await asMode(page, "ops");
   await page.goto(`${base}/brands`);
@@ -335,7 +335,7 @@ test("every console screen: screenshots at 1440 × 900, 1366 × 768 and phone wi
   expect(problems).toEqual([]);
 });
 
-test("LLM degraded: the top bar says so while the model's last call failed (section 9.2 rule 7)", async ({ page }) => {
+test("LLM degraded: the top bar says so while the model's last call failed", async ({ page }) => {
   await asMode(page, "desk");
   let n = 0;
   const call = (outcome: string) => w.db.insert(llmCalls).values({ conversationId: null, model: "m", outcome, ms: 1, at: new Date(w.now().getTime() + ++n * 1000) });
@@ -357,7 +357,7 @@ test("LLM degraded: the top bar says so while the model's last call failed (sect
 // A customer from the bot's link has picked no mode: their pages carry nothing but the templates' words, no Home link.
 test("a customer's chat and the tracking page, from the bot's link", async ({ browser }) => {
   const problems: string[] = [];
-  const ctx = await browser.newContext({ viewport: { width: 360, height: 760 } }); // the narrowest phone UI §11 names
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 760 } }); // the narrowest phone we design for
   const page = await ctx.newPage();
   await page.goto(`${base}/chat/${chatToken(main.id)}`);
   await expect(page.locator('[data-author="bot"]').first()).toBeVisible();
@@ -368,7 +368,7 @@ test("a customer's chat and the tracking page, from the bot's link", async ({ br
   problems.push(...(await axe(page, "chat")));
   await ctx.close();
 
-  // UI §7: a booked customer's chat carries the link chip; it opens the tracking page, and "change time" goes back.
+  // A booked customer's chat carries the link chip; it opens the tracking page, and "change time" goes back.
   const token = chatToken(bookedId);
   const tv = (await (await w.app.request(`/api/track/${token}`)).json()) as { ui: { title: string; change: string } };
   const tctx = await browser.newContext({ viewport: { width: 360, height: 760 } });
@@ -388,9 +388,9 @@ test("a customer's chat and the tracking page, from the bot's link", async ({ br
   expect(problems).toEqual([]);
 });
 
-test("Home (UI §7, §10): the pilot's figures and nothing personal; the three ways in, and the four small steps", async ({ browser }) => {
+test("Home: the pilot's figures and nothing personal; the three ways in, and the four small steps", async ({ browser }) => {
   const figures = (await (await w.app.request("/api/home")).json()) as HomeView;
-  expect(figures.doubles).toBe(0); // UI §7: it should read 0
+  expect(figures.doubles).toBe(0); // It should read 0
   const problems: string[] = [];
   for (const [name, width, height] of [
     ["home-1440", 1440, 900],
@@ -410,7 +410,7 @@ test("Home (UI §7, §10): the pilot's figures and nothing personal; the three w
     if (width === 1366) {
       await page.setViewportSize({ width: 1280, height: 720 });
       expect.soft(await sideways(page), "home scrolls sideways at 1280 × 720").toEqual([]);
-      const text = await page.locator("body").innerText(); // UI §10: no AWB, no name
+      const text = await page.locator("body").innerText(); // No AWB, no name
       expect(text).not.toContain(main.awb);
       expect(text).not.toContain("Desk Flow");
     }
@@ -434,7 +434,7 @@ test("Home (UI §7, §10): the pilot's figures and nothing personal; the three w
   expect(problems).toEqual([]);
 });
 
-test("the first load is under 350 KB of gzipped JS (UI §11)", () => {
+test("the first load is under 350 KB of gzipped JS", () => {
   const html = readFileSync("dist/web/index.html", "utf8");
   const files = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.js)"/gu)].map((m) => m[1] as string);
   const kb = files.reduce((sum, f) => sum + gzipSync(readFileSync(`dist/web${f}`)).length, 0) / 1000;
@@ -709,7 +709,7 @@ test("customer mode: pick a customer in the queue and reply as them; the desk se
   expect(tms?.state).toBe("done");
   await expect(page.getByRole("region", { name: track.ui.title })).toContainText(tms?.detail ?? "no detail");
   expect(booked(n.awb)).toBe(1);
-  // UI §6: the same customer on Telegram, from the QR or the link.
+  // The same customer on Telegram, from the QR or the link.
   const tg = page.getByRole("region", { name: "Continue on Telegram" });
   await expect(tg.getByRole("link", { name: "t.me/dellivery_ndr_rescue_bot", exact: true })).toHaveAttribute("href", /^https:\/\/t\.me\/dellivery_ndr_rescue_bot\?start=[0-9a-f]{64}$/u);
   await expect(tg).toContainText("press Start in Telegram");

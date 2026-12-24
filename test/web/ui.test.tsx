@@ -1,4 +1,4 @@
-// UI §12, on the rendered components: the Replayed chip shows only on a replayed write, brand names keep their case,
+// On the rendered components: the Replayed chip shows only on a replayed write, brand names keep their case,
 // and the report's summary reads as a sentence.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -32,14 +32,14 @@ const page = (v: ConversationView) =>
     </>,
   );
 
-describe("the Replayed chip (UI §8)", () => {
+describe("the Replayed chip", () => {
   it("shows on the tracker and on the attempt only when the TMS replayed the write", () => {
     expect(page(written(true)).match(/>Replayed</g)).toHaveLength(2);
     expect(page(written(false))).not.toContain(">Replayed<");
   });
 });
 
-describe("the timeline is the shipment's (section 1)", () => {
+describe("the timeline is the shipment's", () => {
   // Two conversations on one AWB: the first booked, then a newer failed delivery replaced it. This view is the second's.
   const older = [
     ev(1, "conversation_started", 0),
@@ -62,7 +62,7 @@ describe("the timeline is the shipment's (section 1)", () => {
   });
 });
 
-describe("Telegram on the Customers page and on the timeline (UI §6)", () => {
+describe("Telegram on the Customers page and on the timeline", () => {
   const link = `https://t.me/dellivery_test_bot?start=${"ab".repeat(32)}`;
   it("the card: a QR of the start link and the bot's address, with no fine print; then that the chat is linked", () => {
     const html = renderToStaticMarkup(<TelegramCard t={{ link, linked: false }} />);
@@ -96,7 +96,7 @@ describe("who opted the customer out, on the timeline", () => {
   });
 });
 
-describe("the desk's buttons follow the brand's allowed actions (section 13)", () => {
+describe("the desk's buttons follow the brand's allowed actions", () => {
   it("a disallowed action is greyed out and says why; the rest work once the desk holds the conversation", () => {
     const html = renderToStaticMarkup(<DeskActions v={view({ actions: { reattempt: true, address: true, prepaid: true, rto: false } })} mine closed={false} open={() => {}} />);
     const button = (name: string) => html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${name}`, "su"))?.[0] ?? "";
@@ -106,7 +106,7 @@ describe("the desk's buttons follow the brand's allowed actions (section 13)", (
   });
 });
 
-describe("brand names keep their case (UI §6)", () => {
+describe("brand names keep their case", () => {
   it("boAt stays boAt: the tag doesn't upper-case it", () => {
     const html = renderToStaticMarkup(<CategoryTag>boAt</CategoryTag>);
     expect(html).toContain(">boAt<");
@@ -133,7 +133,7 @@ describe("the report's summary", () => {
   });
 });
 
-describe("the Brands page (section 13; UI §7)", () => {
+describe("the Brands page", () => {
   const ALL = { reattempt: true, address: true, prepaid: true, rto: true };
   const rules = (over: Partial<BrandRules> = {}): BrandRules => ({ ...defaultRules("boAt", { reminderAfterMin: 60, handoffAfterMin: 60 }), ...over });
 
@@ -167,7 +167,7 @@ describe("the Brands page (section 13; UI §7)", () => {
   });
 });
 
-describe("Live tracking (UI §6's list tracker; UI §7)", () => {
+describe("Live tracking (the list tracker)", () => {
   const replied = view({ thread: [msg(1, "bot", 1), msg(2, "customer", 5)] });
   it("the list tracker names the steps once, in the header; each row has its dots and its done steps' times", () => {
     const html = renderToStaticMarkup(

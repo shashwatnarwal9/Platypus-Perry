@@ -1,6 +1,18 @@
-// Section 7: one engine for every channel. startConversation() and handleInbound() are the only ways in; the eval
-// hooks, the web chat and the demo all call them. Section 9.1 is the turn; the due job lives here too, because it
-// finishes what turns leave behind (pending writes, reminders, hand-offs) under the same turn lease.
+// One engine for every channel. startConversation() and handleInbound() are the only ways in; the eval
+// hooks, the web chat and the demo all call them. A turn (handleInbound), in order:
+//   1. Store the message and take the conversation's turn lease; a second message waits for it.
+//   2. Already opted out: send nothing. An exact STOP: opt out now, no model, whoever is in control.
+//   3. The desk in control: still read the message (the desk gets its English line) and honour an opt-out.
+//      Send nothing else.
+//   4. The rules parser. A bare yes or no to a proposal, a bare pincode we asked for, or a message it explains
+//      completely skips the model.
+//   5. Otherwise mask the text and ask the model.
+//   6. The policy picks the action from the conversation, the meaning, the brand and the clock.
+//   7. Do the work (pincode check, writes), then pick the template from what actually happened.
+//   8. Before saving a reply or sending a write, check that the desk hasn't taken over. An opt-out and its
+//      goodbye go through whoever is in control.
+// The due job lives here too, because it finishes what turns leave behind (pending writes, reminders, hand-offs)
+// under the same turn lease.
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { allows, within } from "../core/brand.js";
@@ -26,7 +38,7 @@ export interface EngineCfg {
   rtoUndoMin: number;
   turnBudgetMs: number;
   callAfterMin?: number | undefined; // Ring Rescue: set when a telephony provider is, and calls are queued at the reminder
-  forceLlm?: boolean; // evals only (section 14.3): ask the model even when the rules have read the message
+  forceLlm?: boolean; // evals only: ask the model even when the rules have read the message
 }
 export type Tenant = typeof tenants.$inferSelect;
 export interface EngineDeps {
@@ -59,7 +71,7 @@ const ASKED: Record<Ask, string> = {
   choices: "Reply 1 to deliver again, 2 to change the address, 3 to pay online, 4 to return it.",
   none: "Nothing; the request is handled.",
 };
-// What our last message asked, in English, so the model can read "yes" and "2" (section 9.2). The bake-off uses it too.
+// What our last message asked, in English, so the model can read "yes" and "2". The bake-off uses it too.
 // Plain words, not op names: "We proposed: rto" read as a yes to "send it". No address text: this goes to the model.
 const PROPOSED: Record<string, string> = { address: "changing the delivery address", "payment-mode": "switching to online payment", rto: "returning the parcel to the seller", "opt-out": "stopping all messages" };
 export const askedLine = (ask: Ask, ops: Op[] | null) =>
@@ -67,12 +79,12 @@ export const askedLine = (ask: Ask, ops: Op[] | null) =>
 
 // ---- small helpers -------------------------------------------------------------------------------------------
 
-// Section 11.3: STOP on one parcel silences all of that customer's parcels; sandbox clones share one phone, so
+// STOP on one parcel silences all of that customer's parcels; sandbox clones share one phone, so
 // those are scoped by AWB.
 const subjectOf = (tenantId: string, awb: string, phoneHash: string) =>
   SANDBOX_AWB.test(awb) ? { tenantId, scope: "awb" as const, subjectHash: hash("awb", awb) } : { tenantId, scope: "phone" as const, subjectHash: phoneHash };
 
-// Section 11.3: one guard for every outbound path (opener, reply, reminder, desk message, late confirmation).
+// One guard for every outbound path (opener, reply, reminder, desk message, late confirmation).
 export async function canMessage(db: Db, conv: Conv): Promise<boolean> {
   if (conv.phase === "opted_out") return false;
   const s = subjectOf(conv.tenantId, conv.awb, (conv.ctx as Stored).phoneHash);
@@ -98,14 +110,14 @@ async function addMessage(d: EngineDeps, conversationId: string, author: "custom
 export const event = (d: Pick<EngineDeps, "db" | "now">, conv: Pick<Conv, "tenantId" | "awb" | "id">, kind: string, detail: Record<string, unknown>) =>
   d.db.insert(timelineEvents).values({ tenantId: conv.tenantId, awb: conv.awb, conversationId: conv.id, kind, detail, at: d.now() });
 
-// Render, guard (section 11.4), store. Every templated message goes out through here: the bot's, and the desk's
+// Render, guard, store. Every templated message goes out through here: the bot's, and the desk's
 // confirmations after its writes.
 async function say(d: EngineDeps, conv: Conv, lang: Lang, pieces: Piece[], o: { goodbye?: boolean; author?: "bot" | "desk" } = {}): Promise<boolean> {
   if (pieces.length === 0) return true;
-  // Section 11.3: an opt-out can land while a turn runs (STOP on another parcel of the same phone). Only the goodbye
+  // An opt-out can land while a turn runs (STOP on another parcel of the same phone). Only the goodbye
   // itself may follow one.
   if (!o.goodbye && !(await canMessage(d.db, conv))) return false;
-  const voice = (conv.ctx as Stored).brand; // section 13: the brand's tone and desk contact
+  const voice = (conv.ctx as Stored).brand; // the brand's tone and desk contact
   let { text, ids } = render(lang, pieces, voice);
   if (!promiseGuard(text).ok) {
     // Usually customer text echoed in a read-back. Something safe goes out instead, and the desk looks at it.
@@ -119,7 +131,7 @@ async function say(d: EngineDeps, conv: Conv, lang: Lang, pieces: Piece[], o: { 
   return true;
 }
 
-// Every bot and desk message not yet returned, oldest first (section 10: including a late confirmation).
+// Every bot and desk message not yet returned, oldest first (including a late confirmation).
 async function collect(d: EngineDeps, conversationId: string): Promise<Out> {
   const rows = await d.db
     .update(messages)
@@ -129,7 +141,7 @@ async function collect(d: EngineDeps, conversationId: string): Promise<Out> {
   return rows.sort((a, b) => a.seq - b.seq).map((m) => ({ text: m.text }));
 }
 
-// The turn lease (section 9.1 step 1): one turn at a time per conversation; a second message waits for it.
+// The turn lease: one turn at a time per conversation; a second message waits for it.
 async function takeLease(d: EngineDeps, conversationId: string, token: string, waitUntil: number): Promise<boolean> {
   for (;;) {
     const now = d.now();
@@ -161,7 +173,7 @@ const ledgerFor = async (d: EngineDeps, conv: Conv): Promise<LedgerDeps> => {
   if (!t) throw new Error("conversation without tenant");
   return { db: d.db, tms: d.tms(t), tenantId: t.id, now: d.now };
 };
-// Row 33 with the brand's own delays (section 13); conversations from before brand config use the deployment's.
+// Row 33 with the brand's own delays; conversations from before brand config use the deployment's.
 const nextAction = (d: EngineDeps, phase: Phase, ctx: Ctx, reminded: boolean) =>
   ASKING.includes(phase) && !ctx.silent
     ? new Date(d.now().getTime() + (reminded ? (ctx.brand?.handoffAfterMin ?? d.cfg.handoffAfterMin) : (ctx.brand?.reminderAfterMin ?? d.cfg.reminderAfterMin)) * 60_000)
@@ -189,11 +201,11 @@ function factsFrom(n: { customer: { name: string }; brand: string; items: { name
 
 export type Started = { ok: true; conversationId: string; messages: Out } | { ok: false; status: 401 | 404 | 503 };
 
-// Section 10 start: GET the NDR and the shipment in parallel (two calls), then the opener. Outreach passes the NDR
-// from the feed and the shipment it has just read (section 8), so it costs no more calls here.
+// Start: GET the NDR and the shipment in parallel (two calls), then the opener. Outreach passes the NDR
+// from the feed and the shipment it has just read, so it costs no more calls here.
 // Simulate and the Customers page's test parcels make a sandbox NDR on the console's own account, where outreach works too. They claim it the
 // way outreach does, before anything else, so outreach never sends it a live opener and their turns never land in a
-// live conversation (section 12's source filter). False: someone claimed it first.
+// live conversation (the source filter). False: someone claimed it first.
 export async function claimNdr(d: EngineDeps, tenant: Tenant, item: NdrItem): Promise<boolean> {
   const at = d.now();
   const phoneHash = hash("phone", item.customer.phone.replace(/\D/gu, "").slice(-10));
@@ -235,7 +247,7 @@ export async function startConversation(d: EngineDeps, tenant: Tenant, awb: stri
 
   const at = d.now();
   const phoneHash = hash("phone", item.customer.phone.replace(/\D/gu, "").slice(-10));
-  // Any start counts as contact, so outreach never opens a second conversation for this NDR (section 8).
+  // Any start counts as contact, so outreach never opens a second conversation for this NDR.
   await d.db
     .insert(ndrs)
     .values({ tenantId: tenant.id, ndrId: item.ndr_id, awb, phoneHash, data: item, firstSeenAt: at, lastSeenAt: at, contactedAt: at })
@@ -246,7 +258,7 @@ export async function startConversation(d: EngineDeps, tenant: Tenant, awb: stri
     .onConflictDoUpdate({ target: [shipments.tenantId, shipments.awb], set: { state: shipment, updatedAt: at } });
 
   const facts = factsFrom(item, shipment, at);
-  // Section 13: the brand's config as it is now. Later edits apply to new conversations.
+  // The brand's config as it is now. Later edits apply to new conversations.
   const brand = await brandRules(d.db, tenant.id, item.brand, d.cfg);
   const lang = within(openerLanguage(item.customer.preferred_language, item.address.city), brand.languages);
   const o = opener(facts, brand);
@@ -258,7 +270,7 @@ export async function startConversation(d: EngineDeps, tenant: Tenant, awb: stri
   if (!conv) throw new Error("conversation insert returned nothing");
   await event(d, conv, "conversation_started", { reason: facts.reason, lang, source });
 
-  // Section 8: the feed doesn't show opt-outs, so the shipment decides before any first message.
+  // The feed doesn't show opt-outs, so the shipment decides before any first message.
   if (shipment.opted_out || !(await canMessage(d.db, conv))) {
     await d.db.update(conversations).set({ phase: "opted_out", nextActionAt: null }).where(eq(conversations.id, conv.id));
     return { ok: true, conversationId: conv.id, messages: [] };
@@ -291,7 +303,7 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
   let ctx = conv.ctx as Stored;
   await d.db.update(conversations).set({ nextActionAt: null, updatedAt: d.now() }).where(eq(conversations.id, conv.id)); // they answered: no reminder for now
 
-  // Section 9.1 step 2: opted out, nothing; exact STOP, opt out now, no LLM, whoever is in control.
+  // Opted out, nothing; exact STOP, opt out now, no LLM, whoever is in control.
   if (!(await canMessage(d.db, conv))) return;
   if (isExactStop(text)) {
     await understood(d, conv, messageId, { reader: "exact_stop", intents: ["opt_out"], gloss_en: "STOP" });
@@ -300,7 +312,7 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
   // A newer conversation has this AWB: the old link may still say STOP, but it can't book beside it.
   if (conv.outcome === "superseded") return;
 
-  // Section 9.3: Tamil in Latin letters is answered in Tamil script. Section 13: in a language the brand uses.
+  // Tamil in Latin letters is answered in Tamil script, and only ever in a language the brand uses.
   ctx.lang = ctx.brand ? within(turnLanguage(text, ctx.lang), ctx.brand.languages) : turnLanguage(text, ctx.lang);
   let proposal = conv.pendingProposal as Proposal | null;
   const { r, rules, uncertain, reader } = await read(d, conv, ctx, text, proposal);
@@ -318,7 +330,7 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
     return;
   }
 
-  // Step 7, first half: the pincode is checked before anything is proposed (section 2: check before writing).
+  // Step 7, first half: the pincode is checked before anything is proposed (check before writing).
   const ledger = await ledgerFor(d, conv);
   let pin: { pincode: string; valid: boolean; serviceable: boolean } | null = null;
   const addressy = r.intents.includes("fix_address") || ["address", "pincode", "street"].includes(ctx.ask) || r.address.line1 !== null || r.address.landmark !== null;
@@ -336,7 +348,8 @@ async function understood(d: EngineDeps, conv: Conv, messageId: number, u: Recor
   await event(d, conv, "message_in", { reader: u.reader, intents: u.intents, ...(u.lang ? { lang: u.lang } : {}) }); // the feed keeps each message's language
 }
 
-// Section 9.1 steps 4 and 5, and section 9.2's fallback chain.
+// Steps 4 and 5: the rules parser, then the model when the rules can't explain the message (llm.ts falls back
+// from LLM_MODEL to LLM_FALLBACK_MODEL; with neither, the rules' best reading).
 async function read(d: EngineDeps, conv: Conv, ctx: Stored, text: string, proposal: Proposal | null): Promise<{ r: Parsed; rules: Parsed; uncertain: boolean; reader: string }> {
   const expectAddress = ["address", "pincode", "street"].includes(ctx.ask);
   const rules = parse(text, { expectAddress });
@@ -363,7 +376,7 @@ async function read(d: EngineDeps, conv: Conv, ctx: Stored, text: string, propos
         : { line1: null, landmark: null };
     // Phrases, not guesses, so they stay when the model leaves them out. "Nobody came" adds an apology and the
     // courier_dispute tag for the desk, never a write. A "no" while a proposal is pending keeps the same details from
-    // counting as a yes (section 9.5); against a yes from the model it is a disagreement instead (rule 6, below).
+    // counting as a yes; against a yes from the model it is a disagreement instead (rule 6, below).
     const kept = rules.intents.filter((i) => !x.intents.includes(i) && (i === "courier_never_came" || (i === "reject_proposal" && proposal !== null && !x.intents.includes("confirm"))));
     const intents = [...x.intents, ...kept];
     return { ...x, intents, address, gloss_en: x.gloss_en.replace(/⟦[A-Z]+\d+⟧/gu, (p) => m.spans[p] ?? p), pincode: rules.pincode, pincodeProblem: rules.pincodeProblem, pincodeRaw: rules.pincodeRaw, complete: true, negation: rules.negation, hedge: rules.hedge };
@@ -405,7 +418,7 @@ async function apply(d: EngineDeps, conv: Conv, ledger: LedgerDeps, p0: Plan, pr
   const [fresh] = await d.db.select().from(conversations).where(eq(conversations.id, conv.id));
   if (!fresh) return;
   const held = fresh.controlVersion === conv.controlVersion && fresh.control === "bot";
-  // An opt-out is written only through optOut(): recorded on our side first, then one goodbye (section 11.3).
+  // An opt-out is written only through optOut(): recorded on our side first, then one goodbye.
   if (p.optOut) return optOut(d, fresh, p.ctx as Stored, held ? p.optOut : [], deadline);
   if (p.confirm && proposal?.ops.some((o) => o.op === "opt-out")) return optOut(d, fresh, p.ctx as Stored, held ? proposal.ops.filter((o) => o.op !== "opt-out") : [], deadline);
   if (!held) return;
@@ -464,7 +477,7 @@ async function tmsAfter(d: EngineDeps, conv: Conv): Promise<{ link: string | nul
   return { link: st?.payment_link || null, booked: st?.status === "REATTEMPT_SCHEDULED" ? upcoming(st.next_attempt, d.now()) : null };
 }
 
-// Rows 20 and 22. Recorded on our side before the TMS is called (section 11.3), so a TMS failure can't lead to
+// Rows 20 and 22. Recorded on our side before the TMS is called, so a TMS failure can't lead to
 // another message. Any instruction from the same message is written first; then one goodbye. `desk`: who at the desk
 // opted them out, so the Why panel credits the desk, not a customer's STOP.
 async function optOut(d: EngineDeps, conv: Conv, ctx: Stored, instruction0: Op[], deadline: number, desk: string | null = null) {
@@ -494,14 +507,14 @@ async function optOut(d: EngineDeps, conv: Conv, ctx: Stored, instruction0: Op[]
   await say(d, conv, ctx.lang, pieces, { goodbye: true, author: desk ? "desk" : "bot" }); // the one goodbye: canMessage is already false
 }
 
-// Section 11.3: always obey the TMS's opted_out too. Nothing more is sent.
+// Always obey the TMS's opted_out too. Nothing more is sent.
 async function tmsSaysOptedOut(d: EngineDeps, conv: Conv, ctx: Stored) {
   await d.db.insert(optOuts).values({ ...subjectOf(conv.tenantId, conv.awb, ctx.phoneHash), at: d.now() }).onConflictDoNothing();
   await d.db.update(conversations).set({ phase: "opted_out", pendingProposal: null, nextActionAt: null, updatedAt: d.now() }).where(eq(conversations.id, conv.id));
   await event(d, conv, "opted_out", { source: "tms" });
 }
 
-// ---- the desk (section 12) -------------------------------------------------------------------------------------
+// ---- the desk -------------------------------------------------------------------------------------
 
 export type DeskFail = { ok: false; status: 404 | 409 | 422 | 503; code: string; holder?: string | null; reason?: string; brand?: string };
 
@@ -542,13 +555,13 @@ export async function handBack(d: EngineDeps, conversationId: string, by: string
 const holding = (conv: Conv | undefined, by: string): DeskFail | null =>
   !conv ? { ok: false, status: 404, code: "NOT_FOUND" } : conv.control !== "human" || conv.controlBy !== by ? { ok: false, status: 409, code: "NOT_HOLDER", holder: conv.controlBy } : null;
 
-// The desk types: its own words, through the same opt-out guard as every outbound message (section 11.3).
+// The desk types: its own words, through the same opt-out guard as every outbound message.
 export async function deskMessage(d: EngineDeps, conversationId: string, by: string, text: string): Promise<{ ok: true } | DeskFail> {
   const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, conversationId));
   const no = holding(conv, by);
   if (no || !conv) return no ?? { ok: false, status: 404, code: "NOT_FOUND" };
   if (!(await canMessage(d.db, conv))) return { ok: false, status: 409, code: "OPTED_OUT" };
-  // Section 11.4: the guard checks the desk too. Blocked, it tells the desk why; the text is never logged.
+  // The guard checks the desk too. Blocked, it tells the desk why; the text is never logged.
   const g = promiseGuard(text, { strict: true });
   if (!g.ok) {
     log("promise_guard_blocked", { conversation_id: conv.id, author: "desk" });
@@ -566,7 +579,7 @@ export type DeskAction =
   | { action: "rto"; reason: RtoReason }
   | { action: "optout" };
 
-// The desk's writes take the customer's path (section 12): the turn lease, the same checks (slot, pincode, opt-out,
+// The desk's writes take the customer's path: the turn lease, the same checks (slot, pincode, opt-out,
 // control), a proposal decided and executed by the ledger, and a templated message saying what actually happened.
 export async function deskWrite(d: EngineDeps, conversationId: string, by: string, a: DeskAction): Promise<{ ok: true; outcome: Executed["outcome"]; ops: Executed["ops"] } | DeskFail> {
   const r = await withLease(d, conversationId, d.cfg.turnBudgetMs, async (): Promise<{ ok: true; outcome: Executed["outcome"]; ops: Executed["ops"] } | DeskFail> => {
@@ -580,7 +593,7 @@ export async function deskWrite(d: EngineDeps, conversationId: string, by: strin
       await optOut(d, conv, ctx, [], deadline, by);
       return { ok: true, outcome: "done", ops: [] };
     }
-    // Section 13: the brand's allowed actions hold for the desk too (section 12: the same checks as the bot).
+    // The brand's allowed actions hold for the desk too (the same checks as the bot).
     const action = a.action === "book" ? "reattempt" : a.action;
     if (!allows(ctx.brand, action)) return { ok: false, status: 422, code: "NOT_ALLOWED", brand: ctx.facts.brand };
     const ledger = await ledgerFor(d, conv);
@@ -623,7 +636,7 @@ export async function deskWrite(d: EngineDeps, conversationId: string, by: strin
   return r ?? { ok: false, status: 409, code: "BUSY" };
 }
 
-// ---- the due job (section 7: every 15 s) ----------------------------------------------------------------------
+// ---- the due job (every 15 s) ----------------------------------------------------------------------
 
 // One stuck proposal: its pending writes finished with their stored keys, under the conversation's turn lease, then
 // the confirmation. True if it was sent. The stuck list is read before the lease, and a newer decision (the
@@ -688,7 +701,7 @@ export async function runDue(d: EngineDeps): Promise<{ resumed: number; reminded
       const proposal = conv.pendingProposal as Proposal | null;
       // "Should we stop messaging you?" is never asked twice: no reminder, the desk takes it at the reminder's time.
       if (!conv.reminderSentAt && !proposal?.ops.some((o) => o.op === "opt-out")) {
-        // Row 33: one reminder that repeats the open question or the proposal. Never assume a yes. Section 9.4: a
+        // Row 33: one reminder that repeats the open question or the proposal. Never assume a yes. A
         // re-attempt's day or slot can run out while we wait (an evening after 17:00), so offer what holds now.
         const checked = proposal?.ops.some((o) => o.op === "reattempt") ? recheck(ctx, proposal, d.now()) : null;
         const moved = checked !== null && JSON.stringify(checked.propose?.ops ?? null) !== JSON.stringify(proposal?.ops);

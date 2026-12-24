@@ -1,4 +1,4 @@
-// Section 12's console API, which nobody signs in to: the desk's session, what the desk may see,
+// The console API, which nobody signs in to: the desk's session, what the desk may see,
 // the queue, takeover and hand-back, the desk's actions through the same write path, reveal and the audit log, test parcels,
 // and the live feed. T29 is here too.
 import { and, eq } from "drizzle-orm";
@@ -127,7 +127,7 @@ describe("what the desk sees", () => {
   });
 });
 
-describe("queue (section 12)", () => {
+describe("queue", () => {
   it("order: needs a person, then second attempts, then higher COD, then oldest", async () => {
     const brand = "Order Test Co";
     const a = await live({ brand, attempt_no: 1, cod_amount: 100, attempted_at: ago(180) });
@@ -191,7 +191,7 @@ describe("queue (section 12)", () => {
   });
 });
 
-describe("takeover (section 12)", () => {
+describe("takeover", () => {
   it("take over bumps control_version; a second desk gets 409 and can't type; any desk can hand back", async () => {
     const c = await liveConv();
     const a = await w.desk();
@@ -250,7 +250,7 @@ describe("T29: takeover during a bot turn", () => {
   });
 });
 
-describe("T29: control that changes while a turn runs (section 9.1 step 8)", () => {
+describe("T29: control that changes while a turn runs", () => {
   // A gate: the code under test stops at it until the test opens it.
   const held = () => {
     let entered!: () => void;
@@ -317,7 +317,7 @@ describe("T29: control that changes while a turn runs (section 9.1 step 8)", () 
   });
 });
 
-describe("a write the due job lands later (section 9.1 step 8)", () => {
+describe("a write the due job lands later", () => {
   const thread = (x: World, id: string) => x.db.select().from(messages).where(eq(messages.conversationId, id)).orderBy(messages.seq);
 
   it("the bot's write, after the desk took over: the timeline shows it, the bot says nothing", async () => {
@@ -395,7 +395,7 @@ describe("a write the due job lands later (section 9.1 step 8)", () => {
   });
 });
 
-describe("the timeline is the shipment's (section 1: every event on a per-shipment timeline)", () => {
+describe("the timeline is the shipment's (every event on a per-shipment timeline)", () => {
   it("a newer conversation on the same AWB shows every event of the older one; its Why panels stay its own", async () => {
     const c = await liveConv();
     await handleInbound(w.engine, c.id, "tomorrow evening");
@@ -412,7 +412,7 @@ describe("the timeline is the shipment's (section 1: every event on a per-shipme
   });
 });
 
-describe("an opt-out during a takeover (section 9.1 step 8: it goes through whoever is in control)", () => {
+describe("an opt-out during a takeover (it goes through whoever is in control)", () => {
   it("read by the model while the desk takes over: recorded, written to the TMS, one goodbye, nothing more", async () => {
     let entered!: () => void;
     let release!: () => void;
@@ -446,7 +446,7 @@ describe("an opt-out during a takeover (section 9.1 step 8: it goes through whoe
   });
 });
 
-describe("desk actions (section 12: the same write path and checks)", () => {
+describe("desk actions (the same write path and checks)", () => {
   it("only the holder can type; the customer sees the desk's message; an opted-out customer gets nothing", async () => {
     const c = await liveConv();
     const desk = await w.desk();
@@ -461,7 +461,7 @@ describe("desk actions (section 12: the same write path and checks)", () => {
     expect(after.body.error.code).toBe("OPTED_OUT");
   });
 
-  it("the promise guard checks the desk's messages too: blocked, nothing sent, and the desk is told why (section 11.4)", async () => {
+  it("the promise guard checks the desk's messages too: blocked, nothing sent, and the desk is told why", async () => {
     const c = await liveConv();
     const desk = await w.desk();
     await desk.post(`/api/console/conversations/${c.id}/takeover`);
@@ -509,7 +509,7 @@ describe("desk actions (section 12: the same write path and checks)", () => {
     expect(v.timeline.filter((e) => e.kind === "opted_out").map((e) => e.detail.source)).toEqual(["desk"]); // the timeline says who
   });
 
-  it("a re-attempt's TMS note leads back to the conversation, from the bot and from the desk (section 8)", async () => {
+  it("a re-attempt's TMS note leads back to the conversation, from the bot and from the desk", async () => {
     const notes = (awb: string) => w.mock.tenant(w.liveKey).shipments.get(awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").map((e) => e.detail.split(": ")[1]);
     const bot = await liveConv();
     await handleInbound(w.engine, bot.id, "kal shaam");
@@ -538,7 +538,7 @@ describe("desk actions (section 12: the same write path and checks)", () => {
     expect(ops.map((o) => o.opType)).toEqual(["address"]);
   });
 
-  it("the desk's return takes one of the fixed reasons to the TMS, never typed text (section 8: no PII in reason)", async () => {
+  it("the desk's return takes one of the fixed reasons to the TMS, never typed text (no PII in reason)", async () => {
     const c = await liveConv();
     const desk = await w.desk();
     await desk.post(`/api/console/conversations/${c.id}/takeover`);
@@ -551,7 +551,7 @@ describe("desk actions (section 12: the same write path and checks)", () => {
   });
 });
 
-describe("LLM degraded (section 9.2 rule 7)", () => {
+describe("LLM degraded", () => {
   it("the console says so while the model is failing, and when there is none", async () => {
     expect((await (await w.desk()).get("/api/console/me")).body.llm).toBe("degraded"); // this world has no model
     const x = await world({ at: "2026-12-21T05:00:10Z", llm: { read: async () => ({ ok: false, reason: "error" }) } });
@@ -572,7 +572,7 @@ describe("LLM degraded (section 9.2 rule 7)", () => {
   });
 });
 
-describe("reveal (section 11.2)", () => {
+describe("reveal", () => {
   it("phones are masked in the queue and the conversation; reveal shows any desk the name, phone and address and writes the audit log", async () => {
     const c = await liveConv({ customer: { name: "Mask Test", phone: "9876501234", preferred_language: "en" } });
     const desk = await w.desk();
@@ -587,7 +587,7 @@ describe("reveal (section 11.2)", () => {
   });
 });
 
-describe("test parcels (section 12; the Customers page)", () => {
+describe("test parcels (the Customers page)", () => {
   it("makes a fresh sandbox NDR and a demo conversation with its opener; the chat link works", async () => {
     const desk = await w.desk();
     const r = await desk.post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "hi" });
@@ -630,7 +630,7 @@ describe("test parcels (section 12; the Customers page)", () => {
 
 });
 
-describe("live feed (section 12: LISTEN/NOTIFY)", () => {
+describe("live feed (LISTEN/NOTIFY)", () => {
   it("a change to a conversation reaches the event stream as its id", async () => {
     const c = await liveConv();
     const s = await w.desk();
@@ -654,7 +654,7 @@ describe("live feed (section 12: LISTEN/NOTIFY)", () => {
   });
 });
 
-describe("Live tracking (UI §7: the stage counts, one tracker per live shipment, the live feed)", () => {
+describe("Live tracking (the stage counts, one tracker per live shipment, the live feed)", () => {
   it("each open shipment's tracker is the conversation page's; counts and the feed come from the same records", async () => {
     const x = await world({ at: "2026-12-21T05:00:10Z" });
     try {

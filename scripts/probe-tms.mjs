@@ -1,4 +1,4 @@
-// Re-checks spec section 4 against the live TMS sandbox. Creates two sandbox tenants and paces
+// Re-checks docs/tms-contract.md against the live TMS sandbox. Creates two sandbox tenants and paces
 // itself under 30 calls a minute per key. Full log (keys redacted) goes to git-ignored data/probe-<time>.json.
 // Usage: node scripts/probe-tms.mjs
 import { mkdirSync, writeFileSync } from "node:fs";

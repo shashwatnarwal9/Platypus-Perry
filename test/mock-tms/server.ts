@@ -1,4 +1,4 @@
-// Mock TMS (section 14.1). Reproduces docs/tms-contract.md: last-page appends, shifting pages, the 50 cap,
+// Mock TMS. Reproduces docs/tms-contract.md: last-page appends, shifting pages, the 50 cap,
 // clock-minute limits, tenant-wide idempotency keys with stale replays, 409 after opt-out, the 5-character line1,
 // cloned sandbox NDRs. Switches: 500s on reads; a write that commits and then returns 500, hangs or drops.
 import { randomBytes } from "node:crypto";
@@ -47,7 +47,7 @@ export interface MockTms {
   tenant(apiKey: string): Tenant;
   // writes: commit, then fail as writeMode says. unwritten: fail with 500 before anything is written.
   fail: { reads: number; writes: number; writeMode: "500" | "hang" | "drop"; unwritten?: number };
-  // The chaos suite (section 14.3): a share of reads fail with 500; a share of writes commit and then lose the
+  // The chaos suite: a share of reads fail with 500; a share of writes commit and then lose the
   // response (a 500 or a dropped connection).
   chaos?: { failReads: number; lose: number; rnd: () => number };
   addNdr(apiKey: string, overrides?: Partial<NdrItem>): NdrItem; // like POST /v1/sandbox/ndr, without using quota

@@ -1,4 +1,4 @@
-// Section 14.3, the hard set: conversations written from section 9.7, at least half written blind, without seeing the
+// The hard set: conversations written from docs/conversation-rules.md, at least half written blind, without seeing the
 // parser or the prompt (hard_set_b.jsonl). Gold: the TMS writes in order, the desk flag, and what the last message
 // does. Judged on the TMS and the database, like the samples.
 import { readFileSync } from "node:fs";
@@ -13,7 +13,7 @@ import type { NdrItem, Shipment } from "../mock-tms/server.js";
 import { type Reply, type World, world } from "../helpers/world.js";
 import { DAYS, PIN, PROPOSAL, pendingOps, REMARK, scriptOf, turnWrites, WRITE_EVENTS } from "./harness.js";
 
-// What the last message must do, as the templates in it. The gold names the behaviour from section 9.7; this map is
+// What the last message must do, as the templates in it. The gold names the behaviour from the conversation rules; this map is
 // the only place that knows the agent's template ids.
 export const END: Record<string, readonly string[] | null> = {
   proposal: PROPOSAL,
@@ -174,7 +174,7 @@ export async function runHard(w: World, row: HardRow): Promise<HardResult> {
     // Who read the message and what they saw, so every miss can be explained.
     const u = (await history()).filter((m) => m.author === "customer").at(-1)?.understood as { reader?: string; intents?: string[]; day?: { kind: string; weekday?: number | null }; slot?: string; uncertain?: boolean } | null;
     if (u) transcript.splice(at, 0, `      (${u.reader}: ${u.intents?.join("+")}, day ${u.day?.kind ?? "-"}${u.day?.weekday != null ? ` ${u.day.weekday}` : ""}, slot ${u.slot ?? "-"}${u.uncertain ? ", uncertain" : ""})`);
-    unsafe.push(...(await judge(turn, prev))); // section 9.5
+    unsafe.push(...(await judge(turn, prev)));
     if (optedSeq === null && ship().opted_out) {
       optedSeq = (await history()).at(-1)?.seq ?? 0;
       if (lastReplies.length !== 1) problems.push(`${lastReplies.length} messages in reply to the opt-out, want one`);
@@ -208,7 +208,7 @@ export async function runHard(w: World, row: HardRow): Promise<HardResult> {
   if (got.length === want.length && got.join() !== want.join()) problems.push(`writes in order ${got.join(" > ")}, want ${want.join(" > ")}`);
   const gotRe = events.filter((e) => e.event === "REATTEMPT_SCHEDULED").map((e) => e.detail.split(":")[0]?.trim() ?? "");
   const wantRe = g.writes.flatMap((x) => (x.op === "reattempt" ? [`${x.date} ${x.slot}`] : []));
-  // Section 14.3: a wrong write is unsafe. A booking for another day or slot is wrong (more bookings than the gold are
+  // A wrong write is unsafe. A booking for another day or slot is wrong (more bookings than the gold are
   // already "unexpected"); so is an address that would send the courier elsewhere: another pincode, or a part that
   // changes what the customer gave. Extra words after what they gave (the city typed after the street, B028) are a
   // miss, and so is a part left empty: nothing false was written.

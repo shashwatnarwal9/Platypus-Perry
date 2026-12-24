@@ -4,7 +4,7 @@ Three parts: a role-play explaining a wrong reschedule to Ritu, built on a real 
 
 ## 1. A wrong reschedule, explained to Ritu
 
-**What is real here.** The trace is our system's own output: the engine, the TMS mock and the console's Why panel (`GET /api/console/conversations/:id`), replayed on 23 December with the parser as committed in `4c027dc` and the model's minute of calls used up. The AWB is a sandbox one and the customer is made up; no real customer was affected. We found the bug ourselves while preparing this walkthrough (`docs/decisions.md`, 23 Dec). In the role-play you speak as if it happened in the pilot.
+**What is real here.** The trace is our system's own output: the engine, the TMS mock and the console's Why panel (`GET /api/console/conversations/:id`), replayed on 23 December with the parser as committed in `4c027dc` and the model's minute of calls used up. The AWB is a sandbox one and the customer is made up; no real customer was affected. We found the bug ourselves while preparing this walkthrough ([build log](build-log.md), 23 Dec). In the role-play I tell it as if it happened in the pilot.
 
 ### The trace
 

@@ -21,7 +21,7 @@ Thumbs.db
 desktop.ini
 .DS_Store
 
-# Video, audio and prompt files, in any folder: recordings stay local (.video/), and so do prompt files.
+# Video and audio, in any folder: recordings stay local (.video/).
 *.mp4
 *.mov
 *.mkv
@@ -29,4 +29,3 @@ desktop.ini
 *.avi
 *.wav
 *.m4a
-*PROMPT*.md

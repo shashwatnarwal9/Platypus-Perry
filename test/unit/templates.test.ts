@@ -16,7 +16,7 @@ const P: Params = {
 };
 const questions = (s: string) => (s.match(/\?/gu) ?? []).length;
 
-describe("templates (section 9.8)", () => {
+describe("templates", () => {
   it.each(LANGS)("%s: every piece renders, fits 350 characters and asks at most one question", (lang) => {
     for (const id of TEMPLATE_IDS) {
       const { text } = render(lang, [[id, P]]);
@@ -126,7 +126,7 @@ describe("templates (section 9.8)", () => {
   });
 });
 
-describe("a brand's config in the templates (section 13)", () => {
+describe("a brand's config in the templates", () => {
   it("numbered choices list only the actions given, joined the way each language joins a list", () => {
     expect(render("en", [["q.choices", { choices: [1, 2, 4] }]]).text).toBe("Which one: 1 deliver again, 2 change the address, or 4 return it?");
     expect(render("en", [["q.choices", { choices: [1, 4] }]]).text).toBe("Which one: 1 deliver again or 4 return it?");

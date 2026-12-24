@@ -1,4 +1,4 @@
-// The built pages (UI §7): every browser route gets index.html, never cached, and the browser routes it; hashed
+// The built pages: every browser route gets index.html, never cached, and the browser routes it; hashed
 // assets are cached for good; /api stays the API's. A throwaway webRoot stands in for `vite build`.
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -1,4 +1,4 @@
-// shadcn/ui Button, restyled (UI §5): 2 px ink border, 6 px corners, a hard 4 px shadow that the press takes away.
+// shadcn/ui Button, restyled: 2 px ink border, 6 px corners, a hard 4 px shadow that the press takes away.
 import { cva, type VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
 import type * as React from "react";

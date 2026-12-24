@@ -8,7 +8,7 @@ beforeAll(async () => {
 });
 afterAll(() => t.close());
 
-describe("Postgres rate limiter (section 8)", () => {
+describe("Postgres rate limiter", () => {
   it("grants 12 to background work, then 18 to interactive work, then nothing until the next minute", async () => {
     const at = new Date("2026-12-21T05:00:10Z");
     let background = 0;

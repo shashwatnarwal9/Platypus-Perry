@@ -1,4 +1,4 @@
-// Live updates (section 12): the server sends the ids that changed and the pages refetch. If the stream drops, or the
+// Live updates: the server sends the ids that changed and the pages refetch. If the stream drops, or the
 // server has no LISTEN, every query refetches every 15 s instead. `changedAt` feeds the Queue's fading highlight.
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";

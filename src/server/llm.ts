@@ -1,4 +1,4 @@
-// Section 9.2: the model reads, code decides. One call turns a masked message into the Reading shape; the chain is
+// The model reads, code decides. One call turns a masked message into the Reading shape; the chain is
 // LLM_MODEL, then LLM_FALLBACK_MODEL; the engine then falls back to the rules and to a clarifying question.
 // Move on after the timeout, a 429, 410 or 5xx, or JSON that fails validation. No tools, no keys, no way to act.
 import OpenAI from "openai";
@@ -157,7 +157,7 @@ function safeJson(s: string): unknown {
   }
 }
 
-// From the environment (section 17's fly.toml settings). No key: no LLM, and the rules carry the conversation.
+// From the environment (fly.toml). No key: no LLM, and the rules carry the conversation.
 export function llmFromEnv(db: Db): LlmReader | null {
   const e = process.env;
   if (!e.LLM_API_KEY || !e.LLM_MODEL) return null;

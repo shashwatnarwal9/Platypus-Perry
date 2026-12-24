@@ -1,4 +1,4 @@
-// Section 11.1: nothing that identifies a customer reaches the LLM. Always masked: phones, emails, UPI ids, runs of
+// Nothing that identifies a customer reaches the LLM. Always masked: phones, emails, UPI ids, runs of
 // 4+ digits, the customer's name, phone and address as the TMS knows them, Latin names on a bundled list, and the name
 // after "my name is" (up to two words). In address mode only allow-listed words survive; every other token becomes a
 // numbered placeholder, and the model's address spans are mapped back on our side (unmask), or rejected.

@@ -1,4 +1,4 @@
-// Section 14.1: one TMS contract suite. It runs against the mock in `npm run verify`, and against the live sandbox
+// One TMS contract suite. It runs against the mock in `npm run verify`, and against the live sandbox
 // with `npm run test:contract -- --live` (2 fresh sandbox tenants, about 90 calls, paced under 30 a minute per key).
 // Facts checked here are the ones in docs/tms-contract.md.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

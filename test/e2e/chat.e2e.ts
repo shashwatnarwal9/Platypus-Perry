@@ -1,4 +1,4 @@
-// The React chat (UI §7): the web chat works on a phone. A real page in phone-sized Chromium against the
+// The React chat: the web chat works on a phone. A real page in phone-sized Chromium against the
 // in-process app: the opener, a chip, a typed yes, the booking in the TMS. Needs `vite build` first (npm run test:e2e).
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
@@ -72,7 +72,7 @@ test("Tamil renders, and a bad link says so instead of failing silently", async 
   await expect(page.getByRole("textbox")).toHaveCount(0);
 });
 
-test("the chat's own words are the customer's, even while loading and when something fails (UI §9)", async ({ page }) => {
+test("the chat's own words are the customer's, even while loading and when something fails", async ({ page }) => {
   // A link that doesn't open: no conversation, so no language. The template's lines in all four, each marked.
   await page.goto(`${base}/chat/not-a-real-link`);
   const alert = page.getByRole("alert");

@@ -21,7 +21,7 @@ const INTENT: Record<string, string[]> = {
   no_promise: ["ask_concession"],
 };
 
-describe("rules parser on the samples (section 5: a perfect sample score proves little, but a miss is a bug)", () => {
+describe("rules parser on the samples (a perfect sample score proves little, but a miss is a bug)", () => {
   it.each(firstTurns.map((s) => [s.gold.action, s.customer_turns[0] as string, s] as const))("%s: %s", (action, text, s) => {
     const r = parse(text);
     expect(r.complete).toBe(true);
@@ -49,7 +49,7 @@ describe("rules parser on the samples (section 5: a perfect sample score proves 
   });
 });
 
-describe("rules parser (sections 9.2, 9.7, 11.1)", () => {
+describe("rules parser", () => {
   it("T18: pincodes are normalised, and five digits are refused by rule", () => {
     expect(parse("400 021")).toMatchObject({ pincode: "400021", complete: true });
     expect(parse("४०००२१")).toMatchObject({ pincode: "400021" });
@@ -237,11 +237,11 @@ describe("hard set coverage, live run after the review (rows 4, 9, 21)", () => {
   });
 });
 
-// The rules' best reading is what the bot reads back when no model answers (section 9.2, rule 3). A day or slot in the
+// The rules' best reading is what the bot reads back when no model answers. A day or slot in the
 // same clause as a "not" may be the one the customer ruled out, and of two different days or slots the rules can't
 // tell which is meant: neither is read back, so a careless yes can't book it. Found by playing "kal subah nahi,
 // shaam ko" with no model: it was read back as tomorrow morning and booked on "haan" (docs/walkthrough.md).
-describe("days and slots the customer ruled out (section 9.2, rule 3)", () => {
+describe("days and slots the customer ruled out", () => {
   it.each([
     // A slot alone gets the nearest day, so with tomorrow ruled out "shaam ko" alone would be this evening: neither.
     ["kal subah nahi, shaam ko", { kind: "none" }, "none"],

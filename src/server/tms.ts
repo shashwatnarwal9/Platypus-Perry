@@ -1,6 +1,6 @@
-// Section 8: the TMS client. 5 s per attempt; network errors, timeouts, 5xx and 429 are retried with jittered
+// The TMS client. 5 s per attempt; network errors, timeouts, 5xx and 429 are retried with jittered
 // backoff while the turn budget allows; 4xx never. Every request first takes budget from the Postgres limiter.
-// Response bodies are checked with Zod (section 6: Zod at every boundary).
+// Response bodies are checked with Zod (Zod at every boundary).
 import { and, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "./db.js";
@@ -49,7 +49,7 @@ export type NdrItem = z.infer<typeof NdrItem>;
 export type Shipment = z.infer<typeof Shipment>;
 export type WriteResult = z.infer<typeof WriteResult>;
 
-// Section 8 send order: address, prepaid, re-attempt, RTO, opt-out.
+// Send order: address, prepaid, re-attempt, RTO, opt-out.
 export const OP_TYPES = ["address", "payment-mode", "reattempt", "rto", "opt-out"] as const;
 export type OpType = (typeof OP_TYPES)[number];
 
@@ -158,7 +158,7 @@ export function tmsClient(deps: TmsDeps) {
       request("POST", `/v1/shipments/${enc(awb)}/${op}`, WriteResult, opts, body, idempotencyKey),
     // A test parcel: a fresh sandbox NDR, a clone of the tenant's first seeded one (docs/tms-contract.md).
     sandboxNdr: (body: { reason_code: string; language: string; customer_name?: string }, opts: CallOpts = {}) => request("POST", "/v1/sandbox/ndr", NdrItem, opts, body),
-    // Section 8: cache pincode answers for 24 hours (serviceability is the same for every tenant).
+    // Cache pincode answers for 24 hours (serviceability is the same for every tenant).
     async pincode(pincode: string, opts: CallOpts = {}): Promise<TmsResult<z.infer<typeof Pincode>>> {
       const since = new Date(d.now().getTime() - 86_400_000);
       const [hit] = await d.db.select().from(pincodeCache).where(and(eq(pincodeCache.pincode, pincode), gt(pincodeCache.checkedAt, since)));

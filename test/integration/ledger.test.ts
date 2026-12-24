@@ -62,7 +62,7 @@ async function confirmed(a: string, ops: Proposal["ops"]) {
   return { ...p, operations: d.operations };
 }
 
-describe("write ledger (section 8)", () => {
+describe("write ledger", () => {
   for (const [i, mode, words] of [[1, "500", "returns 500"], [2, "hang", "hangs"], [3, "drop", "drops the connection"]] as const) {
     it(`T0${i + 1}: a write commits, then ${words}: exactly one event`, async () => {
       const a = awb(i);
@@ -136,7 +136,7 @@ describe("write ledger (section 8)", () => {
     expect(tmsEvents(a, "REATTEMPT_SCHEDULED")).toHaveLength(1);
   });
 
-  it("sends in section 8 order: address before re-attempt", async () => {
+  it("sends in order: address before re-attempt", async () => {
     const a = awb(11);
     const { proposalId } = await confirmed(a, [reattempt("evening"), { op: "address", body: { line1: "12 AB Road", landmark: "near the temple", pincode: "560038" } }]);
     expect((await execute(deps(), proposalId)).outcome).toBe("done");
@@ -162,7 +162,7 @@ describe("write ledger (section 8)", () => {
     expect(await decide(deps(), p.conversationId, p.proposalId, 0)).toMatchObject({ ok: false, reason: "SLOT_OVER" });
     expect(await opsOf(p.proposalId)).toHaveLength(0);
   });
-  it("an opt-out goes through whoever is in control (section 9.1 step 8): a stale control version doesn't stop it", async () => {
+  it("an opt-out goes through whoever is in control: a stale control version doesn't stop it", async () => {
     const a = awb(19);
     const p = await propose(a, [{ op: "opt-out", body: {} }]);
     expect(await decide(deps(), p.conversationId, p.proposalId, 1)).toMatchObject({ ok: true });

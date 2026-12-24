@@ -1,4 +1,4 @@
-// Sections 9.1 (step 4), 9.2 and 11.1: the rules parser. It reads a message into the same shape the LLM returns,
+// The rules parser. It reads a message into the same shape the LLM returns,
 // and says whether it explained every word (`complete`) and whether it saw a negation or contrast (`negation`).
 // Only a complete reading without negation skips the LLM. Pincodes come from here only, never from the model.
 import { DEVANAGARI, normalizeDigits, TAMIL } from "./lang.js";
@@ -12,7 +12,7 @@ export const INTENTS = [
 export type Intent = (typeof INTENTS)[number];
 export type InfoQuestion = "what_order" | "amount" | "who_are_you" | "when" | "other";
 
-// Section 9.2: what the LLM returns. The rules parser fills the same fields.
+// What the LLM returns. The rules parser fills the same fields.
 export interface Reading {
   language: "en" | "hi" | "hinglish" | "ta" | "tanglish" | "unclear";
   intents: Intent[];
@@ -29,7 +29,7 @@ export interface Parsed extends Reading {
   pincodeRaw: string | null; // the digits as the customer sent them, for "40002 has only 5 digits"
   complete: boolean; // every word explained
   negation: boolean; // "not", "nahi", "lekin", "இல்லை"...: the LLM reads it when it can
-  hedge: boolean; // "pata nahi", "let's see", "not sure": next to a yes, it is still no yes (section 9.5)
+  hedge: boolean; // "pata nahi", "let's see", "not sure": next to a yes, it is still no yes
 }
 
 export const MAX_CHARS = 2_000; // row 34
@@ -123,7 +123,7 @@ add(
   { i: "courier_never_came" },
   "nobody came|no one came|noone came|courier never came|delivery boy never came|didn't come|koi nahi aaya|koi aaya hi nahi|कोई नहीं आया|யாரும் வரவில்லை",
 );
-// Hard set (section 14.3): Tamil weekdays and times in Latin letters, and phrasing the model misread when the rules
+// Hard set: Tamil weekdays and times in Latin letters, and phrasing the model misread when the rules
 // couldn't finish the message: cash ready read as online payment, "as soon as possible" as next week.
 [
   "nyayiru|gnayiru|nyayitrukizhamai|gnayitrukizhamai|raviwar",
@@ -181,7 +181,7 @@ add(
   "sorry|so sorry|very sorry|maaf kijiye|maaf karna|maafi|माफ कीजिए|माफी|மன்னிக்கவும்|please|pls|plz|kindly|bhaiya|bhai|ji|sir|madam|mam|dear|hi|hello|namaste|नमस्ते|வணக்கம்|thanks|thank you|thanku|shukriya|dhanyavaad|धन्यवाद|நன்றி|🙏|i was travelling|i was traveling|i was out|out of station|i missed the call|missed the call|missed your call|phone band tha|phone was off|my phone was off|phone was switched off|फोन बंद था|போன் எடுக்கவில்லை|main ghar pe nahi tha|main ghar par nahi tha|ghar pe nahi tha|i was not at home|i was not home|मैं घर पर नहीं था|வீட்டில் இல்லை|i did not have cash|i didn't have cash|no cash|cash nahi tha|cash nahi hai|paise nahi the|नकद नहीं था|नकद नहीं है|पैसे नहीं थे|பணம் இல்லை|panam illai|it is|it's|its|is|it|the|a|an|this|that|in|on|at|for|to|of|and|me|my|i|we|you|will|can|can you|be|are|give me|what is the|what is|mein|में|ko|को|ka|ki|ke|hai|है|hain|हैं|tha|था|thi|थी|toh|to|तो|phir|फिर|abhi|अभी|now|ab|अब|also|bhi|भी|just|ek|ho|हो|kya|क्या|i will accept it|accept it|le lunga|le loonga|lunga|phir lunga|ले लूँगा|ले लूंगा|लूँगा|வாங்குகிறேன்|pehle|पहले|you people|you guys|tum log|तुम लोग|आप लोग|நீங்கள்|mujhe|mujhko|main|mai|hum|humein|humko|aap|aapko|tum|mera|meri|mere|hamara|hamari|apna|apni|ye|yeh|woh|wo|मुझे|मैं|हम|हमें|आप|आपको|मेरा|मेरी|यह|ये|वह|वो|நான்|எனக்கு|எனது|என்",
 );
 LEX.sort((a, b) => b.phrase.length - a.phrase.length); // longest first: "day after tomorrow" before "tomorrow"
-// Every word the lexicon knows: the masker keeps these (function, date, time and intent words), section 11.1.
+// Every word the lexicon knows: the masker keeps these (function, date, time and intent words).
 export const VOCAB = new Set(LEX.flatMap((e) => e.phrase.toLowerCase().replace(/\u093C/gu, "").split(/\s+/u)));
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -224,7 +224,7 @@ const ADDRESS_CUE = /address|पता|முகவரி|landmark|ghar ka numbe
 // A digit counts only if it isn't a date, a time or a percentage: "25 Dec", "after 6pm", "20% off" are not house numbers.
 const numbered = (s: string) => /\d/u.test(takeDatesAndTimes(normalizeDigits(s), { day: [], slot: [], intents: [], q: null, hedge: false }));
 const PIN_LIKE = /(?<!\d)(?:\d{5,7}|\d{3} \d{3})(?!\d)/u;
-// Section 11.1's address mode, for masking: we asked for an address, or the message has a pincode-like number, an
+// The address mode, for masking: we asked for an address, or the message has a pincode-like number, an
 // address cue or an address word. Strict on purpose: "my flat in shanti apartments" still masks the building.
 export const addressShaped = (text: string, expectAddress = false) =>
   expectAddress || PIN_LIKE.test(normalizeDigits(text)) || ADDRESS_CUE.test(text) || ADDRESS_WORD.test(text);
@@ -342,7 +342,7 @@ function takeDatesAndTimes(text: string, f: Found): string {
     f.day.push({ kind: "date", day_of_month }); // "23 tareekh", "on 25th"
     return true;
   });
-  // Clock times: "after 6pm" is evening, "2 baje" afternoon (section 9.4); Tamil "5 மணிக்கு", "5 manikku" is "at 5".
+  // Clock times: "after 6pm" is evening, "2 baje" afternoon; Tamil "5 மணிக்கு", "5 manikku" is "at 5".
   cut(/(?:(?:after|before|around|by|at)\s+)?(?<!\d)(\d{1,2})(?:[:.]\d{2})?\s*(am|pm|baje|बजे|மணி(?:க்கு)?|mani(?:kku|ku)?)(?:\s+(?:ke baad|के बाद|se pehle|से पहले))?(?!\p{L})/gu, (m) => {
     const h = Number(m[1]);
     const unit = m[2] as string;
@@ -435,7 +435,7 @@ export function parse(input: string, opts: { expectAddress?: boolean } = {}): Pa
   if ((days.length > 0 || slots.length > 0) && !intents.has("off_topic")) intents.add("reschedule");
   if (intents.size === 0 && !pin.raw) intents.add("unclear");
 
-  // The best reading is what the bot reads back when no model answers (section 9.2, rule 3), so it holds only a day
+  // The best reading is what the bot reads back when no model answers, so it holds only a day
   // and a slot the rules are sure of: one of each, from clauses without a negator. A slot alone gets the nearest day,
   // so once a day is named and not kept ("kal subah nahi, shaam ko", "thursday or friday evening") the bot asks.
   let [day, slot] = [one(days), one(slots)];
@@ -470,7 +470,7 @@ export function parse(input: string, opts: { expectAddress?: boolean } = {}): Pa
   return result;
 }
 
-// The desk's English line when the parser handled a message alone (section 9.2, rule 1).
+// The desk's English line when the parser handled a message alone.
 const SAY: Partial<Record<Intent, string>> = {
   reschedule: "wants the delivery",
   fix_address: "gives an address",

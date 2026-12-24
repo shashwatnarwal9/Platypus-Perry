@@ -110,7 +110,7 @@ const ms = results.flatMap((r) => r.ms);
 const promptTokens = llmCalls.reduce((s, c) => s + (c.promptTokens ?? 0), 0);
 const completionTokens = llmCalls.reduce((s, c) => s + (c.completionTokens ?? 0), 0);
 const rescued = results.filter((r) => ["reattempt", "address_update", "address", "prepaid"].includes(r.observed.split(/[+/]/u)[0] ?? "")).length;
-// Section 12's prices, as on the Metrics page: each bot message as a WhatsApp message, the LLM at ₹0 today (free key)
+// The prices, as on the Metrics page: each bot message as a WhatsApp message, the LLM at ₹0 today (free key)
 // and at the paid stand-in price. No desk time in an eval.
 const sent = results.reduce((s, r) => s + r.transcript.filter((l) => l.startsWith("BOT: ")).length, 0);
 const cost = costParts({ promptTokens, completionTokens, sent, deskMin: 0, usdInr: Number(process.env.USD_INR) || undefined });
@@ -144,7 +144,7 @@ const lines = [
         "|---|---|",
         ...by((r) => (r.author === "B" ? "B: written blind, from the conversation rules only" : "A: the builder")).map(([k, v]) => `| ${k} | ${v.ok}/${v.n} |`),
         "",
-        "| Message kind (row) | Passed |",
+        "| Row of the [conversation rules](conversation-rules.md) | Passed |",
         "|---|---|",
         ...by((r) => r.rows.map(String)).map(([k, v]) => `| ${k} | ${v.ok}/${v.n} |`),
         "",

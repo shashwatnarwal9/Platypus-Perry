@@ -1,4 +1,4 @@
-// Section 12: `npm run simulate` plays the pack's sample conversations through the real pipeline, tagged `simulated`,
+// `npm run simulate` plays the pack's sample conversations through the real pipeline, tagged `simulated`,
 // at background priority, so the console has something to show. Only on the console's own TMS account.
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -23,7 +23,7 @@ const rows = loadRows();
 // The engine the script wires: every TMS call that doesn't name a priority goes in the background tier.
 const background = () => wire({ db: w.db, tmsUrl: w.mock.url, llm: null, cfg: CFG, owner: "simulate", now: w.now, sleep: async (ms) => w.advance(ms), priority: "background" });
 
-describe("npm run simulate (section 12)", () => {
+describe("npm run simulate", () => {
   it("plays each sample's turns through the real engine: a fresh sandbox NDR, tagged simulated, the writes in the TMS", async () => {
     const samples = rows.filter((r) => ["CONV001", "CONV002", "CONV003"].includes(r.conversation_id)); // address in English, a day in Hinglish, no reply in Hindi
     const done = await simulate(background(), w.live, samples, { pauseMs: 0 });
@@ -90,7 +90,7 @@ describe("npm run simulate (section 12)", () => {
     }
   });
 
-  it("never runs on an eval tenant (section 8)", async () => {
+  it("never runs on an eval tenant", async () => {
     const evalTenant = await tenantFor(w.db, w.mock.addTenant(), "eval");
     await expect(simulate(background(), evalTenant, rows.slice(0, 1), { pauseMs: 0 })).rejects.toThrow(/eval/);
   });

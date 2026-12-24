@@ -1,4 +1,4 @@
-// UI §6 tags: phase, language, alert, category, and the amber "Replayed" chip (UI §8.8). Brand names keep their case.
+// Tags: phase, language, alert, category, and the amber "Replayed" chip. Brand names keep their case.
 import type { Lang } from "../../core/lang";
 import { DISPLAY_LABEL, type Display } from "../../core/view";
 import { Badge } from "./ui/badge";

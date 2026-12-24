@@ -5,7 +5,7 @@ import { render, TEMPLATE_IDS } from "../../src/core/templates.js";
 
 const known = { name: "Kavya Sharma", phone: "9000000021", line1: "108, Civil Lines", pincode: "400013", city: "Mumbai" };
 
-describe("PII masking before the LLM (section 11.1)", () => {
+describe("PII masking before the LLM", () => {
   it("address mode keeps only allow-listed words and numbers the rest", () => {
     const m = mask("Address galat hai. Flat 302, Shanti Apartments, Sector 21, Reliance Fresh ke paas, pincode 400021", known);
     expect(m.masked).toBe("Address galat hai. Flat ⟦N1⟧, ⟦W1⟧ Apartments, Sector ⟦N2⟧, ⟦W2⟧ ⟦W3⟧ ke paas, pincode ⟦PIN1⟧");

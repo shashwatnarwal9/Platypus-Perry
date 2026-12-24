@@ -1,4 +1,4 @@
-// Section 9.2: the bake-off's own check. The fixture is the right shape and stays out of the samples and the hard
+// The bake-off's own check. The fixture is the right shape and stays out of the samples and the hard
 // set; the scorer reads spans, days and intent sets the way the engine would use them.
 import { describe, expect, it } from "vitest";
 import type { Reading } from "../../src/core/parse.js";

@@ -1,4 +1,4 @@
-// `npm run simulate [-- --count N --pause-ms M]` (section 12): plays N of the pilot pack's sample conversations
+// `npm run simulate [-- --count N --pause-ms M]`: plays N of the pilot pack's sample conversations
 // (default 10, a different reason or language each) through the real pipeline, tagged `simulated`, on the console's
 // TMS account (TMS_API_KEY), so the console has something to show. Background priority: TMS calls in the
 // 12-a-minute tier, model calls only while the minute has used fewer than 12 of the shared budget, so customers and

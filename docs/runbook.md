@@ -73,6 +73,48 @@ The first time (23 Dec 2026, flyctl 0.5.40), from the repo folder:
 
 Later deploys are step 5, then step 7's checks. A blue-green deploy starts the new Machine, waits for its health check, then stops the old one, which finishes its turns on SIGTERM, so there is one Machine again. Any deploy or `fly secrets set` restarts the app.
 
+## Every setting
+
+Ring Rescue's settings are under Ring Rescue calls, below.
+
+| Variable | Needed | What it does |
+|---|---|---|
+| `DATABASE_URL` | Yes | Postgres. On Fly, `fly mpg attach` sets it |
+| `APP_ENCRYPTION_KEY` | Yes | 32 or more random characters. Encrypts TMS keys at rest and keys the hashes of phones, AWBs and TMS keys |
+| `TMS_API_KEY` | For the console | The console's own sandbox TMS account: the feed, outreach, test parcels, Brands, `npm run simulate` |
+| `SESSION_SECRET` | For the console | 32 or more random characters that sign the session cookie, which names each visitor's desk. Without it, desk names change at each restart |
+| `EVAL_HOOKS_ENABLED` | For the hooks | `true` turns on the two eval hooks (on in `fly.toml`) |
+| `WEBHOOK_SECRET` | No | The TMS webhook's secret path segment: `/api/tms/webhook/<secret>`. Without it, polling alone finds NDRs |
+| `OUTREACH_MODE` | No | `fresh` (default: NDRs that failed in the last 24 hours), `all` or `off` |
+| `GO_LIVE_AT` | No | ISO time. "Contacted within 30 min" counts only NDRs that failed after it |
+| `TELEGRAM_BOT_TOKEN` | No | The Telegram bot, from @BotFather. On Fly the app points the bot's webhook at itself; anywhere else it only checks the token |
+| `USD_INR` | No | Rupees per dollar for the paid LLM figure in cost per rescue and the eval report. Default 92.35 |
+| `LLM_API_KEY`, `LLM_MODEL` | No | The model that reads what the rules can't. Without them, the rules carry every conversation |
+| `LLM_BASE_URL` | No | Default: NVIDIA's OpenAI-compatible endpoint |
+| `LLM_JSON_MODE`, `LLM_EXTRA`, `LLM_FALLBACK_MODEL`, `LLM_FALLBACK_JSON_MODE`, `LLM_FALLBACK_EXTRA` | No | Set in `fly.toml` from the bake-off (`docs/bakeoff.md`) |
+| `LLM_RPM` | No | Model calls a minute, counted in Postgres across every process. Default 36 (the free key allows 40 for the whole account) |
+| `LLM_TIMEOUT_MS` | No | Default 12000 |
+| `REMINDER_AFTER_MIN`, `HANDOFF_AFTER_MIN` | No | No reply: one reminder after 60 min, then the desk 60 min later. Each brand can set its own |
+| `RTO_UNDO_MIN` | No | How long a customer can undo a return. Default 30 |
+| `TURN_BUDGET_MS` | No | One turn's time limit, TMS retries included. Default 55000 |
+| `TMS_BASE_URL` | No | Default: `https://d2fx6o52qv8n2b.cloudfront.net` |
+| `PORT`, `LOG` | No | Default 8080. `LOG=off` silences the JSON logs |
+
+## Checking the live services
+
+| Command | What it checks |
+|---|---|
+| `npm run smoke -- --url <site>` | 12 conversations in four languages through a deployed site's eval hooks, each checked in the live sandbox TMS |
+| `node scripts/t31.mjs --url <site>` | Uses up a sandbox key's minute, then confirms, so the turn waits out a 429 behind the keep-alive; checks the JSON and the TMS |
+| `node scripts/fly-uptime.mjs [since]` | The 24-hour check: the uptime from `/api/health`, and, inside the Machine, the live key's TMS calls since `since`, with no gap over two minutes allowed |
+| `node scripts/scan-logs.mjs <log file> data/pack/ndr_events.jsonl` | Scans production logs captured with `fly logs` for the pack's names, phones and streets, sandbox names, smoke's phrases and keys. Prints counts only |
+| `npm run test:contract -- --live` | The TMS contract suite against the live sandbox (the same suite runs on the mock in CI) |
+| `npm run probe` | Re-measures the live TMS (`docs/tms-contract.md`). Makes 2 sandbox tenants and takes about 5 minutes |
+| `npm run simulate -- --count 4` | Sample conversations through the real pipeline, tagged `simulated`, at background priority. Refuses an eval tenant |
+| `npm run eval -- samples` | The pack's 300 sample conversations on four weekdays, in process; rewrites its section of `docs/eval-report.md`. Also `chaos` and `hard` |
+| `npm run fetch-pack` | Downloads the pilot pack into git-ignored `data/pack/` |
+| `npm run templates-review` | Rewrites `docs/templates-review.md`: every customer message in every language, for native readers |
+
 ## Roll back a deploy
 
 1. `fly releases --image` lists each release with its image.
@@ -145,9 +187,15 @@ There is no switch that silences those too; `fly scale count 0` stops the whole 
 
 `fly scale count 2 --region sin`
 
-It's safe by design, and T33 runs two app processes on one database:
+It's safe by design, and `test/integration/outreach.test.ts` runs two app processes on one database to prove it:
 - Jobs take a lease in Postgres, so only one Machine runs each.
 - Each conversation's turns take a lease, so two Machines never answer the same message.
 - The TMS and LLM budgets are counted in Postgres.
 - Idempotency keys are stored before the POST.
 - The console's live updates go through Postgres `LISTEN/NOTIFY`, so they reach both Machines.
+
+## Notes for developers
+
+- `npm run verify:fast` (typechecks, unit and component tests) takes seconds; `npm run verify` runs everything CI runs.
+- `npm audit` reports 4 moderate advisories in esbuild 0.24.2 and older, pulled in by drizzle-kit, a dev dependency. The only fix offered is a breaking upgrade, and none of it ships in the production image.
+- On Windows, run the tests from a path with an upper-case drive letter (`E:\`, not `e:\`): a lower-case one loads Vitest twice, and every suite fails with "failed to find the current suite". Even then, about 1 run in 20 fails a file at its first hook with "Vitest failed to find the runner". The cause isn't known; rerun once on that exact error. Any other failure is real.

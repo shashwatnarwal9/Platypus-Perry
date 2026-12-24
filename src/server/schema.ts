@@ -1,4 +1,4 @@
-// Section 7 tables. The first migration holds what the TMS client, ledger and feed reader need; later ones add columns.
+// The database tables. The first migration holds what the TMS client, ledger and feed reader need; later ones add columns.
 import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -50,7 +50,7 @@ export const conversations = pgTable(
     phase: text("phase").notNull().default("awaiting_customer"),
     control: text("control").notNull().default("bot"),
     controlVersion: integer("control_version").notNull().default(0),
-    controlBy: text("control_by"), // the desk agent holding control: two can't hold one conversation (section 12)
+    controlBy: text("control_by"), // the desk agent holding control: two can't hold one conversation
     language: text("language"),
     pendingProposal: jsonb("pending_proposal"),
     outcome: text("outcome"),
@@ -63,7 +63,7 @@ export const conversations = pgTable(
     nextActionAt: ts("next_action_at"), // the due job's alarm: reminder, then hand-off
     leaseOwner: text("lease_owner"), // the turn lease: one turn at a time per conversation
     leaseUntil: ts("lease_until"),
-    // UI §6: the Telegram chat this conversation continues in once the customer pressed Start there, and the last
+    // The Telegram chat this conversation continues in once the customer pressed Start there, and the last
     // message sent to it: the outbox job sends each later bot and desk message, in order. Columns, not ctx: a turn
     // writes ctx whole and would put an older count back.
     telegramChatId: text("telegram_chat_id"),
@@ -109,7 +109,7 @@ export const jobLeases = pgTable("job_leases", {
   until: ts("until").notNull(),
 });
 
-// The write ledger (section 8): one row per TMS write of one confirmed decision.
+// The write ledger: one row per TMS write of one confirmed decision.
 export const tmsOperations = pgTable(
   "tms_operations",
   {
@@ -204,7 +204,7 @@ export const tmsRate = pgTable(
   (t) => [primaryKey({ columns: [t.keyHash, t.minute] })],
 );
 
-// Section 11.2: who looked at what. Reveals, takeovers, hand-backs, the desk's messages and writes.
+// Who looked at what. Reveals, takeovers, hand-backs, the desk's messages and writes.
 export const auditLog = pgTable(
   "audit_log",
   {
@@ -218,7 +218,7 @@ export const auditLog = pgTable(
   (t) => [index().on(t.conversationId, t.at)],
 );
 
-// Section 13: a brand's config, per TMS account and the brand string the TMS sends. A brand without a row gets the
+// A brand's config, per TMS account and the brand string the TMS sends. A brand without a row gets the
 // defaults (core/brand.ts). Changes are in audit_log ("brand_config").
 export const brandConfigs = pgTable(
   "brand_configs",

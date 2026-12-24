@@ -1,5 +1,5 @@
-// UI §6 chat: bot, desk and customer bubbles, the English line under a customer message, date dividers, quick-reply
-// chips, the composer, and the desk banner. Our own design: no messenger app's name, logo or green (UI §8.9).
+// Chat: bot, desk and customer bubbles, the English line under a customer message, date dividers, quick-reply
+// chips, the composer, and the desk banner. Our own design: no messenger app's name, logo or green.
 import { SendHorizontal } from "lucide-react";
 import * as React from "react";
 import type { Lang } from "../../core/lang";
@@ -16,7 +16,7 @@ export interface Bubble {
 const LANG_ATTR: Record<Lang, string> = { en: "en", hinglish: "en", hi: "hi", ta: "ta" };
 const IST_DAY = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
 
-// customer: the customer's own page, so no console words ("Desk") and dates in their language (UI §9).
+// customer: the customer's own page, so no console words ("Desk") and dates in their language.
 export function ChatBubble({ m, lang, customer }: { m: Bubble; lang: Lang; customer?: boolean }) {
   const mine = m.author === "customer"; // the customer's side is on the right
   const script = /[\u0900-\u097F]/u.test(m.text) ? "hi" : /[\u0B80-\u0BFF]/u.test(m.text) ? "ta" : LANG_ATTR[lang];

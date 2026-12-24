@@ -1,6 +1,6 @@
 // T30: the metrics the console shows equal SQL on a seeded database. The figures below come from SQL written here,
 // apart from the code under test, and a few are worked out by hand too, so the SQL can't be wrong the same way.
-// Definitions: section 12's table. Go-live is the world's start; OUTREACH_MODE is fresh.
+// Definitions: DEFINITIONS in src/core/metrics.ts. Go-live is the world's start; OUTREACH_MODE is fresh.
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -81,7 +81,7 @@ beforeAll(async () => {
     { source: "live", reason: A, failed: 5, msgs: [["bot", 8], ["customer", 12], ["desk", 35]], desk: [["takeover", 30], ["handback", 50]], ops: [{ op: "reattempt", status: "done", min: 45, desk: true }] }, // booked by the desk
     { source: "live", reason: C, failed: 30, msgs: [["bot", 31], ["customer", 40], ["bot", 41]], ops: [{ op: "rto", status: "done", min: 100 }] }, // returned
     { source: "live", reason: B, failed: 12, msgs: [["bot", 13]], ops: [{ op: "payment-mode", status: "done", min: 20 }, { op: "rto", status: "reconciled", min: 60 }] }, // prepaid, then returned
-    { source: "live", reason: C, failed: 75, msgs: [["bot", 76], ["customer", 80], ["bot", 81]], ops: [{ op: "rto", status: "done", min: 90 }, { op: "reattempt", status: "done", min: 119 }] }, // returned, then undone by a re-attempt (§9.7 row 15): rescued
+    { source: "live", reason: C, failed: 75, msgs: [["bot", 76], ["customer", 80], ["bot", 81]], ops: [{ op: "rto", status: "done", min: 90 }, { op: "reattempt", status: "done", min: 119 }] }, // returned, then undone by a re-attempt: rescued
     { source: "live", reason: B, failed: -2 * 24 * 60, msgs: [["bot", 2], ["customer", 4], ["bot", 5]], ops: [{ op: "reattempt", status: "done", min: 6 }] }, // failed two days ago: not in the last 24 h
     { source: "live", reason: A, failed: 40, phase: "confirming", needsHuman: true, msgs: [["bot", 41], ["customer", 45], ["bot", 46]], ops: [{ op: "reattempt", status: "failed", min: 50 }] }, // the write failed
     { reason: C, failed: 50 }, // in the feed, not contacted yet

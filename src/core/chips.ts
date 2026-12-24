@@ -1,4 +1,4 @@
-// Section 12's web chat: its quick-reply chips. A chip sends ordinary
+// The web chat: its quick-reply chips. A chip sends ordinary
 // text, so it goes through the parser and the engine like typing. Each chip is in the conversation's language: an
 // English chip in a Tamil conversation would switch its replies to English.
 import type { Lang } from "./lang.js";
