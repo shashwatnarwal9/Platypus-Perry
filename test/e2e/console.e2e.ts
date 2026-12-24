@@ -469,6 +469,7 @@ test("Home: See walkthrough pops up on a first visit, and never on the way back,
   await expect(offer).toBeVisible();
   await expect(offer.getByRole("link", { name: /^See walkthrough/u })).toHaveAttribute("href", "https://youtu.be/V6dU0IYLNZE");
   await expect(offer.getByRole("link", { name: /^See walkthrough/u })).toBeFocused(); // Enter plays it
+  await expect(offer).not.toContainText("Six and a half minutes"); // just the title and the two buttons
   await fonts(page);
   await page.screenshot({ path: shot("home-walkthrough-offer") });
   expect(await axe(page, "home-walkthrough-offer")).toEqual([]);

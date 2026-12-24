@@ -8,7 +8,7 @@ import type { HomeView } from "../../core/view";
 import { CorkBoard, Logo, PinnedNote } from "../components/frames";
 import { ErrorState, Loading } from "../components/states";
 import { Button } from "../components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { api } from "../lib/api";
 import { MODES, type Mode, setMode, startOf, useMode } from "../lib/mode";
 import { entryPath, Link, lastUrl } from "../lib/router";
@@ -275,7 +275,6 @@ export function Home() {
           <DialogHeader>
             <p className="font-hand text-hand-sm text-red">new here?</p>
             <DialogTitle>See the walkthrough</DialogTitle>
-            <DialogDescription>Six and a half minutes on YouTube: what the app does, before you try it.</DialogDescription>
           </DialogHeader>
           <DialogFooter className="max-sm:flex-col-reverse">
             <DialogClose asChild>
