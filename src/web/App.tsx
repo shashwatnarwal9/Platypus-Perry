@@ -13,6 +13,7 @@ import { MODES, type Mode, modesFor, setMode, startOf, useMode } from "./lib/mod
 import { Link, match, usePath } from "./lib/router";
 import { CustomerChat } from "./pages/chat";
 import { Conversation } from "./pages/conversation";
+import { Customers } from "./pages/customers";
 import { Home } from "./pages/home";
 import { Live } from "./pages/live";
 import { Queue } from "./pages/queue";
@@ -65,6 +66,8 @@ function Console({ path }: { path: string }) {
               <OtherMode mode={mode} want={allowed[0] as Mode} />
             ) : conv ? (
               <Conversation id={conv.id as string} me={me.data} />
+            ) : path === "/customers" ? (
+              <Customers />
             ) : path === "/queue" ? (
               <Queue />
             ) : path === "/live" ? (
@@ -98,17 +101,15 @@ function OtherMode({ mode, want }: { mode: Mode; want: Mode }) {
   }, [want]);
   return (
     <div className="mx-auto flex max-w-[560px] flex-col items-center gap-4 py-16 text-center">
-      <h1 className="font-display text-display-lg">This page is for the {MODES[want].label}</h1>
+      <h1 className="font-display text-display-lg">This page is for {want === "customer" ? "customers" : `the ${MODES[want].label}`}</h1>
       <p className="text-muted">You're working as {mode === "customer" ? "a customer" : `the ${MODES[mode].label}`}, and each mode sees only its own pages.</p>
       <div className="flex flex-wrap justify-center gap-3">
         <Button variant="primary" onClick={() => setMode(want)}>
           Switch to {MODES[want].label}
         </Button>
-        {back && (
-          <Button asChild>
-            <Link to={back}>{mode === "customer" ? "Back to your chat" : `Back to ${MODES[mode].label}`}</Link>
-          </Button>
-        )}
+        <Button asChild>
+          <Link to={back}>{mode === "customer" ? "Back to Customers" : `Back to ${MODES[mode].label}`}</Link>
+        </Button>
       </div>
     </div>
   );

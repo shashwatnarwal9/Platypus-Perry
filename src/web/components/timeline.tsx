@@ -34,6 +34,10 @@ const optedOut = (d: Record<string, unknown>) =>
   d.source === "tms" ? (["TMS", "Opted out in the TMS"] as const) : d.source === "desk" ? (["Desk", "The desk opted the customer out"] as const) : (["Customer", "Customer opted out"] as const);
 
 // The live feed's line for one event (Live tracking, UI §7), in the timeline's words; null for what the feed leaves out.
+// Why a Telegram chat left a conversation (telegram_unlinked): the customer is on the web chat again.
+const LEFT: Record<string, string> = { moved: "the chat moved to another parcel", blocked: "blocked the bot", not_found: "Telegram doesn't know the chat" };
+const left = (d: Record<string, unknown>) => LEFT[String(d.reason)] ?? "unlinked";
+
 export function feedText(e: Pick<LiveFeedItem, "kind" | "detail" | "lang" | "op">): string | null {
   const d = e.detail;
   const name = OP_NAME[String(d.op)] ?? String(d.op);
@@ -62,6 +66,8 @@ export function feedText(e: Pick<LiveFeedItem, "kind" | "detail" | "lang" | "op"
       return "The TMS confirmed it later";
     case "telegram_linked":
       return "Customer continued on Telegram";
+    case "telegram_unlinked":
+      return `Customer left Telegram: ${left(d)}`;
   }
   return null;
 }
@@ -115,6 +121,9 @@ export function buildNotes(v: Pick<ConversationView, "failedAt" | "reason" | "re
         break;
       case "telegram_linked":
         notes.push({ id, at: e.at, tone: "customer", who: "Customer", title: "Continued on Telegram" });
+        break;
+      case "telegram_unlinked":
+        notes.push({ id, at: e.at, tone: "customer", who: "Customer", title: `Left Telegram: ${left(d)}` });
         break;
       case "desk_write":
         notes.push({ id, at: e.at, tone: "desk", who: "Desk", title: `Desk confirmed: ${((d.ops as string[] | undefined) ?? []).map((o) => OP_NAME[o] ?? o).join(", ")}` });

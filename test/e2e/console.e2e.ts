@@ -47,7 +47,7 @@ let addressIssues = 0;
 const booked = (awb: string) => w.mock.tenant(w.liveKey).shipments.get(awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").length ?? 0;
 
 test.beforeAll(async () => {
-  // A bot that answers getMe, so Try it shows its Telegram card (UI §6). Nothing here sends to Telegram.
+  // A bot that answers getMe, so the Customers page shows its Telegram card (UI §6). Nothing here sends to Telegram.
   const telegram = telegramClient("0:e2e", { fetch: (async () => Response.json({ ok: true, result: { username: "dellivery_ndr_rescue_bot" } })) as typeof fetch });
   await telegram.setup(null);
   w = await world({ at: "2026-12-21T05:00:10Z", ndrs: 14, llm, telegram }); // Monday 10:30 IST
@@ -109,10 +109,14 @@ async function axe(page: Page, name: string) {
   const r = await new AxeBuilder({ page }).analyze();
   return r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${name}: ${v.id} ×${v.nodes.length}: ${v.nodes.slice(0, 3).map((x) => x.target.join(" ")).join(" | ")}`);
 }
-// Nobody signs in (the user's ask, 24 Dec): each page is a desk of its own. Its mode, picked on Home and kept in
-// localStorage, is set here straight. The page's clock is the app's frozen clock, so ages agree with the flags.
+// Nobody signs in (the user's ask, 24 Dec): each page is a desk of its own. Its mode, picked on Home and kept per tab
+// (sessionStorage, with localStorage for a new tab), is set here straight. The page's clock is the app's frozen clock, so ages agree with the flags.
 type Mode = "customer" | "desk" | "ops";
-const setMode = (page: Page, mode: Mode) => page.evaluate((m) => localStorage.setItem("mode", m), mode);
+const setMode = (page: Page, mode: Mode) =>
+  page.evaluate((m) => {
+    localStorage.setItem("mode", m); // what a new tab starts in
+    sessionStorage.setItem("mode", m); // this tab's own
+  }, mode);
 async function asMode(page: Page, mode: Mode) {
   await page.clock.setFixedTime(w.now());
   await page.goto(`${base}/api/health`); // this origin, for its storage
@@ -275,7 +279,8 @@ const READY = {
   report: (p) => p.getByText("Built from stored records"),
   metrics: (p) => p.getByRole("heading", { name: "Rescues by hour" }),
   brands: (p) => p.locator('[data-preview="ta"]'),
-  try: (p) => p.getByRole("img", { name: "QR code: t.me/dellivery_ndr_rescue_bot" }), // the card comes with the conversation, after the opener
+  try: (p) => p.locator('[data-author="bot"]').first(),
+  customers: (p) => p.getByRole("img", { name: "QR code: t.me/dellivery_ndr_rescue_bot" }), // the card comes with the conversation, after the opener
   ui: (p) => p.getByRole("heading", { name: "Components" }),
   "other-mode": (p) => p.getByRole("button", { name: /^Switch to / }),
 } satisfies Record<string, (p: Page) => Locator>;
@@ -287,10 +292,7 @@ test("every console screen: screenshots at 1440 × 900, 1366 × 768 and phone wi
   await page.getByRole("button", { name: "Create a fresh sandbox NDR" }).click();
   await expect(page).toHaveURL(/\/try\?c=/);
   await expect(page.locator('[data-author="bot"]').first()).toBeVisible();
-  // UI §6: the same test on Telegram, from the QR or the link.
-  const tg = page.getByRole("region", { name: "Continue on Telegram" });
-  await expect(tg.getByRole("link", { name: "t.me/dellivery_ndr_rescue_bot", exact: true })).toHaveAttribute("href", /^https:\/\/t\.me\/dellivery_ndr_rescue_bot\?start=[0-9a-f]{64}$/u);
-  await expect(tg).toContainText("press Start in Telegram");
+  await expect(page.getByRole("region", { name: "Continue on Telegram" })).toHaveCount(0); // it moved to the Customers page (the user's ask, 24 Dec)
   // Each in its own mode; "other-mode" is the Ops head's Metrics opened as the Desk team.
   const screens: [keyof typeof READY, string, Mode][] = [
     ["queue", `${base}/queue`, "desk"],
@@ -300,6 +302,7 @@ test("every console screen: screenshots at 1440 × 900, 1366 × 768 and phone wi
     ["metrics", `${base}/metrics`, "ops"],
     ["brands", `${base}/brands`, "ops"],
     ["try", page.url(), "desk"],
+    ["customers", `${base}/customers?c=${main.id}`, "customer"],
     ["ui", `${base}/ui`, "desk"],
     ["other-mode", `${base}/metrics`, "desk"],
   ];
@@ -412,12 +415,9 @@ test("Home (UI §7, §10): the pilot's figures and nothing personal; the three w
   const modes = page.getByRole("region", { name: "Choose how you work" });
   await expect(modes.getByRole("heading", { level: 3 })).toHaveText(["Customers", "Desk team", "Ops head"]);
   await expect(page.getByRole("banner").getByRole("link", { name: "Choose a mode" })).toBeVisible(); // nothing picked yet
-  await modes.getByRole("button", { name: "Start as a customer" }).click();
-  await expect(page).toHaveURL(/\/chat\/[^/]+$/);
-  const chat = (await (await w.app.request(`/api/chat/${new URL(page.url()).pathname.split("/").at(-1)}`)).json()) as { demo: boolean; ui: { demo: string } };
-  expect(chat.demo).toBe(true);
-  await expect(page.getByText(chat.ui.demo)).toBeVisible(); // "Demo · test parcel", in the chat's language
-  await expect(page.locator('[data-author="bot"]').first()).toBeVisible();
+  await modes.getByRole("link", { name: "Start as a customer" }).click();
+  await expect(page).toHaveURL(`${base}/customers`);
+  await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Customers"]);
   await page.goto(`${base}/`);
   await page.getByRole("main").getByRole("link", { name: "Try it", exact: true }).click(); // the Desk team's page
   await expect(page).toHaveURL(/\/try$/);
@@ -604,34 +604,90 @@ test("modes: the Desk team and the Ops head each see only their pages; another m
   await ctx.close();
 });
 
-test("customer mode: Home starts the customer's chat; it and the tracking page carry Home; a console page offers only the switch", async ({ browser }) => {
+// The Customers page (the user's ask, 24 Dec): customer mode picks any customer in the queue and replies as them. It
+// all goes through the engine, so the desk's open conversation shows it with no reload, and the customer's own
+// tracking beside the chat moves as the booking lands. The Telegram card for that customer is there too.
+test("customer mode: pick a customer in the queue and reply as them; the desk sees it live; their tracking and Telegram beside; a test parcel; Home and the switch", async ({ browser }) => {
+  const n = w.mock.addNdr(w.liveKey, { reason_code: "CUSTOMER_NOT_REACHABLE", customer: { name: "Zoya Picked", phone: "9000055555", preferred_language: "en" } });
+  await poll({ db: w.db, tms: w.engine.tms(w.live), tenantId: w.live.id, now: w.now });
+  const s = await startConversation(w.engine, w.live, n.awb, "live"); // the bot has written to Zoya
+  if (!s.ok) throw new Error(`start failed: ${s.status}`);
+  const id = s.conversationId;
   const problems: string[] = [];
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   await page.goto(`${base}/`);
-  await page.getByRole("button", { name: "Start as a customer" }).click();
-  await expect(page).toHaveURL(/\/chat\/[^/]+$/);
-  const chatUrl = page.url();
-  await expect(page.locator('[data-author="bot"]').first()).toBeVisible();
-  await fonts(page);
-  await page.screenshot({ path: shot("chat-customer-mode-phone"), fullPage: true });
-  problems.push(...(await axe(page, "chat-customer-mode")));
-  await page.getByRole("link", { name: "Home" }).click();
+  await page.getByRole("region", { name: "Choose how you work" }).getByRole("link", { name: "Start as a customer" }).click();
+  await expect(page).toHaveURL(`${base}/customers`);
+  await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Customers"]);
+  const picker = page.getByRole("region", { name: "Customers in the queue" });
+  await expect(picker.getByRole("link", { name: new RegExp(main.awb) })).toBeVisible();
+  await picker.getByRole("searchbox", { name: "Find a customer" }).fill("zoya");
+  await expect(picker.getByRole("link")).toHaveCount(1);
+  await picker.getByRole("link", { name: new RegExp(n.awb) }).click();
+  await expect(page).toHaveURL(`${base}/customers?c=${id}`);
+  await expect(picker.getByRole("link", { name: new RegExp(n.awb) })).toHaveAttribute("aria-current", "true");
+
+  // The desk has her conversation open in another tab of the same browser: each tab keeps its own mode.
+  const desk = await ctx.newPage();
+  await asMode(desk, "desk");
+  await desk.goto(`${base}/c/${id}`);
+  await expect(desk.getByRole("heading", { name: "Shipment" })).toBeVisible();
+
+  // Reply as her, in the phone: the desk's chat and timeline show it, and her tracking moves as the booking lands.
+  const phone = page.getByRole("region", { name: "The customer's chat" });
+  await expect(phone.locator('[data-author="bot"]').first()).toBeVisible();
+  const say = async (text: string) => {
+    await phone.getByRole("textbox").fill(text);
+    await phone.getByRole("textbox").press("Enter");
+    await expect(phone.locator('[data-author="customer"]').last()).toContainText(text);
+    await expect(phone.locator("[data-author]").last()).toHaveAttribute("data-author", "bot"); // the send's answer carries the bot's reply
+  };
+  await say("tomorrow evening please");
+  await expect(desk.locator('[data-author="customer"]').last()).toContainText("tomorrow evening please");
+  await expect(desk.getByRole("list", { name: "Timeline" })).toContainText("Customer replied");
+  await say("yes");
+  await expect(desk.getByRole("list", { name: "Timeline" })).toContainText("Customer said yes");
+  const token = chatToken(id);
+  const track = (await (await w.app.request(`/api/track/${token}`)).json()) as { ui: { title: string }; steps: { key: string; state: string; detail?: string | null }[] };
+  const tms = track.steps.find((x) => x.key === "tms");
+  expect(tms?.state).toBe("done");
+  await expect(page.getByRole("region", { name: track.ui.title })).toContainText(tms?.detail ?? "no detail");
+  expect(booked(n.awb)).toBe(1);
+  // UI §6: the same customer on Telegram, from the QR or the link.
+  const tg = page.getByRole("region", { name: "Continue on Telegram" });
+  await expect(tg.getByRole("link", { name: "t.me/dellivery_ndr_rescue_bot", exact: true })).toHaveAttribute("href", /^https:\/\/t\.me\/dellivery_ndr_rescue_bot\?start=[0-9a-f]{64}$/u);
+  await expect(tg).toContainText("press Start in Telegram");
+  problems.push(...(await axe(page, "customers")));
+  await desk.close();
+
+  // A fresh test parcel, for when nobody in the queue suits.
+  await picker.getByRole("button", { name: "Make a test parcel" }).click();
+  await expect(page).not.toHaveURL(`${base}/customers?c=${id}`);
+  await expect(page).toHaveURL(/\/customers\?c=[0-9a-f-]{36}$/u);
+  const made = new URL(page.url()).searchParams.get("c") as string;
+  const chat = (await (await w.app.request(`/api/chat/${chatToken(made)}`)).json()) as { demo: boolean; ui: { demo: string } };
+  expect(chat.demo).toBe(true);
+  await expect(phone.getByText(chat.ui.demo)).toBeVisible(); // "Demo · test parcel", in the chat's language
+
+  // Home, and back to the same customer.
+  await consoleNav(page).getByRole("link", { name: "Home" }).click();
   await expect(page).toHaveURL(`${base}/`);
   await page.getByRole("banner").getByRole("link", { name: "Continue as Customer" }).click();
-  await expect(page).toHaveURL(chatUrl); // the same chat, not another test parcel
+  await expect(page).toHaveURL(`${base}/customers?c=${made}`);
 
   await page.goto(`${base}/track/${chatToken(bookedId)}`);
   await expect(page.getByRole("link", { name: "Home" })).toBeVisible();
 
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${base}/queue`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page is for the Desk team");
   await expect(page.locator("tbody tr[data-row]")).toHaveCount(0);
-  await expect(consoleNav(page).getByRole("link")).toHaveText(["Home"]);
+  await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Customers"]);
   problems.push(...(await axe(page, "other-mode-customer")));
   expect.soft(await sideways(page), "the switch scrolls sideways at phone width").toEqual([]);
-  await page.getByRole("link", { name: "Back to your chat" }).click();
-  await expect(page).toHaveURL(chatUrl);
+  await page.getByRole("link", { name: "Back to Customers" }).click();
+  await expect(page).toHaveURL(`${base}/customers?c=${made}`);
   await ctx.close();
   expect(problems).toEqual([]);
 });

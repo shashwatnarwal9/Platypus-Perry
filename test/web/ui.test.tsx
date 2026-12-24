@@ -11,7 +11,7 @@ import { changeLines, previews } from "../../src/web/pages/brands";
 import { DeskActions } from "../../src/web/pages/conversation";
 import { nextNote } from "../../src/web/pages/live";
 import { summary } from "../../src/web/pages/report";
-import { TelegramCard } from "../../src/web/pages/try";
+import { TelegramCard } from "../../src/web/pages/customers";
 import { at, ev, msg, op, view } from "../helpers/view.js";
 
 const written = (replayed: boolean) =>
@@ -62,7 +62,7 @@ describe("the timeline is the shipment's (section 1)", () => {
   });
 });
 
-describe("Telegram on Try it and on the timeline (UI §6)", () => {
+describe("Telegram on the Customers page and on the timeline (UI §6)", () => {
   const link = `https://t.me/dellivery_test_bot?start=${"ab".repeat(32)}`;
   it("the card: a QR of the start link, the bot's address and the demo line; then that the chat is linked", () => {
     const html = renderToStaticMarkup(<TelegramCard t={{ link, linked: false }} />);
@@ -78,6 +78,12 @@ describe("Telegram on Try it and on the timeline (UI §6)", () => {
   });
   it("the timeline shows the customer moving to Telegram", () => {
     expect(buildNotes(view({ timeline: [ev(1, "telegram_linked", 5)] })).find((n) => n.id === "1")).toMatchObject({ tone: "customer", who: "Customer", title: "Continued on Telegram" });
+  });
+  it("and leaving it: the chat moved to another parcel, the customer blocked the bot, or Telegram lost the chat", () => {
+    const title = (reason: string) => buildNotes(view({ timeline: [ev(1, "telegram_unlinked", 5, { reason })] })).find((n) => n.id === "1");
+    expect(title("moved")).toMatchObject({ tone: "customer", who: "Customer", title: "Left Telegram: the chat moved to another parcel" });
+    expect(title("blocked")).toMatchObject({ tone: "customer", who: "Customer", title: "Left Telegram: blocked the bot" });
+    expect(title("not_found")).toMatchObject({ tone: "customer", who: "Customer", title: "Left Telegram: Telegram doesn't know the chat" });
   });
 });
 
@@ -188,6 +194,7 @@ describe("Live tracking (UI §6's list tracker; UI §7)", () => {
     expect(feedText(item("needs_human", { reason: "discount_request" }))).toBe("Handed to the desk: discount request");
     expect(feedText(item("opted_out", { source: "customer" }))).toBe("Customer opted out");
     expect(feedText(item("telegram_linked", {}))).toBe("Customer continued on Telegram");
+    expect(feedText(item("telegram_unlinked", { reason: "blocked" }))).toBe("Customer left Telegram: blocked the bot");
   });
 
   it("the Next note says what each shipment waits for", () => {

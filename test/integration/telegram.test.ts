@@ -52,6 +52,9 @@ const linkedChat = async (id: string) => (await w.db.select({ chat: conversation
 type Desk = Awaited<ReturnType<World["desk"]>>;
 const tryIt = async (desk: Desk) => (await desk.post("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "hinglish" })).body.id as string;
 const codeOf = async (desk: Desk, id: string) => ((await desk.get(`/api/console/conversations/${id}`)).body.telegram.link as string).split("start=")[1];
+// The timeline says when a chat leaves a conversation, which also tells the console (its channel goes back to web).
+const unlinked = async (desk: Desk, id: string) =>
+  ((await desk.get(`/api/console/conversations/${id}`)).body.timeline as { kind: string; detail: unknown }[]).filter((e) => e.kind === "telegram_unlinked").map((e) => e.detail);
 async function linked(desk: Desk, chat: number) {
   const id = await tryIt(desk);
   expect((await hook(update(chat, `/start ${await codeOf(desk, id)}`))).status).toBe(200);
@@ -141,6 +144,8 @@ describe("Telegram", () => {
     const a = await linked(desk, 5551004);
     const b = await linked(desk, 5551004);
     expect(await linkedChat(a)).toBeNull();
+    expect(await unlinked(desk, a)).toEqual([{ reason: "moved" }]);
+    expect(await unlinked(desk, b)).toEqual([]);
     await hook(update(5551004, "kal subah"));
     await vi.waitFor(async () => expect((await thread(b)).map((m) => m.author)).toEqual(["bot", "customer", "bot"]), { timeout: 5_000 }); // kal subah and its answer
     expect((await thread(a)).some((m) => m.author === "customer")).toBe(false);
@@ -165,6 +170,7 @@ describe("Telegram", () => {
     expect(await linkedChat(id)).toBeNull();
     const v = (await desk.get(`/api/console/conversations/${id}`)).body;
     expect([v.channel, v.telegram.linked]).toEqual(["web", false]);
+    expect(await unlinked(desk, id)).toEqual([{ reason: "blocked" }]);
     expect((await w.app.request(`/api/chat/${v.token}`)).status).toBe(200);
   });
 
@@ -177,6 +183,8 @@ describe("Telegram", () => {
     await deliver(w.engine, tg.client);
     expect(await linkedChat(gone)).toBeNull();
     expect(await linkedChat(kept)).toBe("5551008");
+    expect(await unlinked(desk, gone)).toEqual([{ reason: "not_found" }]);
+    expect(await unlinked(desk, kept)).toEqual([]);
     const mark = tg.calls.length;
     await deliver(w.engine, tg.client);
     expect(tg.sentSince(mark, 5551007)).toEqual([]);

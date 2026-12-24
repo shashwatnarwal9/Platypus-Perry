@@ -8,9 +8,9 @@ import type { HomeView } from "../../core/view";
 import { CorkBoard, Logo, PinnedNote } from "../components/frames";
 import { ErrorState, Loading } from "../components/states";
 import { Button } from "../components/ui/button";
-import { api, errorText } from "../lib/api";
-import { MODES, type Mode, setCustomerChat, setMode, startOf, useMode } from "../lib/mode";
-import { Link, lastUrl, navigate } from "../lib/router";
+import { api } from "../lib/api";
+import { MODES, type Mode, setMode, startOf, useMode } from "../lib/mode";
+import { Link, lastUrl } from "../lib/router";
 import { cn } from "../lib/utils";
 
 const REPO = "https://github.com/shashwatnarwal9/platypus-perry";
@@ -40,19 +40,6 @@ export function Home() {
     document.title = "Dellivery NDR Rescue";
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView(); // the top bar's mode link
   }, []);
-  // A customer gets a fresh test parcel's chat, kept so that coming back as the customer opens the same one.
-  const [chat, setChat] = React.useState<{ busy: boolean; error?: string }>({ busy: false });
-  const startCustomer = async () => {
-    setChat({ busy: true });
-    try {
-      const { token } = await api<{ token: string }>("/api/console/try", { reason: "CUSTOMER_NOT_REACHABLE", language: "hinglish" });
-      setCustomerChat(token);
-      setMode("customer");
-      navigate(`/chat/${token}`);
-    } catch (e) {
-      setChat({ busy: false, error: errorText(e) });
-    }
-  };
   return (
     <div className="min-h-screen">
       <header className="border-b-2 border-ink">
@@ -133,15 +120,10 @@ export function Home() {
           </div>
           <ul className="grid gap-6 md:grid-cols-3">
             <RoleCard no={1} title="Customers" strip="bg-red" current={mode === "customer"}>
-              <p>Reply in your own words. Follow your parcel to the door.</p>
-              <Button variant="link" className="self-start px-0" onClick={startCustomer} disabled={chat.busy}>
-                {chat.busy ? "Making a test parcel" : "Start as a customer"} <span aria-hidden>→</span>
-              </Button>
-              {chat.error && (
-                <p role="alert" className="text-body-sm text-red">
-                  {chat.error}
-                </p>
-              )}
+              <p>Be any customer in the queue: reply in their words, on the web or on Telegram, and follow the parcel to the door.</p>
+              <Enter mode="customer" to={lastUrl("/customers")}>
+                Start as a customer
+              </Enter>
             </RoleCard>
             <RoleCard no={2} title="Desk team" strip="bg-green" current={mode === "desk"}>
               <p>Every conversation on one screen. Take over in one click.</p>

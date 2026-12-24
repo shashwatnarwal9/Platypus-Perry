@@ -80,17 +80,19 @@ export async function onUpdate(d: EngineDeps, tg: Pick<Telegram, "call">, update
 }
 
 // One conversation per chat: a later Start moves the chat there. The latest bot or desk message goes again, so the
-// customer sees what they are answering. The timeline says so, which also tells the console.
+// customer sees what they are answering. Both timelines say so, which also tells the console: the one the chat left
+// is on the web again.
 async function link(d: EngineDeps, id: string, chat: string): Promise<boolean> {
   const [last] = await d.db
     .select({ seq: sql<number>`coalesce(max(${messages.seq}), 0)` })
     .from(messages)
     .where(and(eq(messages.conversationId, id), inArray(messages.author, ["bot", "desk"])));
   const after = Math.max(0, Number(last?.seq ?? 0) - 1);
-  const [conv] = await d.db.transaction(async (tx) => {
-    await tx.update(conversations).set({ telegramChatId: null }).where(and(eq(conversations.telegramChatId, chat), ne(conversations.id, id)));
-    return tx.update(conversations).set({ telegramChatId: chat, telegramSentSeq: after }).where(eq(conversations.id, id)).returning();
-  });
+  const [left, [conv]] = await d.db.transaction(async (tx) => [
+    await tx.update(conversations).set({ telegramChatId: null }).where(and(eq(conversations.telegramChatId, chat), ne(conversations.id, id))).returning(),
+    await tx.update(conversations).set({ telegramChatId: chat, telegramSentSeq: after }).where(eq(conversations.id, id)).returning(),
+  ]);
+  for (const c of left) await event(d, c, "telegram_unlinked", { reason: "moved" });
   if (!conv) return false;
   await event(d, conv, "telegram_linked", {});
   return true;
@@ -98,7 +100,8 @@ async function link(d: EngineDeps, id: string, chat: string): Promise<boolean> {
 
 // The outbox (the "telegram" job, every 2 s, on one Machine at a time under its lease). A failed send waits for the
 // next run. A 403 (the customer blocked the bot) or a 400 (a chat Telegram doesn't know) unlinks the chat, so it
-// isn't tried every 2 s for ever; the web link still works. A 401 is our token, not the chat: nothing is unlinked.
+// isn't tried every 2 s for ever, and the timeline says why; the web link still works. A 401 is our token, not the
+// chat: nothing is unlinked.
 // ponytail: a crash between a send and its count sends that message once more; Telegram has no idempotency key.
 export async function deliver(d: { db: Db; now: () => Date }, tg: Pick<Telegram, "call">) {
   const due = await d.db
@@ -116,7 +119,14 @@ export async function deliver(d: { db: Db; now: () => Date }, tg: Pick<Telegram,
     if (!r.ok) {
       stuck.add(m.id);
       log("telegram_send_failed", { conversation_id: m.id, status: r.status });
-      if (r.status === 400 || r.status === 403) await d.db.update(conversations).set({ telegramChatId: null }).where(eq(conversations.id, m.id));
+      if (r.status === 400 || r.status === 403) {
+        const [gone] = await d.db
+          .update(conversations)
+          .set({ telegramChatId: null })
+          .where(and(eq(conversations.id, m.id), eq(conversations.telegramChatId, m.chat ?? ""))) // a chat that moved here meanwhile stays
+          .returning();
+        if (gone) await event(d, gone, "telegram_unlinked", { reason: r.status === 403 ? "blocked" : "not_found" });
+      }
       if (r.status === 429) break; // Telegram's flood limit: the next run goes on
       continue;
     }
