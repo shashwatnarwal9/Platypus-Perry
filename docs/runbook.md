@@ -9,7 +9,7 @@ Where to look first:
 
 ## What runs where
 
-One Fly Machine runs the HTTP routes and the six jobs, with all state in Postgres. Each box below names the section to read when it fails. The full set of diagrams is in [architecture](architecture.md).
+One Fly Machine runs the HTTP routes and the six jobs, with all state in Postgres. Each box below names the section to read when it fails. The full set of diagrams is in [architecture](../ARCHITECTURE.md).
 
 ```mermaid
 flowchart LR

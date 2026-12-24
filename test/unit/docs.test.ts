@@ -1,12 +1,12 @@
-// Every path, link and npm script the README and the docs name must exist, so a reader who follows one lands
-// somewhere. Git-ignored local files (data/, .env) aren't checked: they don't exist in a fresh clone.
+// Every path, link and npm script the README, ARCHITECTURE.md and the docs name must exist, so a reader who follows
+// one lands somewhere. Git-ignored local files (data/, .env) aren't checked: they don't exist in a fresh clone.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const files = ["README.md", ...readdirSync(join(root, "docs")).filter((f) => f.endsWith(".md")).map((f) => `docs/${f}`)];
+const files = ["README.md", "ARCHITECTURE.md", ...readdirSync(join(root, "docs")).filter((f) => f.endsWith(".md")).map((f) => `docs/${f}`)];
 const scripts = Object.keys(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts);
 const REPO_PATH = /^(?:src|test|scripts|docs|drizzle|\.github)\/[\w./-]+$|^(?:fly\.toml|Dockerfile|package\.json|\.env\.example)$/u;
 

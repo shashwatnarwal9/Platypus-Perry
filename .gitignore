@@ -10,9 +10,11 @@ test-results/
 playwright-report/
 .cache/
 
-# Local notes and tool state: the docs live in docs/, and top-level dot-folders other than .github/ stay local.
+# Local notes and tool state: the docs live in docs/ (README and ARCHITECTURE at the top), and top-level dot-folders
+# other than .github/ stay local.
 /*.md
 !/README.md
+!/ARCHITECTURE.md
 /.*/
 !/.github/
 

@@ -1,6 +1,6 @@
 # Architecture
 
-How Dellivery NDR Rescue fits together, drawn from the code. The first diagram shows the whole system on one page. Each section after it zooms into one part and names the file that does the work, so you can check any box against the code. GitHub draws the diagrams from the Mermaid source in this file. Why each part has the shape it has, and what that cost, is in [decisions](decisions.md). This file describes what was built.
+How Dellivery NDR Rescue fits together, drawn from the code. The first diagram shows the whole system on one page. Each section after it zooms into one part and names the file that does the work, so you can check any box against the code. GitHub draws the diagrams from the Mermaid source in this file. The main trade-offs are in a table at the end, and each is argued in full in [decisions](docs/decisions.md).
 
 - [The system on one page](#the-system-on-one-page)
 - [Code layers](#code-layers)
@@ -19,6 +19,7 @@ How Dellivery NDR Rescue fits together, drawn from the code. The first diagram s
 - [Migrations](#migrations)
 - [Settings that change the shape](#settings-that-change-the-shape)
 - [How it's tested](#how-its-tested)
+- [Trade-offs](#trade-offs)
 
 ## The system on one page
 
@@ -119,7 +120,7 @@ The arrows point one way:
 |---|---|
 | `src/core/parse.ts` | The rules parser: a message into intents, a day, a slot, an address and a pincode, in the same shape the model returns |
 | `src/core/mask.ts` | Masking before the model: phones, emails, UPI ids, digit runs, the customer's name, address and pincode |
-| `src/core/policy.ts` | The [conversation rules](conversation-rules.md) as code: state, meaning and clock in; what to say and what to write out |
+| `src/core/policy.ts` | The [conversation rules](docs/conversation-rules.md) as code: state, meaning and clock in; what to say and what to write out |
 | `src/core/templates.ts` | Every word the bot sends, in English, Hindi, Hinglish and Tamil, and the promise guard |
 | `src/core/slots.ts` | IST dates and slots: today to 3 days ahead, not Sunday, slot not over |
 | `src/core/lang.ts` | Which language a message is in, and which one to answer in |
@@ -525,7 +526,7 @@ Every takeover and hand-back adds one to `control_version`. A turn notes the ver
 
 ## Finding NDRs and reaching customers
 
-The TMS feed is paged, and the pages move. New NDRs are added to the last page, and closed ones shift the later items towards page 1. So reading forwards skips NDRs ([TMS contract](tms-contract.md#reads)). The poll reads from the last page back.
+The TMS feed is paged, and the pages move. New NDRs are added to the last page, and closed ones shift the later items towards page 1. So reading forwards skips NDRs ([TMS contract](docs/tms-contract.md#reads)). The poll reads from the last page back.
 
 ```mermaid
 flowchart LR
@@ -763,7 +764,7 @@ flowchart TB
 
 The TMS, Telegram and Twilio call back through the same proxy, on their webhooks. The proxy checks `GET /healthz` every 15 s. Fly secrets hold the database URL, the encryption key and the TMS, model, Telegram and Twilio keys. The release command applies the migrations before traffic moves to a new Machine.
 
-- **One Machine on purpose.** One poller means two copies never race to message the same customer, and the bill stays near $9 a month. The design is still safe on two Machines: jobs and turns take leases, the budgets are counted in Postgres, keys are stored before the POST, and the live updates go through Postgres. The [runbook](runbook.md#add-a-second-machine) has the steps.
+- **One Machine on purpose.** One poller means two copies never race to message the same customer, and the bill stays near $9 a month. The design is still safe on two Machines: jobs and turns take leases, the budgets are counted in Postgres, keys are stored before the POST, and the live updates go through Postgres. The [runbook](docs/runbook.md#add-a-second-machine) has the steps.
 - **`auto_stop_machines = "off"`**: the jobs must keep running when nobody is browsing.
 - **The image** is built on Fly's builders from the two-stage `Dockerfile`. The first stage runs `npm ci` and the build. The second copies the build, the production `node_modules`, the migrations and the sample conversations onto `node:24-slim`. Node is the entry point, not npm, so SIGTERM reaches the process.
 
@@ -809,7 +810,7 @@ The release command applies them in order before traffic moves. Each was added w
 
 ## Settings that change the shape
 
-The full list is in the [runbook](runbook.md#every-setting). These are the settings that turn whole parts on or off:
+The full list is in the [runbook](docs/runbook.md#every-setting). These are the settings that turn whole parts on or off:
 
 | Setting | Without it | With it |
 |---|---|---|
@@ -833,6 +834,25 @@ Each layer has its own tests. Only the live contract run and the model's eval ne
 | Integration | The real app against a mock TMS that can fail reads, hang, or commit a write and then lose its response | `test/integration`, `test/mock-tms/server.ts` |
 | Contract | The TMS calls we rely on, against the mock, or against the live sandbox with `-- --live` | `test/contract/tms.contract.test.ts`, `npm run test:contract` |
 | Browser | The pages, driven by Playwright; each file starts its own app | `test/e2e`, `npm run test:e2e` |
-| Eval | The hard sets, scored for gold and unsafe | `test/eval/run.ts`, `npm run eval`, results in [the eval report](eval-report.md) |
+| Eval | The hard sets, scored for gold and unsafe | `test/eval/run.ts`, `npm run eval`, results in [the eval report](docs/eval-report.md) |
 
 `npm run verify` runs lint, both typechecks, every Vitest suite, the build and the browser tests. `test/integration/outreach.test.ts` runs two app processes on one database to show that two Machines don't double-send.
+
+## Trade-offs
+
+Each choice bought something and cost something. The full reasoning, and the day each was made, is in [decisions](docs/decisions.md).
+
+| Choice | What it buys | What it costs |
+|---|---|---|
+| One Machine, all state in Postgres | One poller, so two copies never race to message a customer. A restart, a second process and a rollback all see the same truth. About $9 a month | A deploy or a host failure pauses polling, reminders and the chat until the Machine is back. Nothing is lost, and the design is still safe on two Machines |
+| Migrations only add | The previous image still runs on the new schema, so a rollback is just the old image | Nothing ever drops a column. Cleanup is a later, deliberate migration |
+| One idempotency key per confirmed decision, stored before the first call; after a lost response, send again with it | A lost response, a retry or a restart still makes one TMS write | Every write needs its ledger row first, so the ledger has to be right. When the retries run out, the customer hears "We're saving this now" and the due job finishes the write |
+| One rate limiter in Postgres, in tiers | Openers stop at 20 calls a minute and background reads at 12, so customer turns always have calls left | Background work slows down whenever customers are busy |
+| Rules first; the model only reads, and code decides | Fast replies, fewer customers' words sent to a third party, and a model that can't book anything | Some customers get one more question. With the model out, the rules decide alone what to read back |
+| Mask before the model | Phones and pincodes never reach it, and addresses are masked whenever a message reads as one | A rare name can still get through (the README's known limits) |
+| Nothing written without a yes to a read-back | No write the customer didn't confirm | Every booking takes at least two messages from the customer |
+| Web chat and Telegram, not WhatsApp | No template approval to wait for | The customer has to open a link |
+| No sign-in, three modes | People evaluating the pilot need no password | Anyone with the link can act on the sandbox tenant. Every action is in the audit log, and a rollout adds Dellivery's own sign-on |
+| Keypad-only calls | The chat's own write path and yes rule, and a key can't be misheard | On the Twilio trial, only verified numbers ring |
+| "Resolved" means the NDR closed in the TMS | The metrics don't flatter the bot | A customer who fixed an address but never picked a day shows as unresolved |
+| Tests on PGlite and a mock TMS | `npm ci && npm run verify` works on a fresh clone with no account | The mock can drift from the TMS. One contract suite runs against both, and `npm run probe` re-measures the TMS |

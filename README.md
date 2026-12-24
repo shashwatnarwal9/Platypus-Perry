@@ -6,6 +6,8 @@ This service reaches the rest. Within minutes of a failed attempt it messages th
 
 **Live:** `https://dellivery-ndr-rescue.fly.dev`, one Machine in Singapore. Nobody signs in: Home asks how you work, as a customer, the desk team or the ops head.
 
+**Test logins:** none needed. The console has no sign-in, so an incognito window works, and every page also opens straight from its link (`/customers`, `/queue`, `/metrics`). The eval hooks take a sandbox TMS key in the request ([below](#the-eval-hooks)).
+
 ## Demo, in five minutes
 
 1. **Open Home and choose Start as a customer.** Each mode shows only its own pages, and Home is the first tab everywhere, to switch.
@@ -52,7 +54,7 @@ flowchart LR
 - **The desk stays in charge.** A live queue, the Why panel behind every write, takeover, metrics and per-brand settings. Every action is in the audit log under the visitor's desk name (like *Desk 3FA2*). The report shows the customer's name, phone and address; the queue masks them until **Reveal**, and each look is logged.
 - **Built with** Node 24, TypeScript, Hono and postgres.js on Postgres, React, Vite and Tailwind for the console. `src/core` is the logic with no I/O, `src/server` the app and its jobs, `src/web` the pages, `test/` every suite and the mock TMS, `scripts/` the checks against live services.
 
-Each part is drawn in more detail in [`docs/architecture.md`](docs/architecture.md): the code's layers, the data model, one customer turn, one write and its states, the jobs, the call and the deployment.
+Each part is drawn in more detail in [`ARCHITECTURE.md`](ARCHITECTURE.md): the code's layers, the data model, one customer turn, one write and its states, the jobs, the call and the deployment, with the trade-offs at the end.
 
 ## What I measured
 
@@ -67,24 +69,24 @@ Each part is drawn in more detail in [`docs/architecture.md`](docs/architecture.
 
 - **On the public URL** (24 Dec): `smoke`, 12 conversations in four languages each checked in the live TMS, passed 12 of 12 with hook latency p50 279 ms. A turn forced to wait out a TMS 429 answered valid JSON after 48.6 s, with one booking.
 - **₹ per rescue.** Metrics divides the cost (LLM, messages, desk time) by rescued shipments, next to the ₹10 target and an RTO's ₹150 to ₹200. The free key costs ₹0, so it also shows the cost at a paid price from logged tokens (`src/core/metrics.ts`).
-- **Tests.** 653 tests in 39 files and 24 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
+- **Tests.** 655 tests in 39 files and 24 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
 
-## Where to look
+## Feature status, and where to look
 
-| Area | Code, pages and tests |
-|---|---|
-| Conversation agent | Rules reader `src/core/parse.ts`, model reader `src/server/llm.ts`, policy `src/core/policy.ts` (the [conversation rules](docs/conversation-rules.md) as code), templates `src/core/templates.ts`, the turn in `src/server/engine.ts`. Tests: `test/integration/agent.test.ts`, `test/integration/samples.test.ts`, the hard set `test/eval/hard.ts` |
-| TMS integration | `src/server/tms.ts` (retries, `Retry-After`, deadlines), `src/server/rate.ts` (one rate limiter in Postgres), `src/server/feed.ts` (paging that survives appends and shifts, webhook, sweep). `test/integration/tms-client.test.ts`, `test/integration/feed.test.ts`, `test/contract/tms.contract.test.ts`, `docs/tms-contract.md` |
-| Write-back | `src/server/ledger.ts`: one key per decision, replay detection, reconciliation. `runDue` in `src/server/engine.ts` finishes a pending write with its stored key. `test/integration/ledger.test.ts`, the chaos eval (`npm run eval -- chaos`) |
-| Ops console | `/customers`, `/queue`, `/calls`, `/live`, `/c/:id`, `/metrics`, `/brands` (`src/web/pages/`); API `src/server/console.ts`. `test/integration/console.test.ts` (takeover mid-turn), `test/integration/metrics.test.ts` (figures equal SQL), `test/e2e/console.e2e.ts` |
-| Engineering | `docs/runbook.md`, `docs/decisions.md`, `.github/workflows/ci.yml`, `fly.toml`, `Dockerfile`, `src/server/main.ts` (jobs, health, graceful shutdown) |
-| Discovery | `docs/discovery.md`, held to 900 words by `test/unit/discovery.test.ts` |
-| Safety | Masking `src/core/mask.ts`, the promise guard `promiseGuard` in `src/core/templates.ts`, exact STOP in `src/core/parse.ts`, log redaction `src/server/log.ts`. `test/unit/mask.test.ts`, `test/unit/templates.test.ts`, `test/integration/logs.test.ts` |
-| Bonus: a voice call for non-responders (Ring Rescue) | `src/server/calls.ts`, the Twilio adapter `src/server/voice.ts`, the page `src/web/pages/ring-rescue.tsx`. `test/integration/calls.test.ts`, `test/e2e/calls.e2e.ts`. Demo step 6 |
-| Bonus: pincode check | Checked before any address is proposed, in `src/server/engine.ts`, cached for 24 hours in `src/server/tms.ts`. Demo step 3 |
-| Bonus: Hindi and Tamil script | Every template in Devanagari and Tamil script (`src/core/templates.ts`, all listed in `docs/templates-review.md`); the reply follows the customer's script (`src/core/lang.ts`). Demo step 2 |
-| Eval harness and ₹ per rescue (G1) | `npm run eval`, `test/eval/`, `docs/eval-report.md`; cost per rescue in `src/core/metrics.ts` |
-| Config per brand (G2) | `/brands`, `src/core/brand.ts`, `src/server/brands.ts`, enforced in `src/core/policy.ts`. `test/integration/brands.test.ts` |
+| Area | Status | Code, pages and tests |
+|---|---|---|
+| Conversation agent | Live | Rules reader `src/core/parse.ts`, model reader `src/server/llm.ts`, policy `src/core/policy.ts` (the [conversation rules](docs/conversation-rules.md) as code), templates `src/core/templates.ts`, the turn in `src/server/engine.ts`. Tests: `test/integration/agent.test.ts`, `test/integration/samples.test.ts`, the hard set `test/eval/hard.ts` |
+| TMS integration | Live | `src/server/tms.ts` (retries, `Retry-After`, deadlines), `src/server/rate.ts` (one rate limiter in Postgres), `src/server/feed.ts` (paging that survives appends and shifts, webhook, sweep). `test/integration/tms-client.test.ts`, `test/integration/feed.test.ts`, `test/contract/tms.contract.test.ts`, `docs/tms-contract.md` |
+| Write-back | Live | `src/server/ledger.ts`: one key per decision, replay detection, reconciliation. `runDue` in `src/server/engine.ts` finishes a pending write with its stored key. `test/integration/ledger.test.ts`, the chaos eval (`npm run eval -- chaos`) |
+| Ops console | Live | `/customers`, `/queue`, `/calls`, `/live`, `/c/:id`, `/metrics`, `/brands` (`src/web/pages/`); API `src/server/console.ts`. `test/integration/console.test.ts` (takeover mid-turn), `test/integration/metrics.test.ts` (figures equal SQL), `test/e2e/console.e2e.ts` |
+| Engineering | Live on Fly; CI on every push | `docs/runbook.md`, `docs/decisions.md`, `.github/workflows/ci.yml`, `fly.toml`, `Dockerfile`, `src/server/main.ts` (jobs, health, graceful shutdown) |
+| Discovery | Done | `docs/discovery.md`, held to 900 words by `test/unit/discovery.test.ts` |
+| Safety | Live; masking has one known limit (below) | Masking `src/core/mask.ts`, the promise guard `promiseGuard` in `src/core/templates.ts`, exact STOP in `src/core/parse.ts`, log redaction `src/server/log.ts`. `test/unit/mask.test.ts`, `test/unit/templates.test.ts`, `test/integration/logs.test.ts` |
+| Bonus: a voice call for non-responders (Ring Rescue) | Live on a Twilio trial: only verified numbers ring | `src/server/calls.ts`, the Twilio adapter `src/server/voice.ts`, the page `src/web/pages/ring-rescue.tsx`. `test/integration/calls.test.ts`, `test/e2e/calls.e2e.ts`. Demo step 6 |
+| Bonus: pincode check | Live | Checked before any address is proposed, in `src/server/engine.ts`, cached for 24 hours in `src/server/tms.ts`. Demo step 3 |
+| Bonus: Hindi and Tamil script | Live; the wording awaits native readers | Every template in Devanagari and Tamil script (`src/core/templates.ts`, all listed in `docs/templates-review.md`); the reply follows the customer's script (`src/core/lang.ts`). Demo step 2 |
+| Eval harness and ₹ per rescue (G1) | Done; ₹ per rescue is live on Metrics | `npm run eval`, `test/eval/`, `docs/eval-report.md`; cost per rescue in `src/core/metrics.ts` |
+| Config per brand (G2) | Live on Brands | `/brands`, `src/core/brand.ts`, `src/server/brands.ts`, enforced in `src/core/policy.ts`. `test/integration/brands.test.ts` |
 
 ## Run it
 
@@ -187,7 +189,7 @@ Each measured result in these docs comes from running this repo's code: `npm run
 
 1. [`docs/discovery.md`](docs/discovery.md): for Ritu, the client. What the pilot data says, what we'd build, and what we still need to ask.
 2. [`docs/build-log.md`](docs/build-log.md): how the build went, day by day.
-3. [`docs/architecture.md`](docs/architecture.md): how the parts fit, in diagrams.
+3. [`ARCHITECTURE.md`](ARCHITECTURE.md): how the parts fit, in diagrams, and the trade-offs.
 4. [`docs/decisions.md`](docs/decisions.md): each choice that shaped the system, why, and what it cost.
 5. [`docs/conversation-rules.md`](docs/conversation-rules.md): what the agent does with each kind of message.
 6. [`docs/walkthrough.md`](docs/walkthrough.md): a wrong booking traced end to end, the trade-offs, and week 1.
