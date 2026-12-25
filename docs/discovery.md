@@ -48,7 +48,7 @@ For Ritu Malhotra, Head of Last-Mile Operations. 25 December 2026. Findings are 
 3. **Assumption.** A 31% RTO rate can't be a share of all COD orders if about 18% fail the first attempt, unless pilot brands fail far more often. We read it as RTO ÷ NDR shipments.
 4. **Assumption.** Going from 31% to 24% on 2,000 NDRs avoids about 140 returns, or ₹21,000 to ₹28,000 in freight.
 5. **Fact.** Fixing an address or switching to prepaid leaves no next attempt in the TMS, so the chat also asks for a day and time.
-6. **Assumption.** Cost per rescued shipment stays below ₹10: ₹5.35 if 40% of customers answer our message ([working](unit-economics.md)). Messages (₹0.14 with GST), calls (₹0.45 a minute) and the AI (₹0.03 a chat) cost little. Desk time, ₹2 a minute, dominates, so it goes to customers who ask, then silent second attempts.
+6. **Assumption.** Cost per rescued shipment stays below ₹10: ₹5.35 if 40% of customers answer our message ([working](../README.md#unit-economics-what-a-rescue-costs)). Messages (₹0.14 with GST), calls (₹0.45 a minute) and the AI (₹0.03 a chat) cost little. Desk time, ₹2 a minute, dominates, so it goes to customers who ask, then silent second attempts.
 
 ## Risks
 

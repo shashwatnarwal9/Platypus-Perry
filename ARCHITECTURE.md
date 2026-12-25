@@ -126,7 +126,7 @@ The arrows point one way:
 | `src/core/lang.ts` | Which language a message is in, and which one to answer in |
 | `src/core/brand.ts` | A brand's settings and their defaults |
 | `src/core/metrics.ts` | Every metric's definition, with its count and denominator |
-| `src/core/economics.ts` | The forecast: what 1,000 failed deliveries cost and how many are rescued, plan by plan ([unit economics](docs/unit-economics.md)) |
+| `src/core/economics.ts` | The forecast: what 1,000 failed deliveries cost and how many are rescued, step by step ([unit economics](README.md#unit-economics-what-a-rescue-costs)) |
 | `src/core/view.ts` | The console's view types, shared by the server and the pages |
 | `src/core/chips.ts`, `src/core/page-text.ts` | The chat's quick replies, and its words when the server can't be reached |
 | `src/server/main.ts` | Reads the settings, wires the engine, picks the jobs, handles SIGTERM |

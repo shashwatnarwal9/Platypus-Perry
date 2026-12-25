@@ -1,5 +1,5 @@
-// What 1,000 failed deliveries cost to work and how many are rescued, plan by plan. A forecast, never a measurement:
-// docs/unit-economics.md says where each input comes from, and a test keeps its tables equal to this file.
+// What 1,000 failed deliveries cost to work and how many are rescued, step by step. A forecast, never a measurement:
+// "Unit economics" in the README says where each input comes from, and a test keeps it equal to this file.
 import { costParts, PRICES } from "./metrics.js";
 
 // The pilot pack's 2,000 NDRs by reason, on their first and second failed attempt, and how many of the sample customers
@@ -99,19 +99,26 @@ export function forecast(answers: keyof typeof ANSWERS, n = 1_000): Plan[] {
   const addresses = each((k) => pickedUp * share[k] * (FIX[k] - KEYPAD[k])); // they press 3, and the desk takes the address
   const late = each((k) => silent * share[k] * deskReachLate * FIX[k]);
   const steps: Step[] = [
-    { name: "The first message", rescued: of(wrote, FIX), sent: n + wrote * (messages - 1), chats: wrote },
-    { name: "+ one reminder", rescued: of(wroteLater, FIX), sent: reminded + wroteLater * (messages - 1), chats: wroteLater },
-    { name: "+ one phone call", rescued: booked, sent: sum([...booked]), callMin: pickedUp * callMin },
-    { name: "+ the desk for whoever asks or gets stuck", rescued: addresses, sent: sum([...addresses]), deskMin: ((wrote + wroteLater) * stuck + sum([...addresses])) * deskMin },
-    { name: "+ the desk for silent second attempts", rescued: [0, late[1]], sent: late[1], deskMin: silent * share[1] * deskMin },
-    { name: "+ the desk for every silent customer", rescued: [late[0], 0], sent: late[0], deskMin: silent * share[0] * deskMin },
+    { name: "The bot messages everyone", rescued: of(wrote, FIX), sent: n + wrote * (messages - 1), chats: wrote },
+    { name: "The bot reminds whoever didn't reply", rescued: of(wroteLater, FIX), sent: reminded + wroteLater * (messages - 1), chats: wroteLater },
+    { name: "The bot calls whoever is still silent", rescued: booked, sent: sum([...booked]), callMin: pickedUp * callMin },
+    { name: "The desk helps whoever asked for a person or got stuck", rescued: addresses, sent: sum([...addresses]), deskMin: ((wrote + wroteLater) * stuck + sum([...addresses])) * deskMin },
+    { name: "The desk phones the silent ones whose parcel has failed twice", rescued: [0, late[1]], sent: late[1], deskMin: silent * share[1] * deskMin },
+    { name: "The desk phones every other silent customer", rescued: [late[0], 0], sent: late[0], deskMin: silent * share[0] * deskMin },
   ];
-  const today = plan("Today: the desk phones everyone", [{ name: "", rescued: of(n * deskReach, FIX), deskMin: n * deskMin }], n);
+  const today = plan("The desk phones everyone (today)", [{ name: "", rescued: of(n * deskReach, FIX), deskMin: n * deskMin }], n);
   return [{ ...today, rto: [INPUTS.rtoToday, INPUTS.rtoToday] }, ...steps.map((s, i) => plan(s.name, steps.slice(0, i + 1), n))];
 }
 
 // The plan to run: the one that saves the most after its own cost.
 export const best = (plans: Plan[]) => plans.reduce((a, b) => (b.saved > a.saved ? b : a));
+
+// What each step adds. The differences of the rounded totals, so a column of them adds up to its plan.
+export const steps = ([, ...plans]: Plan[]) =>
+  plans.map((p, i) => ({ name: p.name, rescued: Math.round(p.rescued) - Math.round(plans[i - 1]?.rescued ?? 0), cost: Math.round(p.cost) - Math.round(plans[i - 1]?.cost ?? 0) }));
+
+// Of 1,000 parcels, how many go back: one number today, a range with the service.
+export const sentBack = (p: Plan) => [...new Set(p.rto.map((x) => Math.round(x * 100) * 10))];
 
 // A month's bill for a plan forecast on 1,000 NDRs, with what costs the same however many there are.
 export function monthly(p: Plan, ndrs: number, per = 1_000) {

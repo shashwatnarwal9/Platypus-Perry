@@ -1,8 +1,8 @@
-// The forecast in src/core/economics.ts: its arithmetic against figures worked out by hand, and the tables in
-// docs/unit-economics.md against the code, so the document can't drift from the model behind it.
+// The forecast in src/core/economics.ts: its arithmetic against figures worked out by hand, and the README's "Unit
+// economics" against the code, so the page can't drift from the model behind it.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { best, forecast, INPUTS, monthly, type Plan } from "../../src/core/economics.js";
+import { ANSWERS, best, forecast, monthly, type Plan, sentBack, steps } from "../../src/core/economics.js";
 
 const plans = forecast("expected");
 const close = (p: Plan | undefined, rescued: number, cost: number) => {
@@ -40,58 +40,55 @@ describe("the forecast for 1,000 failed deliveries", () => {
     for (const answers of ["low", "expected", "high"] as const) {
       const all = forecast(answers);
       const pick = best(all);
-      expect(pick.name, answers).toBe("+ the desk for silent second attempts");
+      expect(pick.name, answers).toBe("The desk phones the silent ones whose parcel has failed twice");
       expect(all.every((p) => p.saved <= pick.saved), answers).toBe(true);
       expect(pick.perRescue, answers).toBeLessThan(10);
     }
   });
 });
 
-describe("docs/unit-economics.md", () => {
-  const doc = readFileSync(new URL("../../docs/unit-economics.md", import.meta.url), "utf8");
+describe("Unit economics, in the README", () => {
+  const doc = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+  const section = doc("README.md").split("\n## ").find((x) => x.startsWith("Unit economics: what a rescue costs\n")) ?? "";
   const n = (x: number) => Math.round(x).toLocaleString("en-IN");
-  const inr = (x: number) => (x < 0 ? `-₹${n(-x)}` : `₹${n(x)}`);
+  const inr = (x: number) => `₹${n(x)}`;
   const pct = (x: number) => `${Math.round(x * 100)}%`;
-  const rto = (p: Plan) => (p.rto[0] === p.rto[1] ? pct(p.rto[0]) : `${pct(p.rto[0])} to ${pct(p.rto[1])}`);
-  const bold = (on: boolean, cells: string[]) => `| ${cells.map((c) => (on ? `**${c}**` : c)).join(" | ")} |`;
+  const row = (...cells: string[]) => `| ${cells.join(" | ")} |`;
+  const [today, run] = [plans[0] as Plan, best(plans)];
 
-  it("its table of plans is this model's", () => {
-    const pick = best(plans);
-    for (const p of plans) expect(doc, p.name).toContain(bold(p === pick, [p.name, n(p.rescued), inr(p.cost), `₹${p.perRescue.toFixed(2)}`, rto(p), inr(p.saved)]));
+  it("sets today beside this service", () => {
+    const back = (p: Plan) => sentBack(p).join(" to ");
+    for (const r of [
+      row("Parcels rescued", n(today.rescued), `**${n(run.rescued)}**`),
+      row("What the work costs", inr(today.cost), `**${inr(run.cost)}**`),
+      row("**Cost of one rescue**", `**₹${today.perRescue.toFixed(2)}**`, `**₹${run.perRescue.toFixed(2)}**`),
+      row("Parcels sent back to the seller", back(today), `**${back(run)}**`),
+      row("Freight saved, minus the cost", inr(today.saved), `**${inr(run.saved)}**`),
+    ])
+      expect(section).toContain(r);
   });
 
-  it("says what the last step adds, and how many the desk must reach for it to pay", () => {
-    const [asked, second] = [plans[4] as Plan, plans[5] as Plan];
-    const added = second.saved - asked.saved;
-    const desk = second.parts.desk - asked.parts.desk;
-    expect(doc).toContain(`${n(second.rescued - asked.rescued)} rescues and ${inr(added)} per 1,000`);
-    expect(doc).toContain(`at least ${pct((INPUTS.deskReachLate * desk) / (desk + added))} of them`); // at this reach, it saves exactly what it costs
+  it("lists the steps in order, and they add up to the plan", () => {
+    const list = steps(plans);
+    const until = list.slice(0, plans.indexOf(run));
+    for (const [i, x] of until.entries()) expect(section).toContain(row(`${i + 1}. ${x.name}`, i ? `+${n(x.rescued)}` : n(x.rescued), inr(x.cost)));
+    expect(section).toContain(row("**Together**", `**${n(run.rescued)}**`, `**${inr(run.cost)}**`));
+    expect([until.reduce((a, x) => a + x.rescued, 0), until.reduce((a, x) => a + x.cost, 0)]).toEqual([Math.round(run.rescued), Math.round(run.cost)]);
+    // Why it stops there: the next step costs more than the freight it saves.
+    const [last, next] = [list[until.length], plans[until.length + 1] as Plan];
+    const freight = Math.round((next.saved + next.cost - run.saved - run.cost) / 10) * 10;
+    expect(section).toContain(`${n(last?.rescued ?? 0)} more for ${inr(last?.cost ?? 0)}, and save only about ${inr(freight)} of freight`);
   });
 
-  it("its monthly bill is this model's", () => {
-    const pick = best(plans);
-    const at = [1_000, 12_000, 60_000].map((ndrs) => monthly(pick, ndrs));
-    const rows = [
-      ["Messages", ...at.map((m) => inr(m.messages))],
-      ["AI, at a paid price", ...at.map((m) => inr(m.ai))],
-      ["Phone calls", ...at.map((m) => inr(m.calls))],
-      ["Desk time", ...at.map((m) => inr(m.desk))],
-      ["Server, database, phone number", ...at.map((m) => inr(m.fixed))],
-      ["**Total**", ...at.map((m) => `**${inr(m.total)}**`)],
-      ["**Per rescue**", ...at.map((m) => `**₹${m.perRescue.toFixed(2)}**`)],
-    ];
-    for (const r of rows) expect(doc, r[0]).toContain(`| ${r.join(" | ")} |`);
+  it("says it's a forecast, with the low and high cases, a month's bill and the assumed answers", () => {
+    expect(section).toContain("**This is a forecast.**");
+    const [low, high] = [best(forecast("low")), best(forecast("high"))];
+    expect(section).toContain(`If only ${pct(ANSWERS.low.opener).replace("%", "")} do, a rescue costs ₹${low.perRescue.toFixed(2)}; if ${pct(ANSWERS.high.opener).replace("%", "")} do, ₹${high.perRescue.toFixed(2)}`);
+    expect(section).toContain(`about ${inr(Math.round(monthly(run, 12_000).total / 1_000) * 1_000)} a month`);
+    for (const a of Object.values(ANSWERS)) expect(section).toContain(Object.values(a).map(pct).join(", "));
   });
 
-  it("the README, the discovery note and the build log quote its headline", () => {
-    for (const f of ["README.md", "docs/discovery.md", "docs/build-log.md"])
-      expect(readFileSync(new URL(`../../${f}`, import.meta.url), "utf8"), f).toContain(`₹${best(plans).perRescue.toFixed(2)}`);
-  });
-
-  it("its low, expected and high cases are this model's", () => {
-    for (const [name, answers] of [["Low", "low"], ["Expected", "expected"], ["High", "high"]] as const) {
-      const p = best(forecast(answers));
-      expect(doc, name).toMatch(new RegExp(`\\| ${name} \\|[^|]+\\|[^|]+\\|[^|]+\\| ${n(p.rescued)} \\| ₹${p.perRescue.toFixed(2)} \\| ${rto(p)} \\|`, "u"));
-    }
+  it("the discovery note and the build log quote its headline", () => {
+    for (const f of ["README.md", "docs/discovery.md", "docs/build-log.md"]) expect(doc(f), f).toContain(`₹${run.perRescue.toFixed(2)}`);
   });
 });

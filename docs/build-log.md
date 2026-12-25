@@ -169,7 +169,7 @@ Ritu's line is ₹10 a rescue. Metrics said ₹234 with desk time and ₹4 witho
 
 ### What a rollout should cost
 
-The live site can't say: sandbox customers never answer. So I worked out each step of the ladder per 1,000 failed deliveries, with every assumption written down ([unit economics](unit-economics.md)). One plan saves the most money, and it rescues 467 at ₹5.35 each: the bot for everyone, then the desk for whoever asks, then silent second attempts.
+The live site can't say: sandbox customers never answer. So I worked out each step of the ladder per 1,000 failed deliveries, with every assumption written down ([unit economics](../README.md#unit-economics-what-a-rescue-costs)). One plan saves the most money, and it rescues 467 at ₹5.35 each: the bot for everyone, then the desk for whoever asks, then silent second attempts.
 
 - **What I got wrong first.** My first forecast put the RTO rate near 22%. It treated today's 31% as if the desk achieved nothing now. The page gives a range instead, 21% to 27%, and says what has to be true for each end.
 - **And in the README.** It said the pilot sees 2,000 failed deliveries a day. The pack is five days' worth, so it's 400 a day. The README had been five times too dramatic.

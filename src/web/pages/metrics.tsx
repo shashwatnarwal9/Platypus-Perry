@@ -4,11 +4,10 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlarmClock, CircleCheck, Clock, IndianRupee, Package, Phone } from "lucide-react";
 import * as React from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, XAxis, YAxis, type YAxisTickContentProps } from "recharts";
-import { best, forecast, type Plan } from "../../core/economics";
+import { best, forecast, type Plan, sentBack, steps } from "../../core/economics";
 import { DEFINITIONS, type Metrics as M, metricsPath, PRICES } from "../../core/metrics";
 import { playedNote, REASON_LABEL, type Source, SOURCE_LABEL } from "../../core/view";
 import { ErrorState, Loading } from "../components/states";
-import { Badge } from "../components/ui/badge";
 import { NativeSelect, NativeSelectOption } from "../components/ui/native-select";
 import { Progress } from "../components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
@@ -167,52 +166,76 @@ function Board({ m }: { m: Res }) {
   );
 }
 
-// What each way of working 1,000 failed deliveries should cost and rescue (src/core/economics.ts). Below the measured
-// figures and labelled, so nobody reads it as one of them.
+// What 1,000 failed deliveries should cost, and how many are rescued (src/core/economics.ts): today beside this service,
+// then what each step adds. The README's "Unit economics" has the same two tables. Below the measured figures and
+// labelled, so nobody reads it as one of them.
 const PLANS = forecast("expected");
 const RUN = best(PLANS);
 const whole = (n: number) => Math.round(n).toLocaleString("en-IN");
-const rate = (x: number) => `${Math.round(x * 100)}%`;
-const rto = ({ rto: [low, high] }: Plan) => (low === high ? rate(low) : `${rate(low)} to ${rate(high)}`);
+const SIDES: [string, (p: Plan) => string][] = [
+  ["Parcels rescued", (p) => whole(p.rescued)],
+  ["What the work costs", (p) => `₹${whole(p.cost)}`],
+  ["Cost of one rescue", (p) => `₹${p.perRescue.toFixed(2)}`],
+  ["Parcels sent back to the seller", (p) => sentBack(p).join(" to ")],
+  ["Freight saved, minus the cost", (p) => `₹${whole(p.saved)}`],
+];
 export function Forecast() {
   return (
     <section aria-label="Forecast for 1,000 failed deliveries" className="rounded-md border-2 border-ink bg-surface-card p-6 shadow-hard">
       <h2 className="mb-2 font-headline text-headline-md">Forecast for 1,000 failed deliveries</h2>
       <p className="mb-4 max-w-[90ch] text-body-sm text-muted">
-        Each row adds one step to the row above it. Nobody knows yet how many customers will answer, so this is a forecast, not a measurement.{" "}
-        <a className="text-blue underline underline-offset-4" href={`${REPO}/blob/main/docs/unit-economics.md`}>
-          Where each number comes from
+        What a rescue should cost once real customers can answer. Nobody knows yet how many will, so this is a forecast, not a measurement.{" "}
+        <a className="text-blue underline underline-offset-4" href={`${REPO}#unit-economics-what-a-rescue-costs`}>
+          Where the numbers come from
         </a>
       </p>
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region needs keyboard access (axe) */}
-      <section tabIndex={0} aria-label="The plans side by side" className="overflow-x-auto rounded-md border-2 border-ink">
-        <Table className="min-w-[660px] md:min-w-[760px]">
-          <TableHeader>
-            <TableRow>
-              {["Plan", "Rescued", "Cost", "Cost per rescue", "RTO rate", "Freight saved, less the cost"].map((h, i) => (
-                <TableHead key={h} scope="col" className={i > 0 ? "text-right" : undefined}>
-                  {h}
-                </TableHead>
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <Sheet mint="column" head={["For 1,000 failed deliveries", (PLANS[0] as Plan).name, "This service"]} rows={SIDES.map(([name, of]) => [name, of(PLANS[0] as Plan), of(RUN)])} />
+        <div>
+          <Sheet
+            mint="row"
+            head={["Step", "Rescues", "Costs"]}
+            rows={[
+              ...steps(PLANS)
+                .slice(0, PLANS.indexOf(RUN))
+                .map((x, i) => [`${i + 1}. ${x.name}`, `${i ? "+" : ""}${whole(x.rescued)}`, `₹${whole(x.cost)}`]),
+              ["Together", whole(RUN.rescued), `₹${whole(RUN.cost)}`],
+            ]}
+          />
+          <p className="mt-3 text-body-sm text-muted">It stops there: phoning every other silent customer would cost more than the freight it saves.</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+// Names on the left, figures on the right, the last column or the last row picked out.
+function Sheet({ head, rows, mint }: { head: string[]; rows: string[][]; mint: "column" | "row" }) {
+  const on = (r: number, c: number) => (mint === "row" ? r === rows.length - 1 : c === head.length - 1) && "bg-note-mint font-semibold";
+  return (
+    <div className="overflow-x-auto rounded-md border-2 border-ink">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            {head.map((h, c) => (
+              <TableHead key={h} scope="col" className={cn("whitespace-normal py-2 max-md:px-2", c > 0 && "text-right")}>
+                {h}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((cells, r) => (
+            <TableRow key={cells[0]}>
+              {cells.map((x, c) => (
+                <TableCell key={head[c]} className={cn("py-2 max-md:px-2 max-md:whitespace-normal", c > 0 && "text-right tabular-nums", on(r, c))}>
+                  {x}
+                </TableCell>
               ))}
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {PLANS.map((p) => (
-              <TableRow key={p.name} className={p === RUN ? "bg-note-mint font-semibold hover:bg-note-mint" : undefined}>
-                <TableCell className="min-w-44 py-2 max-md:whitespace-normal">
-                  {p.name} {p === RUN && <Badge tone="mint">Recommended</Badge>}
-                </TableCell>
-                {Object.entries({ rescued: whole(p.rescued), cost: `₹${whole(p.cost)}`, each: `₹${p.perRescue.toFixed(2)}`, rto: rto(p), saved: `₹${whole(p.saved)}` }).map(([k, v]) => (
-                  <TableCell key={k} className="text-right tabular-nums">
-                    {v}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </section>
-    </section>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   );
 }
 

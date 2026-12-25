@@ -170,12 +170,24 @@ describe("the Brands page", () => {
 });
 
 describe("the forecast on Metrics", () => {
-  it("compares the plans for 1,000 failed deliveries, marks the one to run, and says it isn't a measurement", () => {
-    const html = renderToStaticMarkup(<Forecast />);
+  it("sets today beside this service for 1,000 failed deliveries, lists the steps, and says it isn't a measurement", () => {
+    const html = renderToStaticMarkup(<Forecast />).replaceAll("&#x27;", "'");
     const rows = [...html.matchAll(/<tr[\s\S]*?<\/tr>/gu)].map((m) => m[0].replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim());
-    expect(rows).toHaveLength(8); // the head, today's desk and the six steps
-    expect(rows[1]).toBe("Today: the desk phones everyone 230 ₹8,000 ₹34.71 31% ₹1,251");
-    expect(rows.filter((r) => r.includes("Recommended"))).toEqual(["+ the desk for silent second attempts Recommended 467 ₹2,500 ₹5.35 21% to 27% ₹16,680"]);
+    expect(rows).toEqual([
+      "For 1,000 failed deliveries The desk phones everyone (today) This service",
+      "Parcels rescued 230 467",
+      "What the work costs ₹8,000 ₹2,500",
+      "Cost of one rescue ₹34.71 ₹5.35",
+      "Parcels sent back to the seller 310 210 to 270",
+      "Freight saved, minus the cost ₹1,251 ₹16,680",
+      "Step Rescues Costs",
+      "1. The bot messages everyone 263 ₹256",
+      "2. The bot reminds whoever didn't reply +60 ₹109",
+      "3. The bot calls whoever is still silent +80 ₹91",
+      "4. The desk helps whoever asked for a person or got stuck +37 ₹694",
+      "5. The desk phones the silent ones whose parcel has failed twice +27 ₹1,350",
+      "Together 467 ₹2,500",
+    ]);
     expect(html).toContain("a forecast, not a measurement");
   });
 });

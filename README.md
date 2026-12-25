@@ -38,6 +38,62 @@ A real run through the engine, with the order line trimmed:
 
 The opener went out in Hindi script. Asha wrote back in Hinglish, so the bot switched to Hinglish. It read back a weekday and a date, never "kal", and wrote nothing before the "haan". Then one write landed in the TMS, exactly once: `{"date":"2026-12-24","slot":"evening"}`.
 
+## Unit economics: what a rescue costs
+
+**About ₹5, against ₹35 today, and twice as many parcels get rescued.** Picture 1,000 failed deliveries, where every parcel that goes back to the seller costs ₹175 in freight:
+
+| | The desk phones everyone (today) | This service |
+|---|---:|---:|
+| Parcels rescued | 230 | **467** |
+| What the work costs | ₹8,000 | **₹2,500** |
+| **Cost of one rescue** | **₹34.71** | **₹5.35** |
+| Parcels sent back to the seller | 310 | **210 to 270** |
+| Freight saved, minus the cost | ₹1,251 | **₹16,680** |
+
+The saving is in the order. A message costs 14 paise. A call from the bot costs 45 paise. Four minutes of a person's time cost ₹8. So the cheap steps go first, and a person steps in only where ₹8 is worth spending:
+
+| Step | Rescues | Costs |
+|---|---:|---:|
+| 1. The bot messages everyone | 263 | ₹256 |
+| 2. The bot reminds whoever didn't reply | +60 | ₹109 |
+| 3. The bot calls whoever is still silent | +80 | ₹91 |
+| 4. The desk helps whoever asked for a person or got stuck | +37 | ₹694 |
+| 5. The desk phones the silent ones whose parcel has failed twice | +27 | ₹1,350 |
+| **Together** | **467** | **₹2,500** |
+
+It stops there on purpose. Phoning every other silent customer would rescue 28 more for ₹1,310, and save only about ₹680 of freight.
+
+**This is a forecast.** Sandbox customers can't answer, so how many real ones will is my guess: 40 in 100 reply to the first message. If only 25 do, a rescue costs ₹8.26; if 55 do, ₹3.79. The client's limit is ₹10.
+
+At the pilot's pace, 400 failed deliveries a day, it comes to about ₹31,000 a month with the server. The desk phoning everyone would cost ₹96,000.
+
+<details>
+<summary>Where the numbers come from</summary>
+
+| What goes in | Number | Source |
+|---|---|---|
+| Customers who reply to the message, reply to the reminder, pick up the call | 40%, 15%, 35% | **My guess.** The low case is 25%, 10%, 25% and the high case 55%, 20%, 45% |
+| Of those who answer, how many can be rescued | 66%, or 45% on a keypad, which can't take an address | Counted in the pilot pack's sample conversations |
+| Of those who write, how many still need a person | 1 in 10 | **My guess** |
+| Parcels already on their second failed attempt | 1,015 of 2,000 | Counted in the pilot pack |
+| Customers the desk gets on the phone | 35%, or 25% once they ignored a message, a reminder and a call | The client brief; the 25% is **my guess** |
+| A person's time | ₹2 a minute, 4 minutes a customer | **My guess**, from about ₹20,000 a month |
+| A message | ₹0.14 with GST, 3 in a chat | WhatsApp's utility rate for India |
+| A call | ₹0.45 a minute with GST | [Plivo's price for India](https://www.plivo.com/voice/pricing/in/) |
+| The AI | ₹0.03 a chat | Tokens measured here, at a paid price |
+| Server, database, phone number | ₹1,031 a month | Fly's price, and ₹200 for the number |
+| Parcels that go back | 20.2% after one failed attempt, 45.5% after two | [ClickPost's figures for India](https://www.clickpost.ai/blog/ndr-failed-delivery-statistics-india) |
+| One return | ₹175 | The middle of the brief's ₹150 to ₹200 |
+| Second tries that deliver | 70% | The client's own target |
+
+- **Why "sent back" is a range.** At the low end, today's calls come too late to stop any return. At the high end, they already stop as many as they can, and every refused parcel goes back whatever we do.
+- **What would make it cheaper still.** A second automated call the next day: about 26 more rescues at about ₹1 each. A message on the morning of the new attempt: about ₹63 for the 1,000. Both need the client's yes, so neither is built.
+- **What the pilot has to count first.** How many customers answer, how many silent ones the desk reaches and in how many minutes, and how many second tries deliver.
+
+The arithmetic is in `src/core/economics.ts`, a test keeps this section equal to it, and **Metrics** shows the same two tables.
+
+</details>
+
 ## The scoreboard
 
 | **1200 / 1200** | **224 / 224** | **160 / 160** | **12 / 12** |
@@ -50,7 +106,6 @@ The opener went out in Hindi script. Asha wrote back in Hinglish, so the bot swi
 - **With the model reading every sample turn:** 279 of 300; the one unsafe case was fixed (`6f83fea`).
 - **A slow TMS, on the public URL** (25 Dec): a turn forced to wait out a TMS 429 answered valid JSON after 48.9 s, with one booking.
 - **₹ per rescue.** Metrics divides the cost (LLM, messages, calls, desk time) by rescued shipments, next to the ₹10 target and an RTO's ₹150 to ₹200. The free key costs ₹0, so it also shows the cost at a paid price from logged tokens (`src/core/metrics.ts`).
-- **What a rollout should cost.** A forecast, because sandbox customers can't answer: 467 of 1,000 failed deliveries rescued at ₹5.35 each, against 230 at about ₹35 when the desk phones everyone. The plans compared, and every assumption: [unit economics](docs/unit-economics.md).
 - **Tests.** 665 tests in 39 files and 27 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
 
 ## Try it yourself
@@ -110,7 +165,7 @@ Each part is drawn in more detail in [`ARCHITECTURE.md`](ARCHITECTURE.md): the c
 | Bonus: a voice call for non-responders (Ring Rescue) | Live on a Twilio trial: only verified numbers ring | `src/server/calls.ts`, the Twilio adapter `src/server/voice.ts`, the page `src/web/pages/ring-rescue.tsx`. `test/integration/calls.test.ts`, `test/e2e/calls.e2e.ts`. Tour step 6 |
 | Bonus: pincode check | Live | Checked before any address is proposed, in `src/server/engine.ts`, cached for 24 hours in `src/server/tms.ts`. Tour step 3 |
 | Bonus: Hindi and Tamil script | Live; the wording awaits native readers | Every template in Devanagari and Tamil script (`src/core/templates.ts`, all listed in `docs/templates-review.md`); the reply follows the customer's script (`src/core/lang.ts`). Tour step 2 |
-| Eval harness and ₹ per rescue (G1) | Done; ₹ per rescue is live on Metrics | `npm run eval`, `test/eval/`, `docs/eval-report.md`; cost per rescue in `src/core/metrics.ts`, the forecast in `src/core/economics.ts` and `docs/unit-economics.md` |
+| Eval harness and ₹ per rescue (G1) | Done; ₹ per rescue is live on Metrics | `npm run eval`, `test/eval/`, `docs/eval-report.md`; cost per rescue in `src/core/metrics.ts`, the forecast in `src/core/economics.ts` ([unit economics](#unit-economics-what-a-rescue-costs)) |
 | Config per brand (G2) | Live on Brands | `/brands`, `src/core/brand.ts`, `src/server/brands.ts`, enforced in `src/core/policy.ts`. `test/integration/brands.test.ts` |
 
 ## Run it
@@ -214,13 +269,12 @@ Each measured result in these docs comes from running this repo's code: `npm run
 ## Docs, in reading order
 
 1. [`docs/discovery.md`](docs/discovery.md): for Ritu, the client. What the pilot data says, what we'd build, and what we still need to ask.
-2. [`docs/unit-economics.md`](docs/unit-economics.md): for Ritu and finance. What a rescue costs, the plans compared, and what the pilot has to measure.
-3. [`docs/build-log.md`](docs/build-log.md): how the build went, day by day.
-4. [`ARCHITECTURE.md`](ARCHITECTURE.md): how the parts fit, in diagrams, and the trade-offs.
-5. [`docs/decisions.md`](docs/decisions.md): each choice that shaped the system, why, and what it cost.
-6. [`docs/conversation-rules.md`](docs/conversation-rules.md): what the agent does with each kind of message.
-7. [`docs/walkthrough.md`](docs/walkthrough.md): a wrong booking traced end to end, the trade-offs, and week 1.
-8. [`docs/tms-contract.md`](docs/tms-contract.md): the TMS as measured, not as described.
-9. [`docs/eval-report.md`](docs/eval-report.md) and [`docs/bakeoff.md`](docs/bakeoff.md): the numbers.
-10. [`docs/runbook.md`](docs/runbook.md): for whoever is on call.
-11. [`docs/templates-review.md`](docs/templates-review.md): every customer message in every language, for native readers.
+2. [`docs/build-log.md`](docs/build-log.md): how the build went, day by day.
+3. [`ARCHITECTURE.md`](ARCHITECTURE.md): how the parts fit, in diagrams, and the trade-offs.
+4. [`docs/decisions.md`](docs/decisions.md): each choice that shaped the system, why, and what it cost.
+5. [`docs/conversation-rules.md`](docs/conversation-rules.md): what the agent does with each kind of message.
+6. [`docs/walkthrough.md`](docs/walkthrough.md): a wrong booking traced end to end, the trade-offs, and week 1.
+7. [`docs/tms-contract.md`](docs/tms-contract.md): the TMS as measured, not as described.
+8. [`docs/eval-report.md`](docs/eval-report.md) and [`docs/bakeoff.md`](docs/bakeoff.md): the numbers.
+9. [`docs/runbook.md`](docs/runbook.md): for whoever is on call.
+10. [`docs/templates-review.md`](docs/templates-review.md): every customer message in every language, for native readers.
