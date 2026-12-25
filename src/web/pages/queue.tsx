@@ -65,6 +65,7 @@ export function Queue() {
     channel: CHANNELS,
   };
   const active = FILTERS.filter((f) => params.get(f));
+  const typed = q.data?.rows.filter((r) => r.source === "simulated").length ?? 0;
   const takeOver = async (row: QueueRow) => {
     if (!row.id) return;
     try {
@@ -79,7 +80,9 @@ export function Queue() {
     <div className="flex flex-col gap-5">
       <div>
         <h1 className="font-display text-display-lg">Queue</h1>
-        <p className="text-muted">{q.data ? `${q.data.total} in the queue · ${q.data.needsPerson} ${q.data.needsPerson === 1 ? "needs" : "need"} a person` : " "}</p>
+        <p className="text-muted">
+          {q.data ? `${q.data.total} in the queue · ${q.data.needsPerson} ${q.data.needsPerson === 1 ? "needs" : "need"} a person${typed > 0 ? ` · on ${typed} we typed the customer's replies` : ""}` : " "}
+        </p>
       </div>
       <search className="flex flex-wrap items-center gap-2">
         {FILTERS.map((f) => (

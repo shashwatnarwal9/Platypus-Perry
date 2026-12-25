@@ -71,7 +71,7 @@ export const conversations = pgTable(
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
-  (t) => [index().on(t.tenantId, t.awb), index().on(t.nextActionAt), index().on(t.telegramChatId)],
+  (t) => [index().on(t.tenantId, t.awb), index().on(t.tenantId, t.ndrId), index().on(t.nextActionAt), index().on(t.telegramChatId)],
 );
 
 export const messages = pgTable(
@@ -128,7 +128,7 @@ export const tmsOperations = pgTable(
     createdAt: ts("created_at").notNull(),
     updatedAt: ts("updated_at").notNull(),
   },
-  (t) => [unique().on(t.proposalId, t.opType), index().on(t.status)],
+  (t) => [unique().on(t.proposalId, t.opType), index().on(t.status), index().on(t.conversationId)],
 );
 
 // Every event. A trigger (migration 0001) rejects UPDATE and DELETE.
@@ -143,7 +143,7 @@ export const timelineEvents = pgTable(
     detail: jsonb("detail").notNull(),
     at: ts("at").notNull(),
   },
-  (t) => [index().on(t.tenantId, t.awb, t.at)],
+  (t) => [index().on(t.tenantId, t.awb, t.at), index().on(t.conversationId)],
 );
 
 // Ring Rescue: one call per NDR, queued when the reminder goes, for a conversation still silent

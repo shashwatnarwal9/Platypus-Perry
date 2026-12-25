@@ -43,8 +43,10 @@ describe("time to resolve and who resolved", () => {
       ],
       desk: [],
     };
-    const m = computeMetrics([row], { goLive: "2026-12-21T00:00:00Z", now: "2026-12-22T06:00:00Z", mode: "fresh", promptTokens: 0, completionTokens: 0 });
-    expect(m.medianMin).toEqual({ fromFailed: 15, fromOpener: 10 });
+    const at = (goLive: string) => computeMetrics([row], { goLive, now: "2026-12-22T06:00:00Z", mode: "fresh", promptTokens: 0, completionTokens: 0 });
+    const m = at("2026-12-21T00:00:00Z");
+    expect(m.medianMin).toEqual({ fromFailed: 15, fromOpener: 10, backlog: null });
     expect(m.resolved).toMatchObject({ n: 1, bot: 1, desk: 0 });
+    expect(at("2026-12-21T05:01:00Z").medianMin).toEqual({ fromFailed: null, fromOpener: null, backlog: 15 }); // it failed before go-live
   });
 });

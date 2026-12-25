@@ -71,6 +71,13 @@
       "when": 1798188736012,
       "tag": "0009_booked_needs_nobody",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798190754247,
+      "tag": "0010_lookup_indexes",
+      "breakpoints": true
     }
   ]
 }

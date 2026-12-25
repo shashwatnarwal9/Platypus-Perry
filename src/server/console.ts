@@ -501,7 +501,9 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   async function metricsFor(sources: Source[], days: number) {
     const now = engine.now();
     const since = days > 0 ? new Date(now.getTime() - days * 86_400_000) : new Date(0);
-    const rows = sources.length === 0 ? [] : await metricRows(sources, since);
+    const all = await metricRows([...new Set<Source>([...sources, "simulated"])], since);
+    const rows = all.filter((r) => sources.includes(r.source as Source));
+    const played = all.filter((r) => r.source === "simulated").length; // we typed the customer's replies: said on the page, picked or not
     const [live] = o.liveTenantId ? await db.select({ at: tenants.createdAt }).from(tenants).where(eq(tenants.id, o.liveTenantId)) : [];
     const goLive = o.goLiveAt ?? live?.at ?? new Date(0);
     const tokens = await db
@@ -509,7 +511,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       .from(llmCalls)
       .where(inArray(llmCalls.conversationId, rows.length > 0 ? rows.flatMap((r) => (r.id ? [r.id] : [])) : ["00000000-0000-0000-0000-000000000000"]));
     const calls = await callFigures(engine, sources, since);
-    return { sources, days, calls, ...computeMetrics(rows, { goLive: goLive.toISOString(), now: now.toISOString(), mode: o.outreachMode ?? "fresh", promptTokens: Number(tokens[0]?.p ?? 0), completionTokens: Number(tokens[0]?.c ?? 0), usdInr: o.usdInr }) };
+    return { sources, days, calls, played, ...computeMetrics(rows, { goLive: goLive.toISOString(), now: now.toISOString(), mode: o.outreachMode ?? "fresh", promptTokens: Number(tokens[0]?.p ?? 0), completionTokens: Number(tokens[0]?.c ?? 0), usdInr: o.usdInr }) };
   }
   // One row per NDR in scope: when it failed, when we first wrote, the writes that landed, messages, calls, desk time.
   async function metricRows(sources: Source[], since: Date): Promise<MetricRow[]> {
@@ -655,6 +657,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   // answer was accepted too). The ledger holds one re-attempt per proposal, so this is what could go wrong.
   // Known limit: one answer per 10 s by the engine's clock, so a busy or hostile page costs one read per 10 s.
   const HOME: Source[] = ["live", "demo", "simulated"];
+  const PEOPLE: Source[] = ["live", "demo"]; // "today" is what customers chose, so not the replies we typed
   let home: { at: number; p: Promise<HomeView> } | null = null;
   app.get("/home", async (c) => {
     const at = engine.now().getTime();
@@ -683,10 +686,10 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       db.execute(sql`
         select k, count(distinct id)::int as n from (
           select o.op_type as k, o.conversation_id as id from tms_operations o join conversations c on c.id = o.conversation_id
-          where c.source in ${HOME} and o.status in ${[...LANDED]} and o.updated_at >= ${day}::timestamptz
+          where c.source in ${PEOPLE} and o.status in ${[...LANDED]} and o.updated_at >= ${day}::timestamptz
           union all
           select e.kind, e.conversation_id from timeline_events e join conversations c on c.id = e.conversation_id
-          where c.source in ${HOME} and e.at >= ${day}::timestamptz
+          where c.source in ${PEOPLE} and e.at >= ${day}::timestamptz
             and (e.kind = 'opted_out' or (e.kind = 'needs_human' and e.detail ->> 'reason' = 'asked_for_human'))
         ) x group by k`),
     ]);
@@ -695,6 +698,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     return {
       rescued: m.rescued.n,
       contacted: m.contacted.n,
+      played: m.played,
       waiting: open.filter((r) => r.phase === "waiting" && !r.controlBy).length,
       desk: open.filter((r) => r.phase === "needs_person" || r.controlBy).length,
       doubles: Number(rowsOf(doubles)[0]?.n ?? 0),

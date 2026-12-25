@@ -1,4 +1,4 @@
-// Metrics: every percentage with its count, a source filter so simulated traffic never passes as
+// Metrics: every percentage with its count, a source filter and a note so simulated traffic never passes as
 // real, and the figures Stitch left out. Definitions: src/core/metrics.ts. Loaded on demand (Recharts).
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlarmClock, CircleCheck, Clock, IndianRupee, Package, Phone } from "lucide-react";
@@ -6,7 +6,7 @@ import * as React from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, XAxis, YAxis, type YAxisTickContentProps } from "recharts";
 import { best, forecast, type Plan } from "../../core/economics";
 import { DEFINITIONS, type Metrics as M, metricsPath, PRICES } from "../../core/metrics";
-import { REASON_LABEL, type Source, SOURCE_LABEL } from "../../core/view";
+import { playedNote, REASON_LABEL, type Source, SOURCE_LABEL } from "../../core/view";
 import { ErrorState, Loading } from "../components/states";
 import { Badge } from "../components/ui/badge";
 import { NativeSelect, NativeSelectOption } from "../components/ui/native-select";
@@ -17,22 +17,21 @@ import { api } from "../lib/api";
 import { mins, rupees } from "../lib/time";
 import { cn, REPO, useSessionState } from "../lib/utils";
 
-type Res = M & { sources: string[]; days: number; calls: { placed: number; answered: number; booked: number; desk: number; minutes: number } };
+type Res = M & { sources: string[]; days: number; played: number; calls: { placed: number; answered: number; booked: number; desk: number; minutes: number } };
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
 const pct = (p: number | null) => (p === null ? "—" : `${Math.round(p)}%`);
 
 // Eval is the evaluators' traffic: its figures only, never its conversations (the console lists leave it out).
 const SOURCES: Source[] = ["live", "demo", "simulated", "eval"];
-// Counted at first: the live feed and the test parcels, people talking to the bot through the TMS. Simulated and eval
-// only when picked.
-const FIRST: Source[] = ["live", "demo"];
+// Counted at first: what Home counts, over all time, so the two pages agree. Eval only when picked.
+const FIRST: Source[] = ["live", "demo", "simulated"];
 const named = (s: string[]) => new Intl.ListFormat("en-GB", { type: "conjunction" }).format(s.map((x) => SOURCE_LABEL[x as Source] ?? x));
 
 export default function Metrics() {
   const [picked, setPicked] = useSessionState<string[]>("metrics:sources", FIRST);
   const chosen = SOURCES.filter((s) => picked.includes(s));
   const on = chosen.length > 0 ? chosen : FIRST;
-  const [days, setDays] = useSessionState("metrics:days", 1);
+  const [days, setDays] = useSessionState("metrics:days", 0);
   const q = useQuery({ queryKey: ["metrics", on.join(","), days], queryFn: () => api<Res>(metricsPath(on.join(","), days)), placeholderData: keepPreviousData });
   React.useEffect(() => {
     document.title = "Metrics · Dellivery NDR Rescue";
@@ -82,6 +81,11 @@ function Board({ m }: { m: Res }) {
       <p className="text-body-sm text-muted">
         {m.eligible} eligible NDRs from {named(m.sources)}: open, not opted out, inside outreach mode <span className="font-mono">{m.mode}</span>. Every percentage shows its count.
       </p>
+      {m.played > 0 && (
+        <p className="rounded-md border-2 border-ink bg-note-butter px-4 py-3">
+          {m.sources.includes("simulated") ? `${playedNote(m.played)} Switch Simulated off to leave them out.` : `Not counted here: ${m.played.toLocaleString("en-IN")} where we typed the customer's replies ourselves. Switch Simulated on to add them.`}
+        </p>
+      )}
       <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
         <Stat icon={Phone} tone="bg-blue" title="Contacted" value={pct(m.contacted.pct)}>
           {m.contacted.n} of {m.contacted.of}
@@ -102,9 +106,9 @@ function Board({ m }: { m: Res }) {
           with a re-attempt booked: {m.rescued.reattempt}
         </Stat>
         <Stat icon={Clock} tone="bg-purple" title="Median time to resolve" value={mins(m.medianMin.fromFailed)}>
-          from the failed attempt
+          from the failed attempt, {mins(m.medianMin.fromOpener)} from the opener
           <br />
-          {mins(m.medianMin.fromOpener)} from the opener
+          Backlog from before go-live: {mins(m.medianMin.backlog)}
         </Stat>
         <Stat icon={IndianRupee} tone="bg-ink" title="Cost per rescued" value={per.today.withoutDesk === null ? "—" : rupees(per.today.withoutDesk)}>
           today, on the free LLM key · {per.today.withDesk === null ? "—" : rupees(per.today.withDesk)} with desk time
@@ -215,9 +219,9 @@ export function Forecast() {
 function Goal({ label, value, note, bar, goal, barClassName }: { label: string; value: string; note: string; bar: number; goal: number; barClassName?: string }) {
   return (
     // A phone stacks it: label and value, then the bar, then the note.
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-hairline py-3 last:border-0 md:grid-cols-[minmax(0,220px)_110px_minmax(0,1fr)_minmax(0,260px)] md:gap-y-4">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-hairline py-3 last:border-0 md:grid-cols-[minmax(0,220px)_180px_minmax(0,1fr)_minmax(0,260px)] md:gap-y-4">
       <span className="font-label font-semibold">{label}</span>
-      <span className="font-number text-number-md">{value}</span>
+      <span className="whitespace-nowrap font-number text-number-md">{value}</span>
       <Progress value={bar} goal={goal} barClassName={barClassName} aria-label={label} className="max-md:col-span-2" />
       <span className="text-body-sm text-muted max-md:col-span-2 md:text-right">{note}</span>
     </div>

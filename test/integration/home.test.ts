@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { handleInbound, startConversation } from "../../src/server/engine.js";
 import { poll } from "../../src/server/feed.js";
-import { timelineEvents, tmsOperations } from "../../src/server/schema.js";
+import { conversations, timelineEvents, tmsOperations } from "../../src/server/schema.js";
 import { type World, world } from "../helpers/world.js";
 
 // The world is made in beforeAll, under the hook timeout: at the start of a full run every file starts its database at
@@ -35,6 +35,10 @@ describe("Home", () => {
     await handleInbound(x.engine, lost, "tomorrow evening");
     x.mock.fail = { reads: 0, writes: 1, writeMode: "drop" }; // the booking lands and its answer is lost
     await handleInbound(x.engine, lost, "yes"); // the retry with the same key is replayed: one booking, not a double
+    // A parcel whose customer we played counts as rescued, and Home says how many of those there are. "Today" is what
+    // customers chose, so it isn't there.
+    const played = await conv("tomorrow evening", "yes");
+    await x.db.update(conversations).set({ source: "simulated" }).where(eq(conversations.id, played));
     // An eval run's booking counts nowhere.
     const key = x.mock.addTenant();
     const ev = (await x.start(x.mock.addNdr(key).awb, key)).body.conversation_id as string;
@@ -47,7 +51,7 @@ describe("Home", () => {
       return r.json();
     };
     // toEqual: these keys and nothing else, so no name, phone, address, AWB or message text.
-    expect(await home()).toEqual({ rescued: 2, contacted: 7, waiting: 3, desk: 1, doubles: 0, today: { newTime: 2, newAddress: 0, payOnline: 0, sendBack: 0, person: 1, stop: 1 } });
+    expect(await home()).toEqual({ rescued: 3, contacted: 8, played: 1, waiting: 3, desk: 1, doubles: 0, today: { newTime: 2, newAddress: 0, payOnline: 0, sendBack: 0, person: 1, stop: 1 } });
 
     // A booking the TMS took twice: a second accepted attempt for the same operation that wasn't a replay.
     const [op] = await x.db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, booked));
@@ -58,6 +62,6 @@ describe("Home", () => {
 
     // The next day in IST, today's choices start again; the totals don't.
     x.advance(86_400_000);
-    expect(await home()).toMatchObject({ rescued: 2, contacted: 7, today: { newTime: 0, newAddress: 0, payOnline: 0, sendBack: 0, person: 0, stop: 0 } });
+    expect(await home()).toMatchObject({ rescued: 3, contacted: 8, today: { newTime: 0, newAddress: 0, payOnline: 0, sendBack: 0, person: 0, stop: 0 } });
   });
 });

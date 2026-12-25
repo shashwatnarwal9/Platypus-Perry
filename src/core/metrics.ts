@@ -3,8 +3,7 @@
 //   a live NDR outreach claimed without starting one (closed since, or no such shipment); a live NDR nobody contacted
 //   that outreach would never pick (mode off, or fresh and it failed more than a day before go-live).
 // - Contacted: eligible NDRs with an opener ÷ eligible NDRs.
-// - Contacted within 30 min: post-go-live NDRs only; the seeded backlog (live NDRs that failed before go-live) is
-//   counted on its own. Demo and simulated NDRs are all post-go-live.
+// - Contacted within 30 min: NDRs that failed after go-live only; the backlog (failed before it) is counted on its own.
 // - Resolved ÷ contacted: the NDR reached an outcome in the TMS, a landed re-attempt or return (an address fix or a
 //   prepaid switch alone leaves the NDR open). Split by who made the write that closed it (the first one): the bot
 //   after a customer's yes, or the desk.
@@ -14,7 +13,8 @@
 //   pressed a key on a call: the rest never heard us, which a better conversation can't change. Returned: a landed
 //   return, and not rescued.
 // - Time to resolve: medians, in minutes, from the failed attempt and from the opener, to the write that closed the
-//   NDR. A later change of slot (row 26) or an undone return (row 15) leaves it closed, so it moves neither.
+//   NDR. A later change of slot (row 26) or an undone return (row 15) leaves it closed, so it moves neither. The
+//   backlog had waited for days before we started, so its median from the failed attempt stands apart.
 // - Cost per rescued: (LLM + messages + calls + desk time) ÷ rescued, with and without desk time. LLM is ₹0 today
 //   (free tier); the paid figure prices the stored tokens at $0.10/M input and $0.50/M output at ₹92.35/$. Messages at
 //   WhatsApp's ₹0.115 each and call minutes started at an Indian provider's ₹0.38, both plus 18% GST. Desk time at ₹2 a
@@ -77,8 +77,9 @@ export function computeMetrics(all: MetricRow[], o: { goLive: string; now: strin
     r.id ? !(r.phase === "opted_out" && r.sent === 0) : !r.claimed && (o.mode === "all" || (o.mode === "fresh" && Date.parse(r.failedAt) >= Date.parse(o.goLive) - 1440 * MIN));
   const rows = all.filter(eligible);
   const contacted = rows.filter((r) => r.openerAt);
-  const post = rows.filter((r) => r.source !== "live" || r.failedAt >= o.goLive);
-  const backlog = rows.filter((r) => r.source === "live" && r.failedAt < o.goLive);
+  const old = (r: MetricRow) => r.failedAt < o.goLive;
+  const post = rows.filter((r) => !old(r));
+  const backlog = rows.filter(old);
   const within30 = post.filter((r) => r.openerAt && Date.parse(r.openerAt) - Date.parse(r.failedAt) <= 30 * MIN);
   const resolved = contacted.filter((r) => resolving(r));
   const byDesk = resolved.filter((r) => resolving(r)?.desk);
@@ -87,9 +88,8 @@ export function computeMetrics(all: MetricRow[], o: { goLive: string; now: strin
   const withReattempt = rescued.filter((r) => after(r, "reattempt").length > 0);
   const returned = contacted.filter((r) => landed(r, "rto").length > 0 && !isRescued(r));
 
-  const toResolve = resolved.map((r) => ({ r, at: Date.parse(resolving(r)?.at ?? "") }));
-  const fromFailed = median(toResolve.map(({ r, at }) => (at - Date.parse(r.failedAt)) / MIN));
-  const fromOpener = median(toResolve.filter(({ r }) => r.openerAt).map(({ r, at }) => (at - Date.parse(r.openerAt as string)) / MIN));
+  const took = (rs: MetricRow[], from: "failedAt" | "openerAt") => median(rs.map((r) => (Date.parse(resolving(r)?.at ?? "") - Date.parse(r[from] ?? "")) / MIN));
+  const fresh = resolved.filter((r) => !old(r));
 
   const sent = rows.reduce((s, r) => s + r.sent, 0);
   const callMin = rows.reduce((s, r) => s + r.callMin, 0);
@@ -131,7 +131,7 @@ export function computeMetrics(all: MetricRow[], o: { goLive: string; now: strin
     resolved: { ...ratio(resolved.length, contacted.length), bot: resolved.length - byDesk.length, desk: byDesk.length },
     rescued: { ...ratio(rescued.length, contacted.length), reattempt: withReattempt.length, replied: ratio(replied.filter(isRescued).length, replied.length) },
     returned: ratio(returned.length, contacted.length),
-    medianMin: { fromFailed, fromOpener },
+    medianMin: { fromFailed: took(fresh, "failedAt"), fromOpener: took(fresh, "openerAt"), backlog: took(resolved.filter(old), "failedAt") },
     cost: {
       today: { withDesk: per(bot + deskInr), withoutDesk: per(bot) },
       paid: { withDesk: per(llmPaidInr + bot + deskInr), withoutDesk: per(llmPaidInr + bot) },
@@ -154,6 +154,6 @@ export const DEFINITIONS = {
   "Contacted within 30 min": "Opener within 30 min of the failed attempt.",
   Resolved: "The NDR closed in the TMS: a re-attempt booked or a return confirmed. An address or prepaid fix alone leaves it open.",
   Rescued: "At least one fix the TMS confirmed (slot, address or prepaid), with no return after it.",
-  "Median time to resolve": "Up to the booking or return that closed the NDR.",
+  "Median time to resolve": "Up to the booking or return that closed the NDR. The backlog from before go-live stands apart.",
   "Cost per rescued": "(LLM + messages + calls + desk time) ÷ rescued.",
 } as const;

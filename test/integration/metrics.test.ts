@@ -98,6 +98,7 @@ beforeAll(async () => {
     { source: "live", reason: B, failed: 65, phase: "opted_out", msgs: [["bot", 66], ["customer", 70], ["bot", 70]] }, // opted out after the opener
     { source: "demo", reason: A, failed: 60, msgs: [["bot", 60], ["customer", 61], ["bot", 61]], ops: [{ op: "reattempt", status: "done", min: 62 }], tokens: [500, 100] },
     { source: "simulated", reason: C, failed: 70, msgs: [["bot", 71]] },
+    { source: "simulated", reason: A, failed: -3 * 24 * 60, msgs: [["bot", 100], ["customer", 101], ["bot", 101]], ops: [{ op: "reattempt", status: "done", min: 102 }] }, // backlog, its customer played after go-live
     { tenant: evalTenant, source: "eval", reason: A, failed: 80, msgs: [["bot", 80]], ops: [{ op: "reattempt", status: "done", min: 85 }], tokens: [9999, 9999] },
   ];
   for (const r of rows) await seed(r);
@@ -106,7 +107,7 @@ beforeAll(async () => {
 });
 afterAll(() => w.close());
 
-type Figures = Record<"eligible" | "contacted" | "post" | "within30" | "backlog" | "backlog_contacted" | "resolved" | "resolved_desk" | "replied" | "rescued" | "rescued_replied" | "rescued_reattempt" | "returned" | "sent" | "median_failed" | "median_opener", number>;
+type Figures = Record<"eligible" | "contacted" | "post" | "within30" | "backlog" | "backlog_contacted" | "resolved" | "resolved_desk" | "replied" | "rescued" | "rescued_replied" | "rescued_reattempt" | "returned" | "sent" | "median_failed" | "median_opener" | "median_backlog", number>;
 // The same figures, straight from the tables: one source list, NDRs that failed in the last `days` (0: all time).
 async function fromSql(sources: string[], mode: "off" | "fresh" | "all", days: number) {
   const now = at(180).toISOString();
@@ -135,7 +136,7 @@ async function fromSql(sources: string[], mode: "off" | "fresh" | "all", days: n
       from s
     ),
     e as (
-      select *, opener_at is not null as contacted, fixed_at is not null as rescued, rto_at is not null and fixed_at is null as returned, failed_at < ${G}::timestamptz and source = 'live' as backlog from f
+      select *, opener_at is not null as contacted, fixed_at is not null as rescued, rto_at is not null and fixed_at is null as returned, failed_at < ${G}::timestamptz as backlog from f
       where case when cid is null then contacted_at is null and (${mode} = 'all' or (${mode} = 'fresh' and failed_at >= ${G}::timestamptz - interval '1 day'))
                  else not (phase = 'opted_out' and sent = 0) end
     )`;
@@ -155,8 +156,9 @@ async function fromSql(sources: string[], mode: "off" | "fresh" | "all", days: n
       count(*) filter (where contacted and rescued and booked)::int as rescued_reattempt,
       count(*) filter (where contacted and returned)::int as returned,
       coalesce(sum(sent), 0)::int as sent,
-      percentile_cont(0.5) within group (order by (extract(epoch from resolved_at - failed_at) / 60)::float8) filter (where contacted and resolved_at is not null) as median_failed,
-      percentile_cont(0.5) within group (order by (extract(epoch from resolved_at - opener_at) / 60)::float8) filter (where contacted and resolved_at is not null) as median_opener
+      percentile_cont(0.5) within group (order by (extract(epoch from resolved_at - failed_at) / 60)::float8) filter (where contacted and resolved_at is not null and not backlog) as median_failed,
+      percentile_cont(0.5) within group (order by (extract(epoch from resolved_at - opener_at) / 60)::float8) filter (where contacted and resolved_at is not null and not backlog) as median_opener,
+      percentile_cont(0.5) within group (order by (extract(epoch from resolved_at - failed_at) / 60)::float8) filter (where contacted and resolved_at is not null and backlog) as median_backlog
     from e`),
   ) as Figures[];
   const [d] = rowsOf(
@@ -208,7 +210,7 @@ function same(api: Api, { m, deskMin, callMin, p, c, hours, reasons }: Awaited<R
     resolved: { n: m.resolved, of: m.contacted, pct: pct(m.resolved, m.contacted), bot: m.resolved - m.resolved_desk, desk: m.resolved_desk },
     rescued: { n: m.rescued, of: m.contacted, pct: pct(m.rescued, m.contacted), reattempt: m.rescued_reattempt, replied: { n: m.rescued_replied, of: m.replied, pct: pct(m.rescued_replied, m.replied) } },
     returned: { n: m.returned, of: m.contacted, pct: pct(m.returned, m.contacted) },
-    medianMin: { fromFailed: near(m.median_failed), fromOpener: near(m.median_opener) },
+    medianMin: { fromFailed: near(m.median_failed), fromOpener: near(m.median_opener), backlog: near(m.median_backlog) },
     cost: {
       today: { withDesk: per(bot + deskMin * 2), withoutDesk: per(bot) },
       paid: { withDesk: per(llmPaidInr + bot + deskMin * 2), withoutDesk: per(llmPaidInr + bot) },
@@ -254,8 +256,22 @@ describe("T30: metrics on screen equal SQL on a seeded database", () => {
     // eval tenant's conversation shows under eval with its tokens.
     const week = await fromSql(["live"], "fresh", 7);
     expect([week.m.eligible, week.m.backlog, week.m.rescued]).toEqual([15, 2, 6]);
+    expect([week.m.median_failed, week.m.median_backlog]).toEqual([40, 2886]); // two days of it from before go-live
     const e = await fromSql(["eval"], "fresh", 1);
     expect([e.m.eligible, e.m.resolved, e.p]).toEqual([1, 1, 9999]);
+  });
+
+  it("says how many parcels had their customer's replies typed by us, also when they are left out", async () => {
+    const desk = await w.desk();
+    const played = async (source: string, days: number) => (await desk.get(metricsPath(source, days))).body.played;
+    expect(await Promise.all([played("simulated", 1), played("live", 1), played("live,demo,simulated", 0), played("live,demo", 0)])).toEqual([1, 1, 2, 2]);
+  });
+
+  it("what it looks up for each parcel is indexed: with 2,000 parcels booked, Home took 9.5 s without", async () => {
+    const indexed = rowsOf(await w.db.execute(sql`select tablename as t, indexdef as def from pg_indexes where schemaname = 'public'`));
+    const starts = (t: string, cols: string) => indexed.some((i) => i.t === t && String(i.def).includes(`(${cols}`));
+    for (const t of ["messages", "calls", "audit_log", "tms_operations", "timeline_events"]) expect(starts(t, "conversation_id"), t).toBe(true);
+    expect(starts("conversations", "tenant_id, ndr_id")).toBe(true);
   });
 
   it("eval traffic is never mixed in: it counts only when asked for", async () => {
