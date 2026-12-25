@@ -18,10 +18,10 @@ import { istDate } from "../core/slots.js";
 import { addressText, promiseGuard } from "../core/templates.js";
 import { CALL_STEPS, type ConversationView, display, type HomeView, LANDED, type LiveFeedItem, type LiveRow, type LiveView, type QueueRow, RTO_REASONS, type Source, stageCounts, trackerSteps } from "../core/view.js";
 import { BrandConfig, withDefaults } from "./brands.js";
-import { addTestPerson, callFigures, callNow, callsView, DESK_AFTER, testCallInProgress, typedRefusal, type VoiceCfg } from "./calls.js";
+import { addTestPerson, callFigures, callNow, callsView, testCallInProgress, typedRefusal, type VoiceCfg } from "./calls.js";
 import { chatToken, telegramStart } from "./crypto.js";
 import type { OutreachMode } from "./feed.js";
-import { claimNdr, deskMessage, deskWrite, type EngineDeps, handBack, PHONE_DESK, startConversation, takeOver } from "./engine.js";
+import { claimNdr, deskMessage, deskWrite, type EngineDeps, handBack, PHONE_DESK, SILENT, startConversation, takeOver } from "./engine.js";
 import { log, maskPhones } from "./log.js";
 import { auditLog, brandConfigs, conversations, llmCalls, messages, ndrs, shipments, tenants, timelineEvents, tmsOperations } from "./schema.js";
 import { mobile } from "./voice.js";
@@ -191,7 +191,6 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   // Queue order: needs a human, then second attempts, then higher COD, then oldest. Among those who need a human,
   // whoever pressed 3 on Ring Rescue's call comes first (the team was promised to them shortly), then whoever answered
   // us and got stuck, then the silent: the desk's minutes go furthest with someone who is there.
-  const SILENT = new Set(["no_reply", ...Object.values(DESK_AFTER)]);
   const urgent = (r: QueueRow) => (r.phase !== "needs_person" ? 0 : r.needsHumanReason === PHONE_DESK ? 3 : SILENT.has(r.needsHumanReason ?? "") ? 1 : 2);
   const order = (a: QueueRow, b: QueueRow) => urgent(b) - urgent(a) || Number(b.attempt >= 2) - Number(a.attempt >= 2) || b.cod - a.cod || a.failedAt.localeCompare(b.failedAt);
 

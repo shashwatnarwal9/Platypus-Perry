@@ -13,7 +13,7 @@ import { callingHours, callingOpen, formatDay, istDate, type Slot } from "../cor
 import { type Piece, render } from "../core/templates.js";
 import type { CallRow, CallsView, Source } from "../core/view.js";
 import { hash, seal, unseal } from "./crypto.js";
-import { callToDesk, canMessage, type EngineDeps, event, PHONE_DESK, phoneChoice, phoneConfirm, phoneOptOut } from "./engine.js";
+import { callToDesk, canMessage, DESK_AFTER, type EngineDeps, event, PHONE_DESK, phoneChoice, phoneConfirm, phoneOptOut } from "./engine.js";
 import { log } from "./log.js";
 import { calls, conversations, messages, ndrs, timelineEvents } from "./schema.js";
 import { e164, gather, HANGUP, maskNumber, say, twiml, VOICES, type VoiceProvider, validSignature } from "./voice.js";
@@ -33,8 +33,6 @@ type Choice = Offer & { proposalId: string };
 const OPEN = ["waiting", "queued"];
 const LIVE = ["dialling", "ringing", "answered"];
 const DESK_OUTCOMES = new Set(["desk", "no_answer", "busy", "hung_up", "failed", "no_key", "book_failed"]);
-// The desk's reason for each call that ended without a choice; pressing 3 has its own (PHONE_DESK).
-export const DESK_AFTER: Record<string, string> = { no_answer: "call_no_answer", busy: "call_busy", hung_up: "call_hung_up", failed: "call_failed", no_key: "call_no_key" };
 export const NOT_DIALLED = "Sandbox: not dialled";
 export const HOURS = "Calling hours are 10:00 to 19:00 IST";
 const SANDBOX_AWB = /^DLVS[0-9A-F]{8}$/u;

@@ -353,6 +353,49 @@ describe("after a takeover", () => {
   });
 });
 
+// The queue's word for a parcel follows what happened to it: booked is booked, whoever was called for before.
+describe("booked after the desk was called for", () => {
+  let x: World;
+  beforeAll(async () => {
+    x = await world({ at: "2026-12-21T05:00:10Z" }); // Monday 10:30 IST
+  });
+  afterAll(() => x.close());
+  const queued = async (awb: string) => (await (await x.desk()).get(`/api/console/queue?q=${awb}`)).body.rows[0];
+
+  it("a silent customer who comes back leaves the desk's list; silent again, they return to it", async () => {
+    const c = await liveConv({}, x);
+    for (let i = 0; i < 2; i++) {
+      x.advance(60 * MIN); // the reminder, then the desk
+      await x.due();
+    }
+    expect(await queued(c.n.awb)).toMatchObject({ phase: "needs_person", needsHumanReason: "no_reply" });
+    await handleInbound(x.engine, c.id, "tomorrow morning"); // not the slot the reminder offered: that would be a yes
+    expect(await row(c.id, x)).toMatchObject({ phase: "confirming", needsHuman: false, needsHumanReason: null });
+    x.advance(60 * MIN);
+    await x.due();
+    expect(await row(c.id, x)).toMatchObject({ needsHuman: true, needsHumanReason: "no_reply" });
+    await handleInbound(x.engine, c.id, "yes");
+    expect(await queued(c.n.awb)).toMatchObject({ phase: "booked", needsHumanReason: null });
+  });
+
+  it("one who asked for a person still gets one, even after booking with the bot", async () => {
+    const c = await liveConv({}, x);
+    for (const text of ["talk to a person", "tomorrow evening", "yes"]) await handleInbound(x.engine, c.id, text);
+    expect(await row(c.id, x)).toMatchObject({ phase: "resolved", needsHuman: true, needsHumanReason: "asked_for_human" });
+  });
+
+  it("a slot the desk booked needs nobody else, even when the desk never handed it back", async () => {
+    const c = await liveConv({}, x);
+    await handleInbound(x.engine, c.id, "talk to a person");
+    const desk = await x.desk();
+    await desk.post(`/api/console/conversations/${c.id}/takeover`);
+    expect((await desk.post(`/api/console/conversations/${c.id}/actions`, { action: "book", date: "2026-12-22", slot: "evening" })).status).toBe(200);
+    x.advance(5 * MIN);
+    await x.due(); // nobody at the desk: back to the bot
+    expect(await queued(c.n.awb)).toMatchObject({ phase: "booked", controlBy: null });
+  });
+});
+
 describe("T29: takeover during a bot turn", () => {
   it("no bot reply and no write", async () => {
     let entered!: () => void;
@@ -484,17 +527,20 @@ describe("a write the due job lands later", () => {
     const x = await world({ at: "2026-12-21T05:00:10Z" });
     try {
       const c = await liveConv({}, x);
+      await handleInbound(x.engine, c.id, "talk to a person");
       const desk = await x.desk();
       await desk.post(`/api/console/conversations/${c.id}/takeover`);
       x.mock.fail.unwritten = 50;
       const r = await desk.post(`/api/console/conversations/${c.id}/actions`, { action: "book", date: "2026-12-22", slot: "evening" });
       expect(r.body.outcome).toBe("pending");
+      expect(await row(c.id, x)).toMatchObject({ needsHuman: true }); // not booked yet
       x.mock.fail.unwritten = 0;
       x.advance(61_000);
       await x.due();
       const last = (await thread(x, c.id)).at(-1);
       expect(last?.author).toBe("desk");
       expect(last?.templateIds).toContain("done.reattempt");
+      expect(await row(c.id, x)).toMatchObject({ phase: "resolved", needsHuman: false, needsHumanReason: null });
     } finally {
       await x.close();
     }

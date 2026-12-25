@@ -309,7 +309,8 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
   let [conv] = await d.db.select().from(conversations).where(eq(conversations.id, conversationId));
   if (!conv) return;
   let ctx = conv.ctx as Stored;
-  await d.db.update(conversations).set({ nextActionAt: null, updatedAt: d.now() }).where(eq(conversations.id, conv.id)); // they answered: no reminder for now
+  // They answered: no reminder for now, and a person isn't needed for being silent.
+  await d.db.update(conversations).set({ nextActionAt: null, updatedAt: d.now(), ...(SILENT.has(conv.needsHumanReason ?? "") ? NOBODY : {}) }).where(eq(conversations.id, conv.id));
 
   // Opted out, nothing; exact STOP, opt out now, no LLM, whoever is in control.
   if (!(await canMessage(d.db, conv))) return;
@@ -545,6 +546,9 @@ export async function takeOver(d: EngineDeps, conversationId: string, by: string
   return { ok: false, status: 409, code: "HELD", holder: conv.controlBy };
 }
 
+// The desk isn't needed (any more).
+const NOBODY = { needsHuman: false, needsHumanReason: null };
+
 // Any desk gives it back, not just the holder: nobody signs in, so a holder who closes the
 // browser never comes back for it. The desk has dealt with whatever it was called for, so the flag goes too.
 export async function handBack(d: EngineDeps, conversationId: string, by: string): Promise<{ ok: true; controlVersion: number } | DeskFail> {
@@ -567,7 +571,7 @@ async function release(d: EngineDeps, conv: Conv, by: string, idleSince: Date | 
       controlVersion: sql`${conversations.controlVersion} + 1`,
       controlBy: null,
       nextActionAt: wrote ? d.now() : flagged ? null : nextAction(d, conv.phase as Phase, conv.ctx as Ctx, conv.reminderSentAt !== null),
-      ...(flagged ? {} : { needsHuman: false, needsHumanReason: null }),
+      ...(flagged ? {} : NOBODY),
       updatedAt: d.now(),
     })
     .where(and(eq(conversations.id, conv.id), eq(conversations.control, "human"), idleSince ? lte(conversations.updatedAt, idleSince) : undefined))
@@ -655,7 +659,8 @@ export async function deskWrite(d: EngineDeps, conversationId: string, by: strin
     }
     const code = ex.ops.find((o) => o.status === "failed")?.code ?? null;
     const aw = afterWrite(ctx, [op], ex.outcome, await tmsAfter(d, conv), code, d.now());
-    await d.db.update(conversations).set({ ctx: aw.ctx, phase: aw.phase, language: aw.ctx.lang, updatedAt: d.now() }).where(eq(conversations.id, conv.id));
+    // Booked or returned: the desk has done what it was called for, whether or not it hands back.
+    await d.db.update(conversations).set({ ctx: aw.ctx, phase: aw.phase, language: aw.ctx.lang, updatedAt: d.now(), ...(aw.phase === "resolved" ? NOBODY : {}) }).where(eq(conversations.id, conv.id));
     await say(d, conv, aw.ctx.lang, aw.pieces, { author: "desk" });
     return { ok: true, outcome: ex.outcome, ops: ex.ops };
   });
@@ -694,7 +699,7 @@ export async function resumeProposal(d: EngineDeps, proposalId: string, cid: str
     const author = bot ? "bot" : deskMade ? "desk" : null;
     await d.db
       .update(conversations)
-      .set({ ctx: aw.ctx, phase: aw.phase, nextActionAt: aw.human || conv.needsHuman || !bot ? null : nextAction(d, aw.phase, aw.ctx, conv.reminderSentAt !== null), ...(aw.human ? { needsHuman: true, needsHumanReason: aw.human } : {}), updatedAt: d.now() })
+      .set({ ctx: aw.ctx, phase: aw.phase, nextActionAt: aw.human || conv.needsHuman || !bot ? null : nextAction(d, aw.phase, aw.ctx, conv.reminderSentAt !== null), ...(aw.human ? { needsHuman: true, needsHumanReason: aw.human } : deskMade && aw.phase === "resolved" ? NOBODY : {}), updatedAt: d.now() })
       .where(eq(conversations.id, cid));
     await event(d, conv, "late_confirmation", { outcome: ex.outcome });
     if (author) await say(d, conv, aw.ctx.lang, aw.pieces, { author });
@@ -815,6 +820,10 @@ async function afterCall(d: EngineDeps, conversationId: string, ctx: Ctx): Promi
 }
 
 export const PHONE_DESK = "asked_for_the_desk_by_phone";
+// The desk's reason for each call that ended without a choice; pressing 3 has its own (above).
+export const DESK_AFTER: Record<string, string> = { no_answer: "call_no_answer", busy: "call_busy", hung_up: "call_hung_up", failed: "call_failed", no_key: "call_no_key" };
+// Why the desk has a customer nobody has heard from. These end when the customer answers; any other needs the desk.
+export const SILENT = new Set(["no_reply", ...Object.values(DESK_AFTER)]);
 
 // 1 or 2 on the keypad: the slot becomes the conversation's proposal, as a typed one would after its read-back, and
 // waits for 1 to confirm. Nothing is written yet. The call picked the proposal's id when it took the key. Null if the
