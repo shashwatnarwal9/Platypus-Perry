@@ -20,7 +20,7 @@ import { type Lang, openerLanguage, turnLanguage } from "../core/lang.js";
 import { mask, unmask } from "../core/mask.js";
 import { gloss, isExactStop, MAX_CHARS, type Parsed, parse, type Reading } from "../core/parse.js";
 import { type Ask, afterWrite, type Ctx, cityOf, type Facts, newCtx, type Op, opener, openQuestion, type Phase, type Plan, type Proposal, plan, recheck } from "../core/policy.js";
-import { type Slot, slotProblem, upcoming } from "../core/slots.js";
+import { callingHours, type Slot, slotProblem, upcoming } from "../core/slots.js";
 import { type Piece, promiseGuard, render } from "../core/templates.js";
 import { IDLE_MIN, type RtoReason } from "../core/view.js";
 import { brandRules } from "./brands.js";
@@ -764,6 +764,8 @@ export async function runDue(d: EngineDeps): Promise<{ resumed: number; released
         await queueCall(d, conv, ctx);
         out.reminded++;
       } else {
+        const later = await afterCall(d, id, ctx);
+        if (later) return void (await d.db.update(conversations).set({ nextActionAt: later }).where(eq(conversations.id, id)));
         await d.db.update(conversations).set({ needsHuman: true, needsHumanReason: "no_reply", nextActionAt: null }).where(eq(conversations.id, id));
         await event(d, conv, "needs_human", { reason: "no_reply" });
         out.handedOff++;
@@ -785,6 +787,24 @@ async function queueCall(d: EngineDeps, conv: Conv, ctx: Stored) {
     ? await d.db.update(calls).set({ status: "queued", dueAt: waiting.dueAt ?? due, updatedAt: d.now() }).where(and(eq(calls.id, waiting.id), eq(calls.status, "waiting"))).returning()
     : await d.db.insert(calls).values({ tenantId: conv.tenantId, ndrId: conv.ndrId, awb: conv.awb, conversationId: conv.id, status: "queued", dueAt: due }).onConflictDoNothing().returning();
   if (row) await event(d, conv, "call_queued", { call_id: row.id, due: row.dueAt?.toISOString() ?? null });
+}
+
+// The one call comes before the desk. When the desk's turn moves to: past a call that waits for calling hours (or for
+// the test person's picked time), or that is going on now. Null when there is none to wait for: made already, not
+// allowed, or due and never placed.
+async function afterCall(d: EngineDeps, conversationId: string, ctx: Ctx): Promise<Date | null> {
+  if (d.cfg.callAfterMin === undefined) return null;
+  const [c] = await d.db
+    .select()
+    .from(calls)
+    .where(and(eq(calls.conversationId, conversationId), inArray(calls.status, ["queued", "dialling", "ringing", "answered"]), isNull(calls.blocked)));
+  const now = d.now().getTime();
+  if (c?.dialledAt) return now - c.dialledAt.getTime() < 5 * 60_000 ? new Date(now + 60_000) : null; // no call lasts 5 minutes
+  if (!c?.dueAt) return null;
+  const opens = c.testPerson ? null : callingHours(c.dueAt).next;
+  const goes = opens ? new Date(opens) : c.dueAt;
+  const rest = (ctx.brand?.handoffAfterMin ?? d.cfg.handoffAfterMin) - (ctx.brand?.callAfterMin ?? d.cfg.callAfterMin);
+  return goes.getTime() > now ? new Date(goes.getTime() + rest * 60_000) : null;
 }
 
 export const PHONE_DESK = "asked_for_the_desk_by_phone";

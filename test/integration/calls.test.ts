@@ -103,6 +103,56 @@ describe("when a call happens", () => {
     expect(v.rows.find((r) => r.conversationId === id)).toMatchObject({ status: "queued", canCall: { ok: false, reason: "Calling hours are 10:00 to 19:00 IST" } });
   });
 
+  it("a call due after 19:00 waits for 10:00, and the desk waits for the call", async () => {
+    const x = await make({ at: "2026-12-21T12:50:00Z" }); // 18:20 IST: the reminder at 19:20, the call due at 19:50
+    const { id } = await reminded(x);
+    x.advance(60 * MIN); // 20:20, when a silent customer would go to the desk
+    await x.calls();
+    await x.due();
+    expect(await row(x, id)).toMatchObject({ needsHuman: false, nextActionAt: new Date("2026-12-22T05:00:00Z") }); // half an hour after the call
+    expect(await callOf(x, id)).toMatchObject({ status: "queued" });
+    x.at("2026-12-22T04:30:00Z"); // Tuesday 10:00 IST
+    await x.due();
+    await x.calls();
+    expect(x.voice?.dialled.map((d) => d.to)).toEqual([CUST]);
+    const d = x.voice?.dialled[0];
+    await x.twilio(d?.statusUrl ?? "", { CallSid: d?.sid ?? "", AccountSid: x.voice?.accountSid ?? "", CallStatus: "no-answer", CallDuration: "0" });
+    expect(await row(x, id)).toMatchObject({ needsHuman: true, needsHumanReason: "call_no_answer" });
+  });
+
+  it("the desk doesn't wait for a call that can't be made, or that was due and never went out", async () => {
+    const x = await make({ at: "2026-12-21T12:50:00Z" });
+    const sandbox = await reminded(x, { awb: "DLVS0A1B2C3D" }); // the sandbox's shared number is never dialled
+    x.advance(30 * MIN);
+    await x.calls();
+    expect(await callOf(x, sandbox.id)).toMatchObject({ blocked: "Sandbox: not dialled" });
+    x.advance(30 * MIN);
+    await x.due();
+    expect(await row(x, sandbox.id)).toMatchObject({ needsHuman: true, needsHumanReason: "no_reply" });
+
+    const y = await make(); // Monday 10:30: the call was due at 12:00, inside calling hours, and the calls job is down
+    const late = await reminded(y);
+    y.advance(60 * MIN);
+    await y.due();
+    expect(await row(y, late.id)).toMatchObject({ needsHuman: true, needsHumanReason: "no_reply" });
+  });
+
+  it("a customer still on the call at hand-off time keeps their keys: the desk waits for the call to end", async () => {
+    const x = await make();
+    const { id } = await reminded(x);
+    x.advance(59 * MIN);
+    await x.calls(); // placed late, or by Call now
+    const d = x.voice?.dialled[0];
+    const p = { CallSid: d?.sid ?? "", AccountSid: x.voice?.accountSid ?? "" };
+    const menu = await x.twilio(d?.answerUrl ?? "", { ...p, CallStatus: "in-progress" });
+    x.advance(MIN);
+    await x.due();
+    expect(await row(x, id)).toMatchObject({ needsHuman: false });
+    const back = await x.twilio(action(menu.text), { ...p, Digits: "1" });
+    await x.twilio(action(back.text), { ...p, Digits: "1" });
+    expect((await callOf(x, id))?.outcome).toBe("booked");
+  });
+
   it("never an opted-out customer, and a reply after the reminder makes the call unnecessary", async () => {
     const x = await make({ voice: { allowed: [CUST, CUST2] } });
     const stopped = await reminded(x);
