@@ -39,7 +39,7 @@ The tests are named after 34 must-pass cases, T01 to T34, written down before an
 
 ## Day 1, 22 Dec: ground truth, then the parts that must not fail
 
-Dellivery's pilot sees 2,000 NDRs a day and a 31% return rate, and the desk reaches about a third of customers. Whatever I built would talk to a TMS I had never seen, through an API that is flaky by design. If the writes were wrong nothing else would matter, so the day went to the TMS, the write path and the agent, in that order.
+The pilot pack holds 2,000 NDRs from five days. Dellivery's return rate is 31%, and the desk reaches about a third of customers. Whatever I built would talk to a TMS I had never seen, through an API that is flaky by design. If the writes were wrong nothing else would matter, so the day went to the TMS, the write path and the agent, in that order.
 
 ### The TMS, measured
 

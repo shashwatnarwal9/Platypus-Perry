@@ -18,7 +18,7 @@
 
 ## Ding dong. Nobody home.
 
-A courier rings the bell, nobody answers, and the parcel goes back on the van. The TMS raises a non-delivery report (NDR). In Dellivery's pilot that happens **2,000 times a day**, and **31%** of those parcels end up going back to the seller, at **₹150 to ₹200** a return. That's about 620 parcels a day riding back where they came from, and ₹93,000 to ₹1.24 lakh of freight, every single day. The desk has 40 people and reaches about a third of the customers.
+A courier rings the bell, nobody answers, and the parcel goes back on the van. The TMS raises a non-delivery report (NDR). In the five days of Dellivery's pilot data that happens **2,000 times**, and **31%** of those parcels end up going back to the seller, at **₹150 to ₹200** a return. That's about 620 parcels riding back where they came from, and ₹93,000 to ₹1.24 lakh of freight, in less than a week. The desk has 40 people and reaches about a third of the customers.
 
 <p align="center"><img src="docs/images/before-and-after.webp" alt="Top row, a failed delivery: the courier with a parcel nobody took, the customer staring at a missed call, the desk agent worried. Bottom row, after a rescue: the same three, all smiles." width="600"><br><em>Top row: the day a parcel fails. Bottom row: the day it gets rescued.</em></p>
 
