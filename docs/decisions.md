@@ -189,7 +189,7 @@ Each visitor works as a desk of their own, named like *Desk 3FA2* in the audit l
 Every card shows its definition, from one table in `src/core/metrics.ts`. **Resolved** means the NDR closed in the TMS: a re-attempt booked or a return confirmed.
 
 - **Why.** An address fix or a prepaid switch alone leaves the NDR open, because the TMS sets no next attempt, and an opt-out ends our messages but not the NDR. Counting those would flatter the bot.
-- **The median leaves the backlog out (25 Dec).** Parcels that failed before go-live had waited up to five days before we wrote, so their median time to resolve stands beside the one for parcels that failed after it.
+- **The median leaves the backlog out (25 Dec).** Parcels that failed before go-live had waited up to five days before we wrote, so their median time to resolve stands beside the one for parcels that failed after it. Parcels a script answered count in neither: their time says when the script ran.
 - **Cost.** A customer who fixed their address but never picked a day shows as unresolved, though the bot did help.
 
 ### In the sandbox a script plays the customer, and the site says so (25 Dec)

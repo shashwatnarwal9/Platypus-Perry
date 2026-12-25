@@ -156,9 +156,9 @@ async function fromSql(sources: string[], mode: "off" | "fresh" | "all", days: n
       count(*) filter (where contacted and rescued and booked)::int as rescued_reattempt,
       count(*) filter (where contacted and returned)::int as returned,
       coalesce(sum(sent), 0)::int as sent,
-      percentile_cont(0.5) within group (order by (extract(epoch from resolved_at - failed_at) / 60)::float8) filter (where contacted and resolved_at is not null and not backlog) as median_failed,
-      percentile_cont(0.5) within group (order by (extract(epoch from resolved_at - opener_at) / 60)::float8) filter (where contacted and resolved_at is not null and not backlog) as median_opener,
-      percentile_cont(0.5) within group (order by (extract(epoch from resolved_at - failed_at) / 60)::float8) filter (where contacted and resolved_at is not null and backlog) as median_backlog
+      percentile_cont(0.5) within group (order by (extract(epoch from resolved_at - failed_at) / 60)::float8) filter (where contacted and resolved_at is not null and source <> 'simulated' and not backlog) as median_failed,
+      percentile_cont(0.5) within group (order by (extract(epoch from resolved_at - opener_at) / 60)::float8) filter (where contacted and resolved_at is not null and source <> 'simulated' and not backlog) as median_opener,
+      percentile_cont(0.5) within group (order by (extract(epoch from resolved_at - failed_at) / 60)::float8) filter (where contacted and resolved_at is not null and source <> 'simulated' and backlog) as median_backlog
     from e`),
   ) as Figures[];
   const [d] = rowsOf(
