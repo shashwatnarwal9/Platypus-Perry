@@ -114,7 +114,7 @@ function Stages({ v }: { v: LiveView }) {
     <section aria-labelledby="stages-h" className="rounded-sm border-2 border-ink bg-surface-card p-5 shadow-hard">
       <h2 id="stages-h" className="mb-3 flex items-center gap-2 font-label text-label-caps text-muted uppercase">
         <span aria-hidden className="size-2.5 rounded-full border-2 border-red" />
-        Live · right now{v.total > v.rows.length ? ` · the newest ${v.rows.length} of ${v.total}` : ""}
+        Live · right now{v.total > v.rows.length ? ` · showing ${v.rows.length} of ${v.total}` : ""}
       </h2>
       <div className="flex flex-wrap items-start gap-x-4 gap-y-4">
         <ol className="flex flex-wrap items-start gap-x-4 gap-y-4">

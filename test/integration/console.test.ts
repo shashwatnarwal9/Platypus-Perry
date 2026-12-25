@@ -1,11 +1,11 @@
 // The console API, which nobody signs in to: the desk's session, what the desk may see,
 // the queue, takeover and hand-back, the desk's actions through the same write path, reveal and the audit log, test parcels,
 // and the live feed. T29 is here too.
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { generateSignedCookie } from "hono/cookie";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Reading } from "../../src/core/parse.js";
-import { type ConversationView, trackerSteps, whyPanels } from "../../src/core/view.js";
+import { type ConversationView, type LiveView, trackerSteps, whyPanels } from "../../src/core/view.js";
 import { chatToken } from "../../src/server/crypto.js";
 import { handleInbound, startConversation, takeOver } from "../../src/server/engine.js";
 import { outreach, poll } from "../../src/server/feed.js";
@@ -900,6 +900,32 @@ describe("Live tracking (the stage counts, one tracker per live shipment, the li
         ["message_out", "hi"],
       ]);
       expect(r.body.stages.returned).toBe(1);
+    } finally {
+      await x.close();
+    }
+  });
+
+  it("a burst of bookings doesn't hide the rest: a parcel that needs a person, or went back, is still behind its filter", async () => {
+    const x = await world({ at: "2026-12-21T05:00:10Z" });
+    try {
+      const stuck = await liveConv({}, x);
+      await handleInbound(x.engine, stuck.id, "I want to talk to a person");
+      const sentBack = await liveConv({}, x);
+      await handleInbound(x.engine, sentBack.id, "I never ordered this");
+      await handleInbound(x.engine, sentBack.id, "yes, return it");
+      const booked = await liveConv({}, x);
+      await handleInbound(x.engine, booked.id, "tomorrow evening");
+      await handleInbound(x.engine, booked.id, "yes");
+      // 200 more like the last one, all newer.
+      const newer = new Date(x.now().getTime() + 60 * MIN).toISOString();
+      await x.db.execute(sql`insert into ndrs select (jsonb_populate_record(n, jsonb_build_object('ndr_id', 'N' || i, 'awb', 'A' || i, 'data', jsonb_set(n.data, '{attempted_at}', to_jsonb(${newer}::text))))).* from ndrs n, generate_series(1, 200) i where n.ndr_id = ${booked.n.ndr_id}`);
+      await x.db.execute(sql`insert into conversations select (jsonb_populate_record(c, jsonb_build_object('id', gen_random_uuid(), 'ndr_id', 'N' || i, 'awb', 'A' || i))).* from conversations c, generate_series(1, 200) i where c.id = ${booked.id}`);
+
+      const v = (await (await x.desk()).get("/api/console/live")).body as LiveView;
+      expect(v.total).toBe(203);
+      expect(v.rows.filter((r) => r.display !== "booked").map((r) => [r.display, r.id]).sort()).toEqual([["needs_person", stuck.id], ["returned", sentBack.id]]);
+      expect(v.rows).toHaveLength(202); // the newest 200, and those two
+      expect(v.stages.returned).toBe(1);
     } finally {
       await x.close();
     }

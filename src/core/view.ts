@@ -244,7 +244,7 @@ export interface LiveFeedItem {
 }
 export interface LiveView {
   now: string;
-  total: number; // open shipments; rows holds the newest of them
+  total: number; // open shipments; rows holds the newest of them, and the newest behind each filter
   rows: LiveRow[];
   stages: Record<StageKey, number>;
   feed: LiveFeedItem[];

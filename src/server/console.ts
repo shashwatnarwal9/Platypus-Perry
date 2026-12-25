@@ -16,7 +16,7 @@ import { computeMetrics, type MetricRow } from "../core/metrics.js";
 import type { OpType } from "../core/policy.js";
 import { istDate } from "../core/slots.js";
 import { addressText, promiseGuard } from "../core/templates.js";
-import { CALL_STEPS, type ConversationView, display, type HomeView, LANDED, type LiveFeedItem, type LiveRow, type LiveView, type QueueRow, RTO_REASONS, type Source, stageCounts, trackerSteps } from "../core/view.js";
+import { CALL_STEPS, type ConversationView, type Display, display, type HomeView, LANDED, type LiveFeedItem, type LiveRow, type LiveView, type QueueRow, RTO_REASONS, type Source, stageCounts, trackerSteps } from "../core/view.js";
 import { BrandConfig, withDefaults } from "./brands.js";
 import { addTestPerson, callFigures, callNow, callsView, testCallInProgress, typedRefusal, type VoiceCfg } from "./calls.js";
 import { chatToken, telegramStart } from "./crypto.js";
@@ -555,12 +555,16 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
 
   // ---- live tracking: each open shipment's tracker, the stage counts over them, the latest events --------
   // The tracker is trackerSteps() on the same records as the conversation page, read in bulk.
-  // Known limit: the newest 200 open shipments by last activity; page past that.
+  // Known limit: the newest 200 open shipments by last activity, and the newest 50 behind each of the page's filters, so
+  // a burst of bookings can't hide a parcel that needs a person. The Queue lists them all; page past that.
   api.get("/live", async (c) => {
     const sources = DESK_SOURCES;
     const open = (await queueRows(sources)).filter((r) => r.id !== null && r.phase !== "closed");
     const lastAt = (r: QueueRow) => r.last?.at || r.failedAt;
-    const top = open.sort((a, b) => lastAt(b).localeCompare(lastAt(a))).slice(0, 200);
+    open.sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
+    const behind = (phase: Display) => open.filter((r) => r.phase === phase).slice(0, 50);
+    const kept = new Set([...open.slice(0, 200), ...behind("needs_person"), ...behind("booked"), ...behind("returned")]);
+    const top = open.filter((r) => kept.has(r));
     const ids = top.map((r) => r.id as string);
     const none = ["00000000-0000-0000-0000-000000000000"];
     const [convs, firsts, ops, replays, ships, events] = await Promise.all([
