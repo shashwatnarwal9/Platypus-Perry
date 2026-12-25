@@ -74,7 +74,6 @@ function Stat({ icon: Icon, tone, title, value, children }: { icon: typeof Phone
 function Board({ m }: { m: Res }) {
   const per = m.cost;
   const limitPos = Math.min(100, ((per.today.withDesk ?? 0) / 12) * 100);
-  const rtoRate = m.returned.pct;
   return (
     <>
       <p className="text-body-sm text-muted">
@@ -145,12 +144,7 @@ function Board({ m }: { m: Res }) {
         </ul>
         <p className="mt-3 text-body-sm text-muted">Each call is counted in minutes started, as telephony bills it, and priced into the cost per rescue at ₹{PRICES.callPerMin} a minute plus GST.</p>
       </section>
-      <section aria-label="Against the client's goals" className="rounded-md border-2 border-ink bg-surface-card p-6 shadow-hard">
-        <h2 className="mb-4 font-headline text-headline-md">Against the client's goals</h2>
-        <Goal label="Returned (RTO) of contacted" value={pct(rtoRate)} note={`${m.returned.n} of ${m.returned.of} · goal below 24%`} bar={rtoRate ?? 0} goal={24} barClassName={rtoRate !== null && rtoRate > 24 ? "bg-amber" : "bg-green"} />
-        <Goal label="Re-attempt success" value="—" note="waiting for delivery results from the TMS" bar={0} goal={70} />
-        <Goal label="Median time to resolve" value={mins(m.medianMin.fromFailed)} note="goal under 2 h" bar={Math.min(100, ((m.medianMin.fromFailed ?? 0) / 120) * 100)} goal={100} barClassName="bg-green" />
-      </section>
+      <Goals m={m} />
       <div className="grid gap-6 xl:grid-cols-2">
         <section aria-label="Rescues by hour" className="rounded-md border-2 border-ink bg-surface-card p-6 shadow-hard">
           <h2 className="mb-4 font-headline text-headline-md">Rescues by hour</h2>
@@ -236,6 +230,19 @@ function Sheet({ head, rows, mint }: { head: string[]; rows: string[][]; mint: "
         </TableBody>
       </Table>
     </div>
+  );
+}
+
+export function Goals({ m }: { m: Pick<M, "returned" | "medianMin"> }) {
+  const rtoRate = m.returned.pct;
+  const median = m.medianMin.fromFailed;
+  return (
+    <section aria-label="Against the client's goals" className="rounded-md border-2 border-ink bg-surface-card p-6 shadow-hard">
+      <h2 className="mb-4 font-headline text-headline-md">Against the client's goals</h2>
+      <Goal label="Returned (RTO) of contacted" value={pct(rtoRate)} note={`${m.returned.n} of ${m.returned.of} · goal below 24%`} bar={rtoRate ?? 0} goal={24} barClassName={rtoRate !== null && rtoRate > 24 ? "bg-amber" : "bg-green"} />
+      <Goal label="Re-attempt success" value="—" note="waiting for delivery results from the TMS" bar={0} goal={70} />
+      <Goal label="Median time to resolve" value={mins(median)} note="goal under 2 h" bar={Math.min(100, ((median ?? 0) / 120) * 100)} goal={100} barClassName={median !== null && median > 120 ? "bg-amber" : "bg-green"} />
+    </section>
   );
 }
 

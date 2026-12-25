@@ -807,6 +807,9 @@ test("customer mode: pick a customer in the queue and reply as them; the desk se
   await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Customers"]);
   const picker = page.getByRole("region", { name: "Customers in the queue" });
   await expect(picker.getByRole("link", { name: new RegExp(main.awb) })).toBeVisible();
+  // A chat our script answered says so, as on Live tracking; a real customer's has no tag.
+  await expect(picker.locator(`a[href="/customers?c=${bookedId}"]`)).toContainText("Simulated");
+  await expect(picker.getByRole("link", { name: new RegExp(main.awb) })).not.toContainText(/Simulated|Test parcels/u);
   await picker.getByRole("searchbox", { name: "Find a customer" }).fill("zoya");
   await expect(picker.getByRole("link")).toHaveCount(1);
   await picker.getByRole("link", { name: new RegExp(n.awb) }).click();

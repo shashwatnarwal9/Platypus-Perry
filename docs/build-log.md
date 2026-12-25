@@ -7,7 +7,7 @@ How the build went, day by day: the problem each day, how I broke it down, what 
 - **Live** at `https://dellivery-ndr-rescue.fly.dev`, on one Fly Machine in Singapore with Managed Postgres.
 - **Checked on production** after the last deploy (02:03 on 25 Dec): health, every page in a fresh browser with no console errors, the walkthrough offer on a first visit only, `smoke` 12 of 12 in four languages, a slow turn that waits out a TMS 429 (48.7 s, valid JSON, one booking), and Ring Rescue with the test number masked.
 - **Evals** (`docs/eval-report.md`): samples 1200 of 1200, chaos 224 of 224 with one TMS event per write, hard set 160 of 160 with the model, 159 in one of the three runs on 25 Dec, when a call timed out. 0 unsafe in every run.
-- **Tests:** `npm run verify` passes: lint, typechecks, 692 tests, the build and 27 browser tests.
+- **Tests:** `npm run verify` passes: lint, typechecks, 693 tests, the build and 27 browser tests.
 - **Built since, not deployed yet:** everything under "Following the money", "What a rollout should cost" and "Nobody answers in a sandbox" below.
 - **The 24-hour run** started again with that deploy, at 02:03 on 25 Dec, and is checked at 02:07 on 26 Dec.
 

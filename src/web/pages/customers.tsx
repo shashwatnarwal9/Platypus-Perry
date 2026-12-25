@@ -7,7 +7,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, Send } from "lucide-react";
 import * as React from "react";
-import { LANG_LABEL, type QueueRow, REASON_LABEL } from "../../core/view";
+import { LANG_LABEL, type QueueRow, REASON_LABEL, SOURCE_LABEL } from "../../core/view";
 import { PhoneFrame } from "../components/frames";
 import { Qr } from "../components/qr";
 import { Empty, ErrorState, Loading } from "../components/states";
@@ -99,7 +99,10 @@ function Picker({ selected }: { selected: string | null }) {
                 <Link to={`/customers?c=${r.id}`} aria-current={on ? "true" : undefined} className={cn("flex flex-col gap-1 rounded-md border-2 px-3 py-2", on ? "border-ink bg-note-sky" : "border-transparent hover:bg-surface-sunken")}>
                   <span className="flex items-center justify-between gap-2">
                     <span className="font-semibold">{r.customer}</span>
-                    {r.channel === "telegram" && <Send className="size-4 shrink-0 text-blue" strokeWidth={1.75} aria-label="On Telegram" />}
+                    <span className="flex shrink-0 items-center gap-2 text-body-sm text-muted">
+                      {r.source !== "live" && SOURCE_LABEL[r.source]}
+                      {r.channel === "telegram" && <Send className="size-4 text-blue" strokeWidth={1.75} aria-label="On Telegram" />}
+                    </span>
                   </span>
                   <span className="flex items-center justify-between gap-2">
                     <span className="font-mono text-mono-sm text-muted">{r.awb}</span>

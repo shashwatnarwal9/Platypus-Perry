@@ -108,7 +108,7 @@ The arithmetic is in `src/core/economics.ts`, a test keeps this section equal to
 - **With the model reading every sample turn:** 279 of 300; the one unsafe case was fixed (`6f83fea`).
 - **A slow TMS, on the public URL** (25 Dec): a turn forced to wait out a TMS 429 answered valid JSON after 48.9 s, with one booking.
 - **₹ per rescue.** Metrics divides the cost (LLM, messages, calls, desk time) by rescued shipments, next to the ₹10 target and an RTO's ₹150 to ₹200. The free key costs ₹0, so it also shows the cost at a paid price from logged tokens (`src/core/metrics.ts`).
-- **Tests.** 692 tests in 40 files and 27 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
+- **Tests.** 693 tests in 40 files and 27 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
 
 ## Try it yourself
 

@@ -11,7 +11,7 @@ import { Tracker, TrackerHead, TrackerRow } from "../../src/web/components/track
 import { changeLines, previews } from "../../src/web/pages/brands";
 import { DeskActions } from "../../src/web/pages/conversation";
 import { nextNote } from "../../src/web/pages/live";
-import { Forecast } from "../../src/web/pages/metrics";
+import { Forecast, Goals } from "../../src/web/pages/metrics";
 import { summary } from "../../src/web/pages/report";
 import { TelegramCard } from "../../src/web/pages/customers";
 import { at, ev, msg, op, view } from "../helpers/view.js";
@@ -166,6 +166,18 @@ describe("the Brands page", () => {
         deskContact: [{}, { en: "Reply HELP and we will call you back." }],
       }),
     ).toEqual(["Tone: Warm → Formal", "Languages: English, हिंदी, Hinglish, தமிழ் → English, Hinglish", "Send it back: on → off", "Reminder after: 60 min → 30 min", "Desk contact, English: the default → “Reply HELP and we will call you back.”"]);
+  });
+});
+
+describe("the client's goals on Metrics", () => {
+  // [returned, median time to resolve]: green while a goal is met, amber once it's missed.
+  const bars = (rto: number, median: number | null) =>
+    [...renderToStaticMarkup(<Goals m={{ returned: { n: rto, of: 100, pct: rto }, medianMin: { fromFailed: median, fromOpener: median, backlog: null } }} />).matchAll(/data-slot="progress-indicator" class="[^"]*bg-(green|amber)/gu)].map((x) => x[1]).filter((_, i) => i !== 1);
+  it("turns a bar amber when its goal is missed, for the time to resolve as for the return rate", () => {
+    expect(bars(1, 1)).toEqual(["green", "green"]);
+    expect(bars(1, null)).toEqual(["green", "green"]);
+    expect(bars(31, 1)).toEqual(["amber", "green"]);
+    expect(bars(1, 417)).toEqual(["green", "amber"]);
   });
 });
 
