@@ -1,69 +1,69 @@
 # Dellivery NDR Rescue: discovery note
 
-For Ritu Malhotra, Head of Last-Mile Operations. 24 December 2026. Findings are marked **Fact** (measured) or **Assumption** (please confirm).
+For Ritu Malhotra, Head of Last-Mile Operations. 25 December 2026. Findings are marked **Fact** (measured) or **Assumption** (please confirm).
 
-## The problem
+## Today's process
 
-About 18% of cash-on-delivery shipments fail on the first attempt. The 40-person desk in Gurugram calls customers from a spreadsheet and reaches about 35% of them, often after the courier has marked the parcel for return. Each return costs the brand ₹150 to ₹200 in freight, and brands are leaving over RTO rates.
+1. About 18% of cash-on-delivery shipments fail the first attempt and become NDRs.
+2. The 40-person desk in Gurugram calls those customers from a spreadsheet. It reaches about 35%, usually after the courier has marked the parcel for return.
+3. Those reached get a new slot, an address fix (the pincode is often wrong), a switch to prepaid, or a return if they insist they never ordered.
+4. Each return costs the brand ₹150 to ₹200 in two-way freight, and brands are leaving over RTO rates. Mistakes cost too: a brand billed you for a discount the desk offered, and a retried reschedule put one parcel in a courier's run twice.
 
-## Who it is for
+## Users
 
-- **Customers** with a failed delivery: one chat message in their language within 30 minutes, fixed by replying.
-- **Fatima's desk**: supervising, not dialling: every conversation on one screen, an English line under each customer message, a button to take over.
-- **You and finance**: contacted, resolved, rescued, time to resolve and cost per rescued shipment on one page.
+- **Customers** with a failed delivery: a message in their language within 30 minutes.
+- **Fatima's desk**: supervising, not dialling. Every conversation on one screen, an English line under each customer message, a button to take over.
+- **You and finance**: rescues, time to resolve and cost per rescued shipment on one page.
 - **Couriers**: the new slot or address in the TMS on their next run, booked once.
 
-## What the pilot does
+## Scope and non-scope
 
-- Opens a chat for every new NDR with a question that fits the failure reason. Older NDRs stay with the desk.
-- Understands English, Hinglish, Hindi and Tamil, and answers in the customer's language and script.
-- Collects one outcome and reads it back for a yes: a new slot (today to 3 days ahead, no Sundays), a corrected address with the pincode checked first, a switch to prepaid, or a return when the customer insists.
-- Writes it to the TMS once, even when the TMS fails or loses its reply.
-- Sends one reminder, then one keypad call (10:00 to 19:00), then hands silent customers to the desk. Ends politely on abuse. Stops for good on STOP.
+**In scope:**
 
-**Not in the pilot:** real WhatsApp sending (a web chat and Telegram stand in), refunds, discounts or free delivery (never offered), changes to the order, brands outside the pilot.
+- A chat for every new NDR, in the customer's language and script (English, Hinglish, Hindi or Tamil), opening with a question that fits the failure reason.
+- One outcome, read back for a yes: a new slot (today to 3 days ahead, no Sundays), a corrected address (pincode checked), a switch to prepaid, or a return if they insist.
+- The outcome written to the TMS once, even when it fails or loses its reply.
+- No reply: one reminder, one keypad call (10:00 to 19:00), then the desk. A polite close on abuse; nothing after STOP.
 
-## How we will measure it
+**Not in scope:** NDRs from before go-live (the desk keeps them), real WhatsApp (a web chat and Telegram stand in), refunds, discounts or free delivery, order changes, other brands.
+
+**Before a real rollout:** WhatsApp needs approved templates for the opener and for anything sent over 24 hours after the customer's last reply, and the AI needs a paid endpoint: the free key is for evaluation only.
+
+## Success metrics
 
 | Measure | Definition | Target |
 |---|---|---|
-| Reached in 30 minutes | First message within 30 minutes of the failed attempt ÷ NDRs that failed after go-live | Every NDR |
-| Rescued | Fix confirmed by the TMS (slot, address or prepaid), no return afterwards ÷ contacted | Shown with counts |
+| RTO rate, pilot brands | RTO ÷ NDR shipments (question 1) | 31% to below 24% |
 | Re-attempt success | Re-attempts delivered ÷ booked | Above 70% |
-| RTO rate, pilot brands | See question 1 | 31% to below 24% |
 | Time to resolve | Median, failed attempt to outcome | Under 2 hours |
+| Reached in 30 minutes | First message within 30 minutes ÷ new NDRs | Every NDR |
+| Rescued | Fix confirmed by the TMS, not returned later ÷ contacted | Shown with counts |
 | Cost per rescued shipment | (AI + messages + desk time) ÷ rescued | Below ₹10 |
 | Duplicate bookings | Two re-attempts for one decision | Zero |
 
 ## What we found
 
 1. **Fact.** Half the NDRs (1,015 of 2,000) are already on their second failed attempt.
-2. **Fact.** The TMS allows 30 calls a minute per key: 1,800 an hour. An NDR needs 2 to 4 calls, so one key handles 450 to 900 NDRs an hour. Enough for the pilot; a national rollout needs a higher limit or a key per brand.
-3. **Assumption.** A 31% RTO rate cannot be a share of all COD orders if about 18% fail the first attempt, unless pilot brands fail far more often. We read it as returns ÷ shipments with an NDR.
-4. **Assumption.** Going from 31% to 24% on 2,000 NDRs avoids about 140 returns: ₹21,000 to ₹28,000.
-5. **Fact.** Fixing an address or switching to prepaid does not bring the courier back: the TMS leaves no next attempt. The chat then asks for a day and time.
-6. **Fact.** The TMS accepts a slot that is already over, a second return and a city that doesn't match the pincode. We check these ourselves before writing.
-7. **Assumption.** Cost per rescued shipment stays well below ₹10. A message costs about ₹0.14 with GST; the AI is free on the trial key and about ₹0.03 a conversation at paid prices; desk time at ₹2 a minute dominates. If half of those contacted are rescued, the desk can spend 4 minutes on half the chats and stay under ₹10. Metrics reports it, with and without desk time, calls not yet included.
+2. **Fact.** The TMS allows 30 calls a minute per key, 1,800 an hour, and an NDR needs 2 to 4: one key handles 450 to 900 an hour. Enough for the pilot; a national rollout needs a higher limit or a key per brand.
+3. **Assumption.** A 31% RTO rate can't be a share of all COD orders if about 18% fail the first attempt, unless pilot brands fail far more often. We read it as RTO ÷ NDR shipments.
+4. **Assumption.** Going from 31% to 24% on 2,000 NDRs avoids about 140 returns, or ₹21,000 to ₹28,000 in freight.
+5. **Fact.** Fixing an address or switching to prepaid leaves no next attempt in the TMS, so the chat also asks for a day and time.
+6. **Assumption.** Cost per rescued shipment stays below ₹10. Messages (about ₹0.14 each with GST) and the AI (about ₹0.03 a chat at paid prices) cost little; desk time at ₹2 a minute dominates. If half of those contacted are rescued, the desk can still spend 4 minutes on half the chats. Calls aren't counted yet.
 
-## Risks and how we handle them
+## Risks
 
-- **Wrong booking:** every booking is read back with weekday, date and slot, and only a yes books it. Unsure readings get a question, never a guess. The console shows why each booking was made. In week 1, the desk reads 50 conversations a day.
-- **Double booking:** each confirmed decision carries its own key, so a retried call cannot book twice.
-- **Customer data reaching an AI company:** names, phones and addresses are removed first; the AI only interprets, never replies or writes to the TMS.
+- **Wrong booking:** every booking is read back with weekday, date and slot, and only a yes books it. An unsure reading gets a question, never a guess. In week 1 the desk reads 50 conversations a day.
+- **Double booking:** each confirmed decision has its own key, so a retry can't book twice.
+- **Customer data reaching an AI company:** names, phones and addresses are removed first. The AI only reads; it never replies or writes to the TMS.
 - **False promises:** the bot speaks only from reviewed templates, and a filter blocks refund or discount wording, from the desk too.
 - **Messaging after STOP:** one check guards every outgoing message.
-- **Hindi and Tamil wording:** a native speaker reviews the templates before customers see them.
+- **Hindi and Tamil wording:** a native speaker reads each template before customers do.
 
 ## Questions for you
 
 1. How is the 31% RTO rate calculated?
-2. Same-day cut-offs: no morning slot after 09:00, afternoon after 13:00, evening after 17:00. Right?
+2. Are these same-day cut-offs right: morning 09:00, afternoon 13:00, evening 17:00?
 3. May we message customers at night?
 4. Does STOP on one parcel cover the customer's other parcels? We assume yes.
 5. Who may undo a confirmed return, and for how long? We give the customer 30 minutes, then the desk decides.
 6. How will delivery results reach us, so we can measure re-attempt success?
-
-## Path to production
-
-- WhatsApp needs approved templates for the opener and for anything sent over 24 hours after the customer's last reply.
-- The AI uses a free key meant for evaluation only. A rollout needs a paid endpoint.

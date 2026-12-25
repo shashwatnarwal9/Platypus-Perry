@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
-// The discovery note is 900 words at most (2 pages), checked in CI.
-it("docs/discovery.md stays within 900 words", () => {
+// The discovery note has to fit 2 pages. At 898 words it printed to 3 (A4, 11 pt, 1-inch margins); 850 words fit.
+it("docs/discovery.md stays within 850 words", () => {
   const text = readFileSync(new URL("../../docs/discovery.md", import.meta.url), "utf8");
   const words = text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
-  expect(words.length).toBeLessThanOrEqual(900);
+  expect(words.length).toBeLessThanOrEqual(850);
 });
 
 // Each finding is marked fact or assumption, nothing else.
