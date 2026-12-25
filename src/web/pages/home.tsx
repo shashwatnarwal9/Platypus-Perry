@@ -12,9 +12,8 @@ import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogT
 import { api } from "../lib/api";
 import { MODES, type Mode, setMode, startOf, useMode } from "../lib/mode";
 import { entryPath, Link, lastUrl } from "../lib/router";
-import { cn } from "../lib/utils";
+import { cn, REPO } from "../lib/utils";
 
-const REPO = "https://github.com/shashwatnarwal9/platypus-perry";
 const WALKTHROUGH = "https://youtu.be/V6dU0IYLNZE";
 const OFFERED = "walkthrough-offered";
 let offered = false; // once a page load, also with storage off

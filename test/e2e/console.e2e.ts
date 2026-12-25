@@ -243,6 +243,7 @@ test("T30 on screen: the Metrics page shows the figures its query returns", asyn
   await expect(card("Rescued")).toContainText(`with a re-attempt booked: ${m.rescued.reattempt}`);
   await expect(card("Rescued")).toContainText(`${m.rescued.replied.n} of the ${m.rescued.replied.of} who replied`);
   await expect(card("Against the client's goals")).toContainText(`${m.returned.n} of ${m.returned.of} · goal below 24%`);
+  await expect(card("Forecast for 1,000 failed deliveries")).toContainText("a forecast, not a measurement");
   // Every figure is shown with its definition.
   for (const [name, def] of Object.entries(DEFINITIONS)) await expect(card(name), name).toContainText(def);
   // Sources switch on and off; the last one stays on, so the page always counts something.

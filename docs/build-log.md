@@ -151,7 +151,28 @@ The pipeline was right, but the console felt like an admin tool: a sign-in, one 
 
 Metrics counted only the live feed, whose sandbox customers never write back, so it sat at 0% resolved while test parcels booked on the same screen. The source filter now starts with Live and Test parcels.
 
-## Day 4, 25 Dec: 24 hours up
+## Day 4, 25 Dec: what a rescue costs, and 24 hours up
+
+### Following the money
+
+Ritu's line is ₹10 a rescue. Metrics said ₹234 with desk time and ₹4 without, so the bot was cheap and something else was not. I went through every rupee: who charged it, and what did it buy?
+
+- **Takeovers nobody gave back.** Fourteen had charged 3,423 desk minutes, with about 2 minutes in all between each takeover and the last thing the desk did in it. A takeover left alone for 5 minutes now goes back to the bot.
+- **Handing back left the customer in silence.** The reminder's clock didn't start again, and nobody answered what they had written meanwhile. The due job does both now.
+- **A wrong booking, waiting to happen.** Reading that code, I saw the bot's old read-back still open after the desk had typed a question of its own. The customer's next "yes" would have booked the bot's slot. A test reproduced it, and a desk message now drops the old read-back.
+- **Calls lost overnight.** The desk's turn came an hour after the reminder and cancelled a call that calling hours were holding back. The pack's failures run round the clock, so 1,207 of its 2,000 customers would never have got their call if they had stayed silent. The desk's turn waits for it now.
+- **The reminder makes an offer:** "Can we come on Thu, 24 Dec, in the evening?" One "yes" books it.
+- **The queue** puts customers who answered before silent ones.
+- **Metrics got stricter, not kinder.** Phone minutes count in the cost now, which raises it, and Rescued also shows the count among customers who replied.
+
+### What a rollout should cost
+
+The live site can't say: sandbox customers never answer. So I worked out each step of the ladder per 1,000 failed deliveries, with every assumption written down ([unit economics](unit-economics.md)). One plan saves the most money, and it rescues 467 at ₹5.35 each: the bot for everyone, then the desk for whoever asks, then silent second attempts.
+
+- **What I got wrong first.** My first forecast put the RTO rate near 22%. It treated today's 31% as if the desk achieved nothing now. The page gives a range instead, 21% to 27%, and says what has to be true for each end.
+- **And in the README.** It said the pilot sees 2,000 failed deliveries a day. The pack is five days' worth, so it's 400 a day. The README had been five times too dramatic.
+
+### 24 hours up
 
 Every deploy starts a new Machine, so the clock started again with the deploy at 02:03 that added the walkthrough offer on Home. At 02:07 on 26 Dec, `node scripts/fly-uptime.mjs 2026-12-24T20:34:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes since the deploy.
 

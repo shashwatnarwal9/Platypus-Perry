@@ -11,6 +11,7 @@ import { Tracker, TrackerHead, TrackerRow } from "../../src/web/components/track
 import { changeLines, previews } from "../../src/web/pages/brands";
 import { DeskActions } from "../../src/web/pages/conversation";
 import { nextNote } from "../../src/web/pages/live";
+import { Forecast } from "../../src/web/pages/metrics";
 import { summary } from "../../src/web/pages/report";
 import { TelegramCard } from "../../src/web/pages/customers";
 import { at, ev, msg, op, view } from "../helpers/view.js";
@@ -165,6 +166,17 @@ describe("the Brands page", () => {
         deskContact: [{}, { en: "Reply HELP and we will call you back." }],
       }),
     ).toEqual(["Tone: Warm → Formal", "Languages: English, हिंदी, Hinglish, தமிழ் → English, Hinglish", "Send it back: on → off", "Reminder after: 60 min → 30 min", "Desk contact, English: the default → “Reply HELP and we will call you back.”"]);
+  });
+});
+
+describe("the forecast on Metrics", () => {
+  it("compares the plans for 1,000 failed deliveries, marks the one to run, and says it isn't a measurement", () => {
+    const html = renderToStaticMarkup(<Forecast />);
+    const rows = [...html.matchAll(/<tr[\s\S]*?<\/tr>/gu)].map((m) => m[0].replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim());
+    expect(rows).toHaveLength(8); // the head, today's desk and the six steps
+    expect(rows[1]).toBe("Today: the desk phones everyone 230 ₹8,000 ₹34.71 31% ₹1,251");
+    expect(rows.filter((r) => r.includes("Recommended"))).toEqual(["+ the desk for silent second attempts Recommended 467 ₹2,500 ₹5.35 21% to 27% ₹16,680"]);
+    expect(html).toContain("a forecast, not a measurement");
   });
 });
 

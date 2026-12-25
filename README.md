@@ -50,6 +50,7 @@ The opener went out in Hindi script. Asha wrote back in Hinglish, so the bot swi
 - **With the model reading every sample turn:** 279 of 300; the one unsafe case was fixed (`6f83fea`).
 - **A slow TMS, on the public URL** (25 Dec): a turn forced to wait out a TMS 429 answered valid JSON after 48.9 s, with one booking.
 - **₹ per rescue.** Metrics divides the cost (LLM, messages, calls, desk time) by rescued shipments, next to the ₹10 target and an RTO's ₹150 to ₹200. The free key costs ₹0, so it also shows the cost at a paid price from logged tokens (`src/core/metrics.ts`).
+- **What a rollout should cost.** A forecast, because sandbox customers can't answer: 467 of 1,000 failed deliveries rescued at ₹5.35 each, against 230 at about ₹35 when the desk phones everyone. The plans compared, and every assumption: [unit economics](docs/unit-economics.md).
 - **Tests.** 655 tests in 39 files and 27 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
 
 ## Try it yourself
@@ -64,7 +65,7 @@ The opener went out in Hindi script. Asha wrote back in Hinglish, so the bot swi
 2. 📦 **A test parcel in Tamil.** Under **Or a test parcel**, pick *Not reachable* and *Tamil*, then **Make a test parcel**. In the phone, reply `நாளை மாலை` ("tomorrow evening"). The bot reads the day and slot back in Tamil. Reply `ஆம்` ("yes"), and the tracking card beside the phone shows the new time, booked in the TMS. Hindi works the same way: `कल शाम को भेज दीजिए`, then `हाँ`.
 3. 📍 **The pincode check.** Make a parcel with *Address issue* and *English*, and reply `Flat 12, Lake View Apartments, near Shiv temple, 400001`. The TMS doesn't deliver to 400001, so the bot keeps the rest and asks only for the pincode. Reply `400013`, then `yes`: the address is updated in the TMS.
 4. 🎭 **Be anyone in the queue.** Pick a customer under **Customers in the queue** and reply as them. In another tab, as the desk team, open the same AWB from the **Queue**: each message lands there as you send it, and the tracking card moves when the booking does. To carry on from your own phone, scan **Continue on Telegram** and press **Start**.
-5. 🧑‍💼 **The desk and the ops head.** As the desk team, open any conversation from the **Queue**. Each write has a **Why** panel with the idempotency key that keeps it to one TMS write. That it lands exactly once even when the TMS's answer is lost is the chaos eval's result: 224 of 224, with 30% of the TMS's write responses lost. **Live tracking** shows every open shipment as it moves. As the ops head, **Metrics** shows each figure with its definition, and **Brands** each brand's settings with opener previews in four languages.
+5. 🧑‍💼 **The desk and the ops head.** As the desk team, open any conversation from the **Queue**. Each write has a **Why** panel with the idempotency key that keeps it to one TMS write. That it lands exactly once even when the TMS's answer is lost is the chaos eval's result: 224 of 224, with 30% of the TMS's write responses lost. **Live tracking** shows every open shipment as it moves. As the ops head, **Metrics** shows each figure with its definition and, at the bottom, a forecast of what 1,000 failed deliveries cost to work, and **Brands** each brand's settings with opener previews in four languages.
 6. 📞 **Ring Rescue.** As the desk team, open **Ring Rescue**: the day's calls, the calling hours, and who is due a call. **Add a test person** makes a Hindi test parcel whose call goes to the number you type in **Your phone** (tick that it's yours). With **Fast timing** on, the reminder comes 30 s after the opener and the call 30 s after that; **Call now** skips the wait. Follow the call step by step, from Queued to Booked (TMS confirmed). On the trial account only verified numbers ring (see known limits).
 
 ## How it works
@@ -109,7 +110,7 @@ Each part is drawn in more detail in [`ARCHITECTURE.md`](ARCHITECTURE.md): the c
 | Bonus: a voice call for non-responders (Ring Rescue) | Live on a Twilio trial: only verified numbers ring | `src/server/calls.ts`, the Twilio adapter `src/server/voice.ts`, the page `src/web/pages/ring-rescue.tsx`. `test/integration/calls.test.ts`, `test/e2e/calls.e2e.ts`. Tour step 6 |
 | Bonus: pincode check | Live | Checked before any address is proposed, in `src/server/engine.ts`, cached for 24 hours in `src/server/tms.ts`. Tour step 3 |
 | Bonus: Hindi and Tamil script | Live; the wording awaits native readers | Every template in Devanagari and Tamil script (`src/core/templates.ts`, all listed in `docs/templates-review.md`); the reply follows the customer's script (`src/core/lang.ts`). Tour step 2 |
-| Eval harness and ₹ per rescue (G1) | Done; ₹ per rescue is live on Metrics | `npm run eval`, `test/eval/`, `docs/eval-report.md`; cost per rescue in `src/core/metrics.ts` |
+| Eval harness and ₹ per rescue (G1) | Done; ₹ per rescue is live on Metrics | `npm run eval`, `test/eval/`, `docs/eval-report.md`; cost per rescue in `src/core/metrics.ts`, the forecast in `src/core/economics.ts` and `docs/unit-economics.md` |
 | Config per brand (G2) | Live on Brands | `/brands`, `src/core/brand.ts`, `src/server/brands.ts`, enforced in `src/core/policy.ts`. `test/integration/brands.test.ts` |
 
 ## Run it
@@ -213,12 +214,13 @@ Each measured result in these docs comes from running this repo's code: `npm run
 ## Docs, in reading order
 
 1. [`docs/discovery.md`](docs/discovery.md): for Ritu, the client. What the pilot data says, what we'd build, and what we still need to ask.
-2. [`docs/build-log.md`](docs/build-log.md): how the build went, day by day.
-3. [`ARCHITECTURE.md`](ARCHITECTURE.md): how the parts fit, in diagrams, and the trade-offs.
-4. [`docs/decisions.md`](docs/decisions.md): each choice that shaped the system, why, and what it cost.
-5. [`docs/conversation-rules.md`](docs/conversation-rules.md): what the agent does with each kind of message.
-6. [`docs/walkthrough.md`](docs/walkthrough.md): a wrong booking traced end to end, the trade-offs, and week 1.
-7. [`docs/tms-contract.md`](docs/tms-contract.md): the TMS as measured, not as described.
-8. [`docs/eval-report.md`](docs/eval-report.md) and [`docs/bakeoff.md`](docs/bakeoff.md): the numbers.
-9. [`docs/runbook.md`](docs/runbook.md): for whoever is on call.
-10. [`docs/templates-review.md`](docs/templates-review.md): every customer message in every language, for native readers.
+2. [`docs/unit-economics.md`](docs/unit-economics.md): for Ritu and finance. What a rescue costs, the plans compared, and what the pilot has to measure.
+3. [`docs/build-log.md`](docs/build-log.md): how the build went, day by day.
+4. [`ARCHITECTURE.md`](ARCHITECTURE.md): how the parts fit, in diagrams, and the trade-offs.
+5. [`docs/decisions.md`](docs/decisions.md): each choice that shaped the system, why, and what it cost.
+6. [`docs/conversation-rules.md`](docs/conversation-rules.md): what the agent does with each kind of message.
+7. [`docs/walkthrough.md`](docs/walkthrough.md): a wrong booking traced end to end, the trade-offs, and week 1.
+8. [`docs/tms-contract.md`](docs/tms-contract.md): the TMS as measured, not as described.
+9. [`docs/eval-report.md`](docs/eval-report.md) and [`docs/bakeoff.md`](docs/bakeoff.md): the numbers.
+10. [`docs/runbook.md`](docs/runbook.md): for whoever is on call.
+11. [`docs/templates-review.md`](docs/templates-review.md): every customer message in every language, for native readers.

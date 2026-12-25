@@ -152,7 +152,7 @@ Every customer gets a web chat link signed with an HMAC tag. Telegram came later
 
 - **Why.** The first message asked the customer to pick and type. Someone who ignored that is likelier to send one word, and "yes" to a named day and slot is the same confirmation as any other read-back.
 - **Never on an evaluator's tenant.** The hooks return a reminder only along with the next reply, so there a "yes" would answer an offer nobody had seen.
-- **Cost.** Nobody has measured yet whether it brings more answers.
+- **Cost.** Nobody has measured yet whether it brings more answers. The [forecast](unit-economics.md) counts it as nothing.
 
 ### Ring Rescue: one keypad call before the desk (24 Dec)
 
@@ -161,6 +161,13 @@ A conversation still silent 30 minutes after its reminder gets one phone call, b
 - **Why keypad only.** It reuses the chat's write path and its confirmation rule, and a key can't be misheard.
 - **The desk waits for it (25 Dec).** A call held back until 10:00 used to lose the parcel to the desk first, and the desk's turn cancelled it. That would hit 1,207 of the pilot pack's 2,000 NDRs if their customers stayed silent, because those failures run round the clock. Now the desk's turn moves to 30 minutes after the call.
 - **Cost.** The trial account dials only verified numbers, and on its route to an Indian mobile, keys pressed while the menu was speaking were lost. A rollout calls from a TRAI 1601-series number through an Indian provider. Sandbox parcels are never dialled, since their shared number may belong to a real person.
+
+### The desk works whoever answered, then silent second attempts (25 Dec)
+
+The queue sorts the customers who need a person into three groups: whoever pressed 3 on the call, whoever answered and got stuck, then the silent. Second attempts and higher COD come first within each.
+
+- **Why.** Phoning a silent customer costs ₹8 of desk time and reaches about one in four, so a rescue costs about ₹50. It saves about ₹56 of freight on a second attempt and ₹25 on a first ([unit economics](unit-economics.md)).
+- **Cost.** Silent first attempts wait, and on a busy day nobody phones them.
 
 ### Telegram through the same engine (24 Dec)
 
@@ -183,6 +190,13 @@ Every card shows its definition, from one table in `src/core/metrics.ts`. **Reso
 
 - **Why.** An address fix or a prepaid switch alone leaves the NDR open, because the TMS sets no next attempt, and an opt-out ends our messages but not the NDR. Counting those would flatter the bot.
 - **Cost.** A customer who fixed their address but never picked a day shows as unresolved, though the bot did help.
+
+### A forecast below the measurements (25 Dec)
+
+Metrics ends with a forecast for 1,000 failed deliveries: seven ways of working them, what each costs, and the one that saves the most. It comes from `src/core/economics.ts`.
+
+- **Why.** Finance needs a number before the pilot, and the live figures can't give one: sandbox customers don't answer.
+- **Cost.** How many customers will answer is assumed. So the panel says it's a forecast, sits below everything measured, and gives the RTO rate as a range. A test keeps [unit economics](unit-economics.md) equal to the code.
 
 ### A takeover left alone goes back to the bot after 5 minutes (25 Dec)
 

@@ -17,6 +17,8 @@ const twMerge = extendTailwindMerge({
 
 export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 
+export const REPO = "https://github.com/shashwatnarwal9/platypus-perry";
+
 const load = <T>(key: string, initial: T): T => {
   if (!key) return initial;
   try {

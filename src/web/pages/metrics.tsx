@@ -4,15 +4,18 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlarmClock, CircleCheck, Clock, IndianRupee, Package, Phone } from "lucide-react";
 import * as React from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, XAxis, YAxis, type YAxisTickContentProps } from "recharts";
+import { best, forecast, type Plan } from "../../core/economics";
 import { DEFINITIONS, type Metrics as M, metricsPath, PRICES } from "../../core/metrics";
 import { REASON_LABEL, type Source, SOURCE_LABEL } from "../../core/view";
 import { ErrorState, Loading } from "../components/states";
+import { Badge } from "../components/ui/badge";
 import { NativeSelect, NativeSelectOption } from "../components/ui/native-select";
 import { Progress } from "../components/ui/progress";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "../components/ui/toggle-group";
 import { api } from "../lib/api";
 import { mins, rupees } from "../lib/time";
-import { cn, useSessionState } from "../lib/utils";
+import { cn, REPO, useSessionState } from "../lib/utils";
 
 type Res = M & { sources: string[]; days: number; calls: { placed: number; answered: number; booked: number; desk: number; minutes: number } };
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
@@ -155,7 +158,57 @@ function Board({ m }: { m: Res }) {
           <ByReason m={m} />
         </section>
       </div>
+      <Forecast />
     </>
+  );
+}
+
+// What each way of working 1,000 failed deliveries should cost and rescue (src/core/economics.ts). Below the measured
+// figures and labelled, so nobody reads it as one of them.
+const PLANS = forecast("expected");
+const RUN = best(PLANS);
+const whole = (n: number) => Math.round(n).toLocaleString("en-IN");
+const rate = (x: number) => `${Math.round(x * 100)}%`;
+const rto = ({ rto: [low, high] }: Plan) => (low === high ? rate(low) : `${rate(low)} to ${rate(high)}`);
+export function Forecast() {
+  return (
+    <section aria-label="Forecast for 1,000 failed deliveries" className="rounded-md border-2 border-ink bg-surface-card p-6 shadow-hard">
+      <h2 className="mb-2 font-headline text-headline-md">Forecast for 1,000 failed deliveries</h2>
+      <p className="mb-4 max-w-[90ch] text-body-sm text-muted">
+        Each row adds one step to the row above it. Nobody knows yet how many customers will answer, so this is a forecast, not a measurement.{" "}
+        <a className="text-blue underline underline-offset-4" href={`${REPO}/blob/main/docs/unit-economics.md`}>
+          Where each number comes from
+        </a>
+      </p>
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region needs keyboard access (axe) */}
+      <section tabIndex={0} aria-label="The plans side by side" className="overflow-x-auto rounded-md border-2 border-ink">
+        <Table className="min-w-[660px] md:min-w-[760px]">
+          <TableHeader>
+            <TableRow>
+              {["Plan", "Rescued", "Cost", "Cost per rescue", "RTO rate", "Freight saved, less the cost"].map((h, i) => (
+                <TableHead key={h} scope="col" className={i > 0 ? "text-right" : undefined}>
+                  {h}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {PLANS.map((p) => (
+              <TableRow key={p.name} className={p === RUN ? "bg-note-mint font-semibold hover:bg-note-mint" : undefined}>
+                <TableCell className="min-w-44 py-2 max-md:whitespace-normal">
+                  {p.name} {p === RUN && <Badge tone="mint">Recommended</Badge>}
+                </TableCell>
+                {Object.entries({ rescued: whole(p.rescued), cost: `₹${whole(p.cost)}`, each: `₹${p.perRescue.toFixed(2)}`, rto: rto(p), saved: `₹${whole(p.saved)}` }).map(([k, v]) => (
+                  <TableCell key={k} className="text-right tabular-nums">
+                    {v}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </section>
+    </section>
   );
 }
 
