@@ -18,7 +18,8 @@ import { cn, REPO, useSessionState } from "../lib/utils";
 
 type Res = M & { sources: string[]; days: number; calls: { placed: number; answered: number; booked: number; desk: number; minutes: number } };
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
-const pct = (p: number | null) => (p === null ? "—" : `${Math.round(p)}%`);
+// 100% only when it is all of them: 2,036 of 2,047 is 99%.
+const pct = ({ n, of }: { n: number; of: number }) => (of === 0 ? "—" : `${n === of ? 100 : Math.min(99, Math.round((100 * n) / of))}%`);
 
 // Eval is the evaluators' traffic: its figures only, never its conversations (the console lists leave it out).
 const SOURCES: Source[] = ["live", "demo", "simulated", "eval"];
@@ -80,21 +81,21 @@ function Board({ m }: { m: Res }) {
         {m.eligible} eligible NDRs from {named(m.sources)}: open, not opted out, inside outreach mode <span className="font-mono">{m.mode}</span>. Every percentage shows its count.
       </p>
       <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-        <Stat icon={Phone} tone="bg-blue" title="Contacted" value={pct(m.contacted.pct)}>
+        <Stat icon={Phone} tone="bg-blue" title="Contacted" value={pct(m.contacted)}>
           {m.contacted.n} of {m.contacted.of}
         </Stat>
-        <Stat icon={AlarmClock} tone="bg-amber" title="Contacted within 30 min" value={pct(m.within30.pct)}>
+        <Stat icon={AlarmClock} tone="bg-amber" title="Contacted within 30 min" value={pct(m.within30)}>
           {m.within30.n} of {m.within30.of} that failed after go-live
           <br />
           Backlog from before go-live: {m.backlog.n}, {m.backlog.contacted} contacted
         </Stat>
-        <Stat icon={CircleCheck} tone="bg-green" title="Resolved" value={pct(m.resolved.pct)}>
+        <Stat icon={CircleCheck} tone="bg-green" title="Resolved" value={pct(m.resolved)}>
           {m.resolved.n} of {m.resolved.of} contacted · bot {m.resolved.bot}, desk {m.resolved.desk}
         </Stat>
-        <Stat icon={Package} tone="bg-green" title="Rescued" value={pct(m.rescued.pct)}>
+        <Stat icon={Package} tone="bg-green" title="Rescued" value={pct(m.rescued)}>
           {m.rescued.n} of {m.rescued.of} contacted
           <br />
-          {m.rescued.replied.n} of the {m.rescued.replied.of} who replied{m.rescued.replied.pct === null ? "" : ` (${pct(m.rescued.replied.pct)})`}
+          {m.rescued.replied.n} of the {m.rescued.replied.of} who replied{m.rescued.replied.of === 0 ? "" : ` (${pct(m.rescued.replied)})`}
           <br />
           with a re-attempt booked: {m.rescued.reattempt}
         </Stat>
@@ -234,7 +235,7 @@ export function Goals({ m }: { m: Pick<M, "returned" | "medianMin"> }) {
   return (
     <section aria-label="Against the client's goals" className="rounded-md border-2 border-ink bg-surface-card p-6 shadow-hard">
       <h2 className="mb-4 font-headline text-headline-md">Against the client's goals</h2>
-      <Goal label="Returned (RTO) of contacted" value={pct(rtoRate)} note={`${m.returned.n} of ${m.returned.of} · goal below 24%`} bar={rtoRate ?? 0} goal={24} barClassName={rtoRate !== null && rtoRate > 24 ? "bg-amber" : "bg-green"} />
+      <Goal label="Returned (RTO) of contacted" value={pct(m.returned)} note={`${m.returned.n} of ${m.returned.of} · goal below 24%`} bar={rtoRate ?? 0} goal={24} barClassName={rtoRate !== null && rtoRate > 24 ? "bg-amber" : "bg-green"} />
       <Goal label="Re-attempt success" value="—" note="waiting for delivery results from the TMS" bar={0} goal={70} />
       <Goal label="Median time to resolve" value={mins(median)} note="goal under 2 h" bar={Math.min(100, ((median ?? 0) / 120) * 100)} goal={100} barClassName={median !== null && median > 120 ? "bg-amber" : "bg-green"} />
     </section>

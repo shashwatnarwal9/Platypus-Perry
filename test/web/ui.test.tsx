@@ -179,6 +179,15 @@ describe("the client's goals on Metrics", () => {
     expect(bars(31, 1)).toEqual(["amber", "green"]);
     expect(bars(1, 417)).toEqual(["green", "amber"]);
   });
+
+  // The API's figure has one decimal (99.5), so rounding that again made 2,036 of 2,047 a 100%.
+  const shown = (n: number, of: number) => {
+    const pct = of > 0 ? Math.round((n / of) * 1000) / 10 : null;
+    return / text-number-md">([^<]+)</u.exec(renderToStaticMarkup(<Goals m={{ returned: { n, of, pct }, medianMin: { fromFailed: 1, fromOpener: 1, backlog: null } }} />))?.[1];
+  };
+  it("a percentage is 100% only when it is all of them", () => {
+    expect([shown(2036, 2047), shown(2046, 2047), shown(2047, 2047), shown(2, 3), shown(0, 5), shown(0, 0)]).toEqual(["99%", "99%", "100%", "67%", "0%", "—"]);
+  });
 });
 
 describe("the forecast on Metrics", () => {
