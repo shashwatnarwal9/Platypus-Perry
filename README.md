@@ -7,7 +7,7 @@
 *har parcel ko dusra mauka*
 
 [![Live demo](https://img.shields.io/badge/live_demo-dellivery--ndr--rescue.fly.dev-b53a27?style=for-the-badge)](https://dellivery-ndr-rescue.fly.dev)
-[![Walkthrough on YouTube](https://img.shields.io/badge/walkthrough-6%C2%BD_min_on_YouTube-ff0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/V6dU0IYLNZE)
+[![Walkthrough on YouTube](https://img.shields.io/badge/walkthrough-watch_a_parcel_get_rescued-ff0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/V6dU0IYLNZE)
 [![CI](https://github.com/shashwatnarwal9/Platypus-Perry/actions/workflows/ci.yml/badge.svg)](https://github.com/shashwatnarwal9/Platypus-Perry/actions/workflows/ci.yml)
 
 <a href="https://youtu.be/V6dU0IYLNZE"><img src="https://img.youtube.com/vi/V6dU0IYLNZE/maxresdefault.jpg" alt="Failed, then rescued. Watch the walkthrough on YouTube" width="760"></a>
