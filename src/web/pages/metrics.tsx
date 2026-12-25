@@ -82,7 +82,7 @@ function Board({ m }: { m: Res }) {
       </p>
       {m.played > 0 && (
         <p className="rounded-md border-2 border-ink bg-note-butter px-4 py-3">
-          {m.sources.includes("simulated") ? `${playedNote(m.played)} Switch Simulated off to leave them out.` : `Not counted here: ${m.played.toLocaleString("en-IN")} where we typed the customer's replies ourselves. Switch Simulated on to add them.`}
+          {m.sources.includes("simulated") ? `${playedNote(m.played)} Switch Simulated off to leave them out.` : `Not counted here: ${m.played.toLocaleString("en-IN")} where our script answered for the customer. Switch Simulated on to add them.`}
         </p>
       )}
       <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">

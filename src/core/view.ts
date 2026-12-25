@@ -7,8 +7,8 @@ import type { OpType } from "./policy.js";
 export type Source = "live" | "demo" | "simulated" | "eval";
 // On screen: a "demo" conversation is a test parcel, made on the Customers page.
 export const SOURCE_LABEL: Record<Source, string> = { live: "Live", demo: "Test parcels", simulated: "Simulated", eval: "Eval" };
-// Said wherever such parcels are counted, so nobody takes our typing for a customer's.
-export const playedNote = (n: number) => `On ${n.toLocaleString("en-IN")} of these parcels we typed the customer's replies ourselves, because sandbox customers can't write back. The bot's side and the bookings in the TMS are real.`;
+// Said wherever such parcels are counted, so nobody takes the script's words for a customer's.
+export const playedNote = (n: number) => `On ${n.toLocaleString("en-IN")} of these parcels our script answered for the customer, because sandbox customers can't write back. The bot's side and the bookings in the TMS are real.`;
 // The only reasons a return carries to the TMS, for the bot and the desk alike: never typed text (no PII
 // in note or reason).
 export const RTO_REASONS = ["Customer asked to return", "Customer says not ordered"] as const;
@@ -256,7 +256,7 @@ export interface LiveView {
 export interface HomeView {
   rescued: number; // as Metrics counts them
   contacted: number;
-  played: number; // of those, the parcels whose customer's replies we typed (source `simulated`)
+  played: number; // of those, the parcels whose customer our script played (source `simulated`)
   waiting: number; // open, the bot waiting on the customer
   desk: number; // needs a person, or the desk holds it
   doubles: number; // shipments whose re-attempt the TMS took twice for one proposal; should be 0

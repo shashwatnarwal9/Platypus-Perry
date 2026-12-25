@@ -35,7 +35,7 @@ describe("Home", () => {
     await handleInbound(x.engine, lost, "tomorrow evening");
     x.mock.fail = { reads: 0, writes: 1, writeMode: "drop" }; // the booking lands and its answer is lost
     await handleInbound(x.engine, lost, "yes"); // the retry with the same key is replayed: one booking, not a double
-    // A parcel whose customer we played counts as rescued, and Home says how many of those there are. "Today" is what
+    // A parcel whose customer our script played counts as rescued, and Home says how many there are. "Today" is what
     // customers chose, so it isn't there.
     const played = await conv("tomorrow evening", "yes");
     await x.db.update(conversations).set({ source: "simulated" }).where(eq(conversations.id, played));

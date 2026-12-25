@@ -65,7 +65,7 @@ export function Queue() {
     channel: CHANNELS,
   };
   const active = FILTERS.filter((f) => params.get(f));
-  const typed = q.data?.rows.filter((r) => r.source === "simulated").length ?? 0;
+  const played = q.data?.rows.filter((r) => r.source === "simulated").length ?? 0;
   const takeOver = async (row: QueueRow) => {
     if (!row.id) return;
     try {
@@ -81,7 +81,7 @@ export function Queue() {
       <div>
         <h1 className="font-display text-display-lg">Queue</h1>
         <p className="text-muted">
-          {q.data ? `${q.data.total} in the queue · ${q.data.needsPerson} ${q.data.needsPerson === 1 ? "needs" : "need"} a person${typed > 0 ? ` · on ${typed} we typed the customer's replies` : ""}` : " "}
+          {q.data ? `${q.data.total} in the queue · ${q.data.needsPerson} ${q.data.needsPerson === 1 ? "needs" : "need"} a person${played > 0 ? ` · our script answered for ${played} of them` : ""}` : " "}
         </p>
       </div>
       <search className="flex flex-wrap items-center gap-2">

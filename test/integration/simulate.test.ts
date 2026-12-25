@@ -141,7 +141,7 @@ describe("npm run simulate -- --queue", () => {
   const conv = async (awb: string) => (await x.db.select().from(conversations).where(eq(conversations.awb, awb)))[0];
   const inTms = (awb: string) => x.mock.tenant(x.liveKey).shipments.get(awb) as Shipment;
 
-  it("books every waiting parcel, whatever the reason and language, and says who typed", async () => {
+  it("books every waiting parcel, whatever the reason and language, and says a script answered", async () => {
     const REASONS = ["CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED", "COD_NOT_READY"];
     const fresh = [];
     for (const reason of REASONS) for (const language of ["en", "hi", "hinglish", "ta"]) fresh.push(await parcel(reason, language));

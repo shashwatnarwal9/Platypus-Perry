@@ -71,7 +71,7 @@ test.beforeAll(async () => {
   const say = (i: number, text: string) => handleInbound(w.engine, ids[i] as string, text);
   await say(0, "kal shaam");
   await say(0, "haan"); // booked
-  await w.db.update(conversations).set({ source: "simulated" }).where(eq(conversations.id, ids[0] as string)); // we typed those
+  await w.db.update(conversations).set({ source: "simulated" }).where(eq(conversations.id, ids[0] as string)); // as if our script had answered
   bookedId = ids[0] as string;
   await say(1, "agent"); // needs a person
   await say(2, "STOP"); // stopped
@@ -133,7 +133,7 @@ test("the desk: filter, open, take over in the middle of a bot turn, reply, book
   await page.goto(`${base}/queue`); // no sign-in and no mode yet: the queue is the Desk team's, so that is the mode
   await expect(page).toHaveURL(`${base}/queue`);
   await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Queue", "Ring Rescue", "Live tracking"]);
-  await expect(page.getByText(/ in the queue · \d+ needs? a person · on 1 we typed the customer's replies$/)).toBeVisible();
+  await expect(page.getByText(/ in the queue · \d+ needs? a person · our script answered for 1 of them$/)).toBeVisible();
   const rows = page.locator("tbody tr[data-row]");
   await expect(rows).toHaveCount(15);
   await expect(page.getByText("Not contacted in 30 min").first()).toBeVisible();
@@ -229,8 +229,8 @@ test("the desk: filter, open, take over in the middle of a bot turn, reply, book
 test("T30 on screen: the Metrics page shows the figures its query returns", async ({ page }) => {
   await asMode(page, "ops");
   await page.goto(`${base}/metrics`);
-  // From the start it counts what Home counts, over all time. A note above the figures says on how many parcels we
-  // typed the customer's replies, so they never pass as real. Eval only when picked.
+  // From the start it counts what Home counts, over all time. A note above the figures says on how many parcels
+  // our script answered for the customer, so they never pass as real. Eval only when picked.
   const sources = page.getByRole("toolbar", { name: "Source" }).getByRole("button");
   await expect(sources).toHaveText(["Live", "Test parcels", "Simulated", "Eval"]);
   for (const [i, on] of [true, true, true, false].entries()) await expect(sources.nth(i)).toHaveAttribute("aria-pressed", String(on));
@@ -254,7 +254,7 @@ test("T30 on screen: the Metrics page shows the figures its query returns", asyn
   // Sources switch on and off; the last one stays on, so the page always counts something.
   await sources.nth(2).click();
   await expect(page.getByText(/eligible NDRs from Live and Test parcels:/)).toBeVisible();
-  await expect(page.getByText("Not counted here: 1 where we typed the customer's replies ourselves.")).toBeVisible();
+  await expect(page.getByText("Not counted here: 1 where our script answered for the customer.")).toBeVisible();
   await sources.nth(0).click();
   await expect(page.getByText(/eligible NDRs from Test parcels:/)).toBeVisible();
   await sources.nth(1).click();

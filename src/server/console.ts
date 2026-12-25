@@ -503,7 +503,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const since = days > 0 ? new Date(now.getTime() - days * 86_400_000) : new Date(0);
     const all = await metricRows([...new Set<Source>([...sources, "simulated"])], since);
     const rows = all.filter((r) => sources.includes(r.source as Source));
-    const played = all.filter((r) => r.source === "simulated").length; // we typed the customer's replies: said on the page, picked or not
+    const played = all.filter((r) => r.source === "simulated").length; // our script answered for the customer: said on the page, picked or not
     const [live] = o.liveTenantId ? await db.select({ at: tenants.createdAt }).from(tenants).where(eq(tenants.id, o.liveTenantId)) : [];
     const goLive = o.goLiveAt ?? live?.at ?? new Date(0);
     const tokens = await db
@@ -657,7 +657,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   // answer was accepted too). The ledger holds one re-attempt per proposal, so this is what could go wrong.
   // Known limit: one answer per 10 s by the engine's clock, so a busy or hostile page costs one read per 10 s.
   const HOME: Source[] = ["live", "demo", "simulated"];
-  const PEOPLE: Source[] = ["live", "demo"]; // "today" is what customers chose, so not the replies we typed
+  const PEOPLE: Source[] = ["live", "demo"]; // "today" is what customers chose, so not what our script did
   let home: { at: number; p: Promise<HomeView> } | null = null;
   app.get("/home", async (c) => {
     const at = engine.now().getTime();
