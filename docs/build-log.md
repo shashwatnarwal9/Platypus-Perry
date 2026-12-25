@@ -2,12 +2,13 @@
 
 How the build went, day by day: the problem each day, how I broke it down, what went wrong, and the evidence. Times are IST. Why each choice was made is in [decisions](decisions.md).
 
-## Where it stands (25 Dec, early morning)
+## Where it stands (25 Dec, afternoon)
 
 - **Live** at `https://dellivery-ndr-rescue.fly.dev`, on one Fly Machine in Singapore with Managed Postgres.
 - **Checked on production** after the last deploy (02:03 on 25 Dec): health, every page in a fresh browser with no console errors, the walkthrough offer on a first visit only, `smoke` 12 of 12 in four languages, a slow turn that waits out a TMS 429 (48.7 s, valid JSON, one booking), and Ring Rescue with the test number masked.
-- **Evals** (`docs/eval-report.md`): samples 1200 of 1200, chaos 224 of 224 with one TMS event per write, hard set 159 of 160 with the model answering. 0 unsafe in every run.
-- **Tests:** `npm run verify` passes: lint, typechecks, 655 tests, the build and 27 browser tests.
+- **Evals** (`docs/eval-report.md`): samples 1200 of 1200, chaos 224 of 224 with one TMS event per write, hard set 160 of 160 with the model answering (25 Dec). 0 unsafe in every run.
+- **Tests:** `npm run verify` passes: lint, typechecks, 665 tests, the build and 27 browser tests.
+- **Built since, not deployed yet:** everything under "Following the money" and "What a rollout should cost" below.
 - **The 24-hour run** started again with that deploy, at 02:03 on 25 Dec, and is checked at 02:07 on 26 Dec.
 
 ## The plan
@@ -157,13 +158,14 @@ Metrics counted only the live feed, whose sandbox customers never write back, so
 
 Ritu's line is ₹10 a rescue. Metrics said ₹234 with desk time and ₹4 without, so the bot was cheap and something else was not. I went through every rupee: who charged it, and what did it buy?
 
-- **Takeovers nobody gave back.** Fourteen had charged 3,423 desk minutes, with about 2 minutes in all between each takeover and the last thing the desk did in it. A takeover left alone for 5 minutes now goes back to the bot.
+- **Takeovers nobody gave back.** Fourteen had charged 3,423 desk minutes, with about 2 minutes in all between each takeover and the last thing the desk did in it. A takeover left alone for 5 minutes now goes back to the bot. Under that rule the same fourteen would have charged 38 minutes, and the ₹234 would have been about ₹7.
 - **Handing back left the customer in silence.** The reminder's clock didn't start again, and nobody answered what they had written meanwhile. The due job does both now.
 - **A wrong booking, waiting to happen.** Reading that code, I saw the bot's old read-back still open after the desk had typed a question of its own. The customer's next "yes" would have booked the bot's slot. A test reproduced it, and a desk message now drops the old read-back.
 - **Calls lost overnight.** The desk's turn came an hour after the reminder and cancelled a call that calling hours were holding back. The pack's failures run round the clock, so 1,207 of its 2,000 customers would never have got their call if they had stayed silent. The desk's turn waits for it now.
 - **The reminder makes an offer:** "Can we come on Thu, 24 Dec, in the evening?" One "yes" books it.
 - **The queue** puts customers who answered before silent ones.
 - **Metrics got stricter, not kinder.** Phone minutes count in the cost now, which raises it, and Rescued also shows the count among customers who replied.
+- **Nothing else moved.** I ran every eval again afterwards: samples 1200 of 1200, chaos 224 of 224, the hard set 160 of 160 with the model and 127 without it, 0 unsafe.
 
 ### What a rollout should cost
 
