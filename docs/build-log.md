@@ -5,12 +5,11 @@ How the build went, day by day: the problem each day, how I broke it down, what 
 ## Where it stands (25 Dec, afternoon)
 
 - **Live** at `https://dellivery-ndr-rescue.fly.dev`, on one Fly Machine in Singapore with Managed Postgres.
-- **Checked on production** after the last deploy (15:27 on 25 Dec): health, every page in a fresh browser with no console errors, the walkthrough offer on a first visit only, `smoke` 12 of 12 in four languages, a slow turn that waits out a TMS 429 (48.7 s, valid JSON, one booking), and Ring Rescue with the test number masked.
+- **Checked on production** after the last deploy (16:35 on 25 Dec): health, every page in a fresh browser with no console errors, the walkthrough offer on a first visit only, `smoke` 12 of 12 in four languages, a slow turn that waits out a TMS 429 (48.7 s, valid JSON, one booking), and Ring Rescue with the test number masked.
 - **Evals** (`docs/eval-report.md`): samples 1200 of 1200, chaos 224 of 224 with one TMS event per write, hard set 160 of 160 with the model, 159 in one of the three runs on 25 Dec, when a call timed out. 0 unsafe in every run.
 - **Tests:** `npm run verify` passes: lint, typechecks, 692 tests, the build and 27 browser tests.
-- **The queue run** started at 15:32 on 25 Dec and takes about four hours. The first 20 parcels went alone: 20 booked, none twice.
-- **Built since, not deployed yet:** three small fixes to Metrics and the Customers page, the last bullet of "Nobody answers in a sandbox" below.
-- **The 24-hour run** started again with that deploy, and is checked at 15:32 on 26 Dec.
+- **The queue run** started at 15:32 on 25 Dec with 20 parcels alone, and has carried on through two deploys. By 16:38 it had booked 605, none twice, with no errors.
+- **The 24-hour run** started again with that deploy, and is checked at 16:38 on 26 Dec.
 
 ## The plan
 
@@ -189,7 +188,7 @@ By midday the bot had written to 372 of the pilot's customers and rescued five. 
 
 ### 24 hours up
 
-Every deploy starts a new Machine, so the clock started again with the deploy at 15:27 on 25 Dec, the one that put the queue run on production. At 15:32 on 26 Dec, `node scripts/fly-uptime.mjs 2026-12-25T09:59:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes since the deploy.
+Every deploy starts a new Machine, so the clock started again with the deploy at 16:35 on 25 Dec, the third that afternoon. At 16:38 on 26 Dec, `node scripts/fly-uptime.mjs 2026-12-25T11:05:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes since the deploy.
 
 - **A false failure.** After the 02:03 deploy, T31 said the TMS wasn't rescheduled. The ledger said otherwise: the write was done, on its second attempt after the 429, and the TMS's own answer carried the new date. The check's one read-back had come back without a shipment in it, most likely one of the TMS's 500s. The check now retries a 5xx, as the app does, and reports a failed read as a failed read. The rerun passed.
 
