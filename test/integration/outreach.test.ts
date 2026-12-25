@@ -1,11 +1,11 @@
 // The outreach and T33: openers for new NDRs on the live tenant, at most once per ndr_id,
 // newest failure first, never on an eval tenant; and two app processes on one database.
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, payloadShape, serveApp, tenantFor, wire } from "../../src/server/app.js";
 import { handleInbound, runDue, startConversation } from "../../src/server/engine.js";
 import { outreach, poll } from "../../src/server/feed.js";
-import { conversations, messages, timelineEvents } from "../../src/server/schema.js";
+import { conversations, messages, ndrs, timelineEvents } from "../../src/server/schema.js";
 import { BACKGROUND, takeBudget } from "../../src/server/rate.js";
 import { REAL_POSTGRES } from "../helpers/db.js";
 import { CFG, type World, world } from "../helpers/world.js";
@@ -40,6 +40,29 @@ describe("outreach", () => {
     const dropped = { ...w.engine, tms: (t: typeof tenant) => ({ ...w.engine.tms(t), shipment: async () => Promise.reject(new Error("connection dropped")) }) };
     await expect(outreach(dropped, tenant, { mode: "all", max: 1 })).rejects.toThrow("connection dropped");
     expect(await outreach(w.engine, tenant, { mode: "all", max: 10 })).toEqual({ started: 3 });
+  });
+
+  it("a claim the app was stopped on goes back after ten minutes, unless the parcel has closed since", async () => {
+    const { key, tenant } = await live();
+    const m = w.mock.tenant(key);
+    const [lost, closed] = m.ndrs.map((n) => n.ndr_id) as [string, string];
+    // Two claims with no conversation: a deploy stopped the app right after the first; the second had closed in the TMS.
+    await w.db.update(ndrs).set({ contactedAt: w.now() }).where(and(eq(ndrs.tenantId, tenant.id), inArray(ndrs.ndrId, [lost, closed])));
+    m.open.delete(closed);
+    w.advance(9 * 60_000);
+    await poll({ db: w.db, tms: w.engine.tms(tenant), tenantId: tenant.id, now: w.now });
+    expect(await outreach(w.engine, tenant, { mode: "all", max: 10 })).toEqual({ started: 1 }); // the third: a claim this young may be another process at work
+    w.advance(2 * 60_000);
+    expect(await outreach(w.engine, tenant, { mode: "all", max: 10 })).toEqual({ started: 1 });
+    const ids = (await started(tenant.id)).map((c) => c.ndrId);
+    expect(ids).toContain(lost);
+    expect(ids).not.toContain(closed);
+    expect(shipmentGets(key)).toBe(2); // and no call spent on the closed one
+    // A claim with a conversation is never taken back, however old: the feed lists its NDR until the customer answers.
+    w.advance(11 * 60_000);
+    await poll({ db: w.db, tms: w.engine.tms(tenant), tenantId: tenant.id, now: w.now });
+    expect(await outreach(w.engine, tenant, { mode: "all", max: 10 })).toEqual({ started: 0 });
+    for (const c of await started(tenant.id)) expect(await botLines(c.id)).toBe(1);
   });
 
   it("one opener per new NDR, newest failure first, and never a second", async () => {

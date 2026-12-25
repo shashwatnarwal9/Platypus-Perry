@@ -555,7 +555,7 @@ flowchart LR
 
 - The webhook is only a doorbell. Its body is never trusted, only its shape is logged, and it starts a poll.
 - If the poll can't read a page, its next run reads down to that page. The hourly sweep reads every page anyway.
-- Outreach claims the row before it reads the shipment, so two processes never both send an opener. If the TMS is down, the claim is given back and the run stops.
+- Outreach claims the row before it reads the shipment, so two processes never both send an opener. If the TMS is down, the claim is given back and the run stops. A claim that still has no conversation after ten minutes means the app was stopped in between: it goes back too, if the feed still lists the NDR.
 - Outreach never runs on an eval tenant: it would use the evaluators' quota. `OUTREACH_MODE` picks `fresh` (the default), `all` or `off`.
 
 ## Jobs

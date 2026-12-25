@@ -1,7 +1,7 @@
 // Feed sync. New NDRs are appended to the last page and closing ones shift later items towards page 1,
 // so read from the last page back and upsert by ndr_id. Reading forwards skips NDRs (T13 shows it).
 // Background priority, with minutes of deadline: a 2,000-NDR sweep is 41 requests, more than a minute's quota.
-import { and, desc, eq, isNull, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, notExists, sql } from "drizzle-orm";
 import { hash } from "./crypto.js";
 import { type EngineDeps, startConversation, type Tenant } from "./engine.js";
 import type { LedgerDeps } from "./ledger.js";
@@ -86,6 +86,10 @@ export type OutreachMode = "off" | "fresh" | "all";
 // send one (T33). Never on an eval tenant: it would eat the evaluators' quota.
 export async function outreach(d: EngineDeps, tenant: Tenant, o: { mode: OutreachMode; max: number }): Promise<{ started: number }> {
   if (tenant.kind !== "live" || o.mode === "off") return { started: 0 };
+  const unstarted = notExists(d.db.select({ id: conversations.id }).from(conversations).where(and(eq(conversations.tenantId, ndrs.tenantId), eq(conversations.ndrId, ndrs.ndrId))));
+  // A claim with no conversation ten minutes on: the app was stopped between the two (a deploy did it on 25 Dec). It
+  // goes back if the feed has listed the NDR since. A parcel that closed has left the feed, and keeps its claim.
+  await d.db.update(ndrs).set({ contactedAt: null }).where(and(eq(ndrs.tenantId, tenant.id), lt(ndrs.contactedAt, new Date(d.now().getTime() - 10 * 60_000)), gt(ndrs.lastSeenAt, ndrs.contactedAt), unstarted));
   const attempted = sql`(${ndrs.data}->>'attempted_at')::timestamptz`;
   const due = await d.db
     .select({ ndrId: ndrs.ndrId, awb: ndrs.awb, data: ndrs.data })
@@ -101,13 +105,11 @@ export async function outreach(d: EngineDeps, tenant: Tenant, o: { mode: Outreac
     if (!claimed) continue; // another process has it
     // The next run tries again, unless a conversation got started. Anything that throws after the claim (a dropped
     // connection) gives it back too, so the customer still gets an opener.
-    // Known limit: a crash between the claim and the start still loses that opener; if that happens, also take back
-    // claims older than a few minutes that have no conversation.
     const release = () =>
       d.db
         .update(ndrs)
         .set({ contactedAt: null })
-        .where(and(row, notExists(d.db.select({ id: conversations.id }).from(conversations).where(and(eq(conversations.tenantId, tenant.id), eq(conversations.ndrId, n.ndrId))))));
+        .where(and(row, unstarted));
     try {
       const s = await tms.shipment(n.awb, { priority: "outreach", deadline: d.now().getTime() + 20_000 });
       if (!s.ok) {
