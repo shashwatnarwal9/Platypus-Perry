@@ -5,11 +5,10 @@ How the build went, day by day: the problem each day, how I broke it down, what 
 ## Where it stands (25 Dec, evening)
 
 - **Live** at `https://dellivery-ndr-rescue.fly.dev`, on one Fly Machine in Singapore with Managed Postgres.
-- **Checked on production** after the last deploy (16:35 on 25 Dec): health, every page in a fresh browser with no console errors, the walkthrough offer on a first visit only, `smoke` 12 of 12 in four languages, a slow turn that waits out a TMS 429 (48.7 s, valid JSON, one booking), and Ring Rescue with the test number masked.
+- **Checked on production** after the last deploy (22:14 on 25 Dec): health, every page in a fresh browser with no console errors, the walkthrough offer on a first visit only, `smoke` 12 of 12 in four languages, a slow turn that waits out a TMS 429 (48.8 s, valid JSON, one booking), and Ring Rescue with the test number masked.
 - **Evals** (`docs/eval-report.md`): samples 1200 of 1200, chaos 224 of 224 with one TMS event per write, hard set 160 of 160 with the model, 159 in one of the three runs on 25 Dec, when a call timed out. 0 unsafe in every run.
 - **Tests:** `npm run verify` passes: lint, typechecks, 695 tests, the build and 27 browser tests.
-- **The queue run** went from 15:32 to 20:03 on 25 Dec, through two deploys: 2,007 of its 2,008 parcels are booked, none twice, with no errors.
-- **Not deployed yet:** three small fixes the finished run turned up ([below](#nobody-answers-in-a-sandbox)). The last parcel waits for one of them.
+- **The queue run** went from 15:32 to 20:03 on 25 Dec, through two deploys, and the last parcel was booked at 22:16, once [its fix](#nobody-answers-in-a-sandbox) was live. All 2,008 are booked, none twice, with no errors.
 
 ## The plan
 
@@ -184,7 +183,7 @@ By midday the bot had written to 372 of the pilot's customers and rescued five. 
 - **Booked, and still asking for a person.** A customer who went quiet, came back and booked stayed under "Needs a person", because nothing took the flag off. Their answer takes it off now, unless they asked for a person.
 - **Every eval once more** on this code: samples 1200 of 1200, chaos 224 of 224, the hard set 127 on the rules alone. With the model it scored 159, then 160. In the miss, the rules and the model read a Tamil message differently and the second model, which settles that, timed out, so the bot asked again. 0 unsafe.
 - **What the first live parcels showed.** Median time to resolve jumped from under a minute to 6 h 57 min. The bot hadn't slowed down. The script was answering test parcels from the night before, so the figure was timing how long they had sat there. Parcels the script answered no longer count in it. The bar beside it had stayed green at three times its goal, because its colour was fixed: a missed goal turns amber now. And the customer list tags the chats the script answered, as Live tracking does.
-- **What the finished run showed.** Two parcels were left at the end, both cut off by my own deploys. One was stopped mid-chat, and running the script again finished it. The other was stopped between the claim and its first message, and nothing picked it up again. The code had that down as a known limit, to fix if it ever happened, so now a claim with no conversation goes back in line after ten minutes.
+- **What the finished run showed.** Two parcels were left at the end, both cut off by my own deploys. One was stopped mid-chat, and running the script again finished it. The other was stopped between the claim and its first message, and nothing picked it up again. The code had that down as a known limit, to fix if it ever happened, so now a claim with no conversation goes back in line after ten minutes. Once that was live, the parcel went back in line by itself and was booked.
 - **Two pages were wrong at this size.** Metrics rounded 99.46% to 99.5, then to 100, so 2,036 of 2,047 read as 100%. Now it says 100% only for all of them. Live tracking lists the newest 200, so 2,000 bookings had pushed out the three parcels that needed a person, and its filter said there were none. The newest behind each filter stay in the list now.
 
 ### A check that failed for the wrong reason

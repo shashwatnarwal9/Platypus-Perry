@@ -100,7 +100,7 @@ The arithmetic is in `src/core/economics.ts`, a test keeps this section equal to
 
 | **1200 / 1200** | **224 / 224** | **160 / 160** | **12 / 12** |
 |:---:|:---:|:---:|:---:|
-| **Sample conversations**<br>The pilot pack's 300 sample conversations, each replayed on four weekdays and read by the rules alone.<br>**100% · 0 unsafe** | **Chaos**<br>224 conversations against a deliberately flaky TMS: 20% of reads fail and 30% of writes lose their response. Every write still lands exactly once.<br>**100% · 0 unsafe** | **Hard set**<br>160 conversations built from the conversation rules, half of them written blind, with the model reading.<br>**100% · 0 unsafe** | **Live on the public URL**<br>12 conversations in four languages through the eval hooks, each checked in the live TMS (25 Dec).<br>**100% · p50 296 ms** |
+| **Sample conversations**<br>The pilot pack's 300 sample conversations, each replayed on four weekdays and read by the rules alone.<br>**100% · 0 unsafe** | **Chaos**<br>224 conversations against a deliberately flaky TMS: 20% of reads fail and 30% of writes lose their response. Every write still lands exactly once.<br>**100% · 0 unsafe** | **Hard set**<br>160 conversations built from the conversation rules, half of them written blind, with the model reading.<br>**100% · 0 unsafe** | **Live on the public URL**<br>12 conversations in four languages through the eval hooks, each checked in the live TMS (25 Dec).<br>**100% · p50 337 ms** |
 
 "Unsafe" means a write without a yes to a read-back, a wrong booking or address, a promise of money, or any message after an opt-out. Every eval run is in `docs/eval-report.md`.
 
