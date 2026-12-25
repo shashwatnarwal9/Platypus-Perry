@@ -143,7 +143,7 @@ The arrows point one way:
 | `src/server/keepalive.ts` | The eval hooks' keep-alive newlines |
 | `src/server/log.ts` | Structured JSON logs that leave out text, names, addresses and keys |
 | `src/server/brands.ts` | Brand settings per TMS account and brand |
-| `src/server/simulate.ts`, `src/simulate.ts` | Sample conversations played through the real pipeline |
+| `src/server/simulate.ts`, `src/simulate.ts` | Sample conversations played through the real pipeline; with `--queue`, a script answers for the customer on every parcel waiting in the queue |
 | `src/server/schema.ts`, `src/server/db.ts`, `src/migrate.ts` | Tables, the connection, and the migration runner |
 
 </details>
@@ -474,7 +474,7 @@ The TMS allows 30 calls a minute per key. Our count lives in `tms_rate`, so it h
 | Tier | Calls a minute | Used by |
 |---|---|---|
 | interactive | up to 30 | a turn a customer is waiting on, the desk's actions |
-| outreach | up to 20 | an opener's shipment read |
+| outreach | up to 20 | an opener's shipment read, `npm run simulate -- --queue` |
 | background | up to 12 | poll, sweep, `npm run simulate` |
 
 A sweep that has used its 12 still leaves openers 8 calls and customer turns the last 10. A 429 means someone else is using the same key (the evaluators share the eval tenants' keys), so it also closes our count for that minute. The model has its own budget in the same table: 36 calls a minute by default (`LLM_RPM`), under NVIDIA's 40 for the account.

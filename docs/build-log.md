@@ -6,9 +6,9 @@ How the build went, day by day: the problem each day, how I broke it down, what 
 
 - **Live** at `https://dellivery-ndr-rescue.fly.dev`, on one Fly Machine in Singapore with Managed Postgres.
 - **Checked on production** after the last deploy (02:03 on 25 Dec): health, every page in a fresh browser with no console errors, the walkthrough offer on a first visit only, `smoke` 12 of 12 in four languages, a slow turn that waits out a TMS 429 (48.7 s, valid JSON, one booking), and Ring Rescue with the test number masked.
-- **Evals** (`docs/eval-report.md`): samples 1200 of 1200, chaos 224 of 224 with one TMS event per write, hard set 160 of 160 with the model answering (25 Dec). 0 unsafe in every run.
-- **Tests:** `npm run verify` passes: lint, typechecks, 665 tests, the build and 27 browser tests.
-- **Built since, not deployed yet:** everything under "Following the money" and "What a rollout should cost" below.
+- **Evals** (`docs/eval-report.md`): samples 1200 of 1200, chaos 224 of 224 with one TMS event per write, hard set 160 of 160 with the model, 159 in one of the three runs on 25 Dec, when a call timed out. 0 unsafe in every run.
+- **Tests:** `npm run verify` passes: lint, typechecks, 673 tests, the build and 27 browser tests.
+- **Built since, not deployed yet:** everything under "Following the money", "What a rollout should cost" and "Nobody answers in a sandbox" below.
 - **The 24-hour run** started again with that deploy, at 02:03 on 25 Dec, and is checked at 02:07 on 26 Dec.
 
 ## The plan
@@ -171,8 +171,19 @@ Ritu's line is ₹10 a rescue. Metrics said ₹234 with desk time and ₹4 witho
 
 The live site can't say: sandbox customers never answer. So I worked out each step of the ladder per 1,000 failed deliveries, with every assumption written down ([unit economics](../README.md#unit-economics-what-a-rescue-costs)). One plan saves the most money, and it rescues 467 at ₹5.35 each: the bot for everyone, then the desk for whoever asks, then silent second attempts.
 
-- **What I got wrong first.** My first forecast put the RTO rate near 22%. It treated today's 31% as if the desk achieved nothing now. The page gives a range instead, 21% to 27%, and says what has to be true for each end.
+- **What I got wrong first.** My first forecast put the RTO rate near 22%. It treated today's 31% as if the desk achieved nothing now. Now it's a range, 21% to 27%, and the README says what has to be true for each end.
 - **And in the README.** It said the pilot sees 2,000 failed deliveries a day. The pack is five days' worth, so it's 400 a day. The README had been five times too dramatic.
+
+### Nobody answers in a sandbox
+
+By midday the bot had written to 372 of the pilot's customers and rescued five. Nothing was wrong with the bot. In a sandbox no message reaches a phone, so about 2,000 parcels sat in the queue waiting for an answer that couldn't come. To see them rescued, something had to play the customer.
+
+- **A script answers for them.** `npm run simulate -- --queue` takes each waiting parcel, sends the opener if nobody had, and replies with the pack's own words for that reason and language, then to whatever the bot asks, until the parcel is booked. The bot's side and the TMS bookings are the real ones. It leaves alone anyone who stopped, returned or asked for a person, and it makes no model calls.
+- **The site says so.** Those conversations become `simulated`. Home, Metrics and the queue say on how many parcels the script answered, and switching Simulated off in Metrics leaves them out. Metrics now starts with what Home counts, over all time, so the two agree.
+- **A rehearsal first.** On the mock TMS, 2,000 parcels: 2,000 booked, none twice, in 4,769 TMS calls. At 20 calls a minute that is four hours, and visitors keep the other 10.
+- **What the rehearsal found.** With every parcel booked, Home took 9.5 s to load and Metrics 6.1 s, because three lookups had no index. With the indexes: 0.18 s and 0.11 s.
+- **Booked, and still asking for a person.** A customer who went quiet, came back and booked stayed under "Needs a person", because nothing took the flag off. Their answer takes it off now, unless they asked for a person.
+- **Every eval once more** on this code: samples 1200 of 1200, chaos 224 of 224, the hard set 127 on the rules alone. With the model it scored 159, then 160. In the miss, the rules and the model read a Tamil message differently and the second model, which settles that, timed out, so the bot asked again. 0 unsafe.
 
 ### 24 hours up
 

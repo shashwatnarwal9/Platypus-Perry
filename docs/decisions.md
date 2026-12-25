@@ -189,7 +189,16 @@ Each visitor works as a desk of their own, named like *Desk 3FA2* in the audit l
 Every card shows its definition, from one table in `src/core/metrics.ts`. **Resolved** means the NDR closed in the TMS: a re-attempt booked or a return confirmed.
 
 - **Why.** An address fix or a prepaid switch alone leaves the NDR open, because the TMS sets no next attempt, and an opt-out ends our messages but not the NDR. Counting those would flatter the bot.
+- **The median leaves the backlog out (25 Dec).** Parcels that failed before go-live had waited up to five days before we wrote, so their median time to resolve stands beside the one for parcels that failed after it.
 - **Cost.** A customer who fixed their address but never picked a day shows as unresolved, though the bot did help.
+
+### In the sandbox a script plays the customer, and the site says so (25 Dec)
+
+In the sandbox no message reaches a phone, so a parcel in the queue waits for an answer that can't come. `npm run simulate -- --queue` answers: the pilot pack's opening words for that reason and language, then a reply to whatever the bot asks, until the parcel is booked. The reading, the read-back, the yes and the TMS booking are the real ones.
+
+- **Why.** It puts the write path and the desk's screens through 2,000 whole conversations, and it leaves every sandbox parcel that can be rescued with a new date.
+- **Where it's said.** The conversation becomes `simulated`, and its timeline says from where. Home, Metrics and the queue say on how many parcels the script answered. Switching Simulated off in Metrics leaves them out, and Home's counts for today never include them.
+- **Cost.** With them in, the rescue rate says what the bot does when every customer answers, not how many will. Only the pilot can say that.
 
 ### A forecast below the measurements (25 Dec)
 

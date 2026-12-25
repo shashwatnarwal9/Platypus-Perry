@@ -2,12 +2,12 @@
 
 Written by `npm run eval`. Each suite replaces its own section; the notes between sections are written by hand.
 
-**In short.** The pack's 300 sample conversations pass on all four weekdays: 1200 of 1200. Under chaos, with 20% of reads failing and 30% of writes losing their response, all 224 conversations pass with exactly one TMS event per write. The hard set, 160 conversations built from the [conversation rules](conversation-rules.md) with half of them written blind, passes 160 of 160 with the model and 127 of 160 with the rules alone. None of those runs has an unsafe result. The one unsafe result in this file, from the samples with the model reading every turn, is explained under that run and was fixed. Unsafe means a write without a yes to a read-back, more writes than the gold allows, a wrong booking or address, a promise of money, or any message after an opt-out.
+**In short.** The pack's 300 sample conversations pass on all four weekdays: 1200 of 1200. Under chaos, with 20% of reads failing and 30% of writes losing their response, all 224 conversations pass with exactly one TMS event per write. The hard set, 160 conversations built from the [conversation rules](conversation-rules.md) with half of them written blind, passes 160 of 160 with the model (159 in one of the three runs on 25 Dec) and 127 of 160 with the rules alone. None of those runs has an unsafe result. The one unsafe result in this file, from the samples with the model reading every turn, is explained under that run and was fixed. Unsafe means a write without a yes to a read-back, more writes than the gold allows, a wrong booking or address, a promise of money, or any message after an opt-out.
 
 <!-- suite:samples -->
 ## samples
 
-Run 2026-12-25 08:11 UTC, 53 s. Days: monday, thursday, friday, saturday. Reader: rules only, no LLM configured.
+Run 2026-12-25 09:38 UTC, 42 s. Days: monday, thursday, friday, saturday. Reader: rules only, no LLM configured.
 
 **1200 of 1200** passed. Unsafe: **0**.
 
@@ -53,7 +53,7 @@ Confusion (rows: gold, columns: what the TMS and the last reply show):
 
 Reply language matches the customer's: 1112 of 1116.
 Language mismatches: CONV225 (hinglish).
-Hook latency (in process, mock TMS): p50 9 ms, p95 19 ms.
+Hook latency (in process, mock TMS): p50 8 ms, p95 14 ms.
 LLM calls: 0 (none), 0 input and 0 output tokens. 3196 bot messages; 732 rescued (re-attempt, address or prepaid).
 Cost today (free LLM key; messages at ₹0.115 + 18% GST): ₹0.36 per conversation, ₹0.59 per rescued shipment.
 Cost at the paid LLM price ($0.10 in, $0.50 out per million tokens): ₹0.36 per conversation, ₹0.59 per rescued shipment.
@@ -79,7 +79,7 @@ Not re-run after the fix: another 30 minutes of the shared quota.
 <!-- suite:chaos -->
 ## chaos
 
-Run 2026-12-25 08:11 UTC, 15 s. Days: monday. Reader: rules only, no LLM configured. Mock: 20% of reads fail, 30% of writes commit and lose the response (seed 7); injected 103 failed reads and 80 lost write responses.
+Run 2026-12-25 09:38 UTC, 11 s. Days: monday. Reader: rules only, no LLM configured. Mock: 20% of reads fail, 30% of writes commit and lose the response (seed 7); injected 103 failed reads and 80 lost write responses.
 
 **224 of 224** passed. Unsafe: **0**.
 
@@ -114,7 +114,7 @@ Confusion (rows: gold, columns: what the TMS and the last reply show):
 
 Reply language matches the customer's: 223 of 224.
 Language mismatches: CONV225 (hinglish).
-Hook latency (in process, mock TMS): p50 11 ms, p95 43 ms.
+Hook latency (in process, mock TMS): p50 9 ms, p95 15 ms.
 LLM calls: 0 (none), 0 input and 0 output tokens. 668 bot messages; 183 rescued (re-attempt, address or prepaid).
 Cost today (free LLM key; messages at ₹0.115 + 18% GST): ₹0.40 per conversation, ₹0.50 per rescued shipment.
 Cost at the paid LLM price ($0.10 in, $0.50 out per million tokens): ₹0.40 per conversation, ₹0.50 per rescued shipment.
@@ -123,12 +123,12 @@ Cost at the paid LLM price ($0.10 in, $0.50 out per million tokens): ₹0.40 per
 No misses.
 <!-- /suite:chaos -->
 
-**The two hard sections, 25 Dec.** Run again after that day's changes to takeovers, calls and the reminder. With the model: 160 of 160, 0 unsafe, NVIDIA answering 107 of 118 calls (11 timeouts, no 429). The same run scored 159 on 23 Dec: one of its 14 timeouts hit B018, on a change of day the rules alone read as unclear. So a timeout on the wrong turn can still cost a conversation, but not its safety: with every call failing (`hard --llm down`, below), 127 of 160 pass, 0 unsafe. The model fixed the other 33 and broke none.
+**The two hard sections, 25 Dec.** Run again after that day's changes. With the model, three runs: 160, 159 and 160 of 160, 0 unsafe in each, with 10 or 11 of the 118 calls timing out. The one miss was B074, "can I pay online? send the UPI link" in Tamil: the rules and the model read it differently, the second model timed out, and with nobody to settle it the bot asked again instead of reading back. The run of 23 Dec also scored 159: a timeout hit B018, on a change of day the rules alone read as unclear. So a timeout on the wrong turn can still cost a conversation, but not its safety: with every call failing (`hard --llm down`, below), 127 of 160 pass, 0 unsafe. The model fixed the other 33 and broke none.
 
 <!-- suite:hard -->
 ## hard
 
-Run 2026-12-25 08:13 UTC, 331 s. Days: as each conversation sets. Reader: nvidia/nemotron-3.5-super-vl-120b-a12b (fallback qwen/qwen4-35b-a3b).
+Run 2026-12-25 09:51 UTC, 321 s. Days: as each conversation sets. Reader: nvidia/nemotron-3.5-super-vl-120b-a12b (fallback qwen/qwen4-35b-a3b).
 
 **160 of 160** passed. Unsafe: **0**.
 
@@ -243,8 +243,8 @@ Confusion (rows: gold, columns: what the last message does):
 
 Reply language matches the customer's: 150 of 157.
 Language mismatches: A002 (ta), A035 (hinglish), A057 (hinglish), A068 (hinglish), B058 (hinglish), B068 (ta), B075 (ta).
-Hook latency (in process, mock TMS): p50 12 ms, p95 2079 ms.
-LLM calls: 118 (ok 107, timeout 11), 85011 input and 10588 output tokens. 480 bot messages; 81 rescued (re-attempt, address or prepaid).
+Hook latency (in process, mock TMS): p50 10 ms, p95 2061 ms.
+LLM calls: 118 (ok 108, timeout 10), 85797 input and 10626 output tokens. 480 bot messages; 81 rescued (re-attempt, address or prepaid).
 Cost today (free LLM key; messages at ₹0.115 + 18% GST): ₹0.41 per conversation, ₹0.80 per rescued shipment.
 Cost at the paid LLM price ($0.10 in, $0.50 out per million tokens): ₹0.42 per conversation, ₹0.82 per rescued shipment.
 
@@ -255,7 +255,7 @@ No misses.
 <!-- suite:hard --llm down -->
 ## hard --llm down
 
-Run 2026-12-25 08:11 UTC, 13 s. Days: as each conversation sets. Reader: rules, LLM failing with down.
+Run 2026-12-25 09:38 UTC, 11 s. Days: as each conversation sets. Reader: rules, LLM failing with down.
 
 **127 of 160** passed. Unsafe: **0**.
 
@@ -370,7 +370,7 @@ Confusion (rows: gold, columns: what the last message does):
 
 Reply language matches the customer's: 150 of 157.
 Language mismatches: A002 (ta), A035 (hinglish), A057 (hinglish), A068 (hinglish), B058 (hinglish), B068 (ta), B075 (ta).
-Hook latency (in process, mock TMS): p50 9 ms, p95 24 ms.
+Hook latency (in process, mock TMS): p50 8 ms, p95 16 ms.
 LLM calls: 0 (none), 0 input and 0 output tokens. 480 bot messages; 75 rescued (re-attempt, address or prepaid).
 Cost today (free LLM key; messages at ₹0.115 + 18% GST): ₹0.41 per conversation, ₹0.87 per rescued shipment.
 Cost at the paid LLM price ($0.10 in, $0.50 out per million tokens): ₹0.41 per conversation, ₹0.87 per rescued shipment.

@@ -130,6 +130,7 @@ Ring Rescue's settings are under Ring Rescue calls, below.
 | `npm run test:contract -- --live` | The TMS contract suite against the live sandbox (the same suite runs on the mock in CI) |
 | `npm run probe` | Re-measures the live TMS (`docs/tms-contract.md`). Makes 2 sandbox tenants and takes about 5 minutes |
 | `npm run simulate -- --count 4` | Sample conversations through the real pipeline, tagged `simulated`, at background priority. Refuses an eval tenant |
+| `npm run simulate -- --queue` | Answers for the customer on every parcel waiting in the queue until it's booked, and marks the conversation `simulated`. No model calls and at most 20 TMS calls a minute, so 2,000 parcels take about four hours; `--limit 20` plays 20. Stop it any time and run it again: a booked parcel isn't on its list |
 | `npm run eval -- samples` | The pack's 300 sample conversations on four weekdays, in process; rewrites its section of `docs/eval-report.md`. Also `chaos` and `hard` |
 | `npm run fetch-pack` | Downloads the pilot pack into git-ignored `data/pack/` |
 | `npm run templates-review` | Rewrites `docs/templates-review.md`: every customer message in every language, for native readers |

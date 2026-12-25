@@ -50,6 +50,8 @@ The opener went out in Hindi script. Asha wrote back in Hinglish, so the bot swi
 | Parcels sent back to the seller | 310 | **210 to 270** |
 | Freight saved, minus the cost | ₹1,251 | **₹16,680** |
 
+A rescue is a fix the customer agreed to: a new date, a corrected address or paying online. Some of those parcels still fail on the next try, and some others arrive without any help, so the rows don't add up to 1,000.
+
 The saving is in the order. A message costs 14 paise. A call from the bot costs 45 paise. Four minutes of a person's time cost ₹8. So the cheap steps go first, and a person steps in only where ₹8 is worth spending:
 
 | Step | Rescues | Costs |
@@ -102,11 +104,11 @@ The arithmetic is in `src/core/economics.ts`, a test keeps this section equal to
 
 "Unsafe" means a write without a yes to a read-back, a wrong booking or address, a promise of money, or any message after an opt-out. Every eval run is in `docs/eval-report.md`.
 
-- **The honest held-out figure** is the hard set's first run, before anything was tuned on it: 138 of 160, with 3 unsafe. The rules alone score 127 of 160. With the model it was 159 on 23 Dec, when a call timed out on a turn the rules can't read, and 160 on 25 Dec.
+- **The honest held-out figure** is the hard set's first run, before anything was tuned on it: 138 of 160, with 3 unsafe. The rules alone score 127 of 160. With the model it was 159 on 23 Dec, then 160, 159 and 160 on 25 Dec. Both misses were a timeout, and the bot asked again instead of reading the answer back.
 - **With the model reading every sample turn:** 279 of 300; the one unsafe case was fixed (`6f83fea`).
 - **A slow TMS, on the public URL** (25 Dec): a turn forced to wait out a TMS 429 answered valid JSON after 48.9 s, with one booking.
 - **₹ per rescue.** Metrics divides the cost (LLM, messages, calls, desk time) by rescued shipments, next to the ₹10 target and an RTO's ₹150 to ₹200. The free key costs ₹0, so it also shows the cost at a paid price from logged tokens (`src/core/metrics.ts`).
-- **Tests.** 665 tests in 39 files and 27 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
+- **Tests.** 673 tests in 39 files and 27 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
 
 ## Try it yourself
 
@@ -119,7 +121,7 @@ The arithmetic is in `src/core/economics.ts`, a test keeps this section equal to
 1. 🏠 **Open Home and choose Start as a customer.** Each mode shows only its own pages, and Home is the first tab everywhere, to switch.
 2. 📦 **A test parcel in Tamil.** Under **Or a test parcel**, pick *Not reachable* and *Tamil*, then **Make a test parcel**. In the phone, reply `நாளை மாலை` ("tomorrow evening"). The bot reads the day and slot back in Tamil. Reply `ஆம்` ("yes"), and the tracking card beside the phone shows the new time, booked in the TMS. Hindi works the same way: `कल शाम को भेज दीजिए`, then `हाँ`.
 3. 📍 **The pincode check.** Make a parcel with *Address issue* and *English*, and reply `Flat 12, Lake View Apartments, near Shiv temple, 400001`. The TMS doesn't deliver to 400001, so the bot keeps the rest and asks only for the pincode. Reply `400013`, then `yes`: the address is updated in the TMS.
-4. 🎭 **Be anyone in the queue.** Pick a customer under **Customers in the queue** and reply as them. In another tab, as the desk team, open the same AWB from the **Queue**: each message lands there as you send it, and the tracking card moves when the booking does. To carry on from your own phone, scan **Continue on Telegram** and press **Start**.
+4. 🎭 **Be anyone in the queue.** Pick a customer under **Customers in the queue** and reply as them; if their parcel is already booked, ask for another day. In another tab, as the desk team, open the same AWB from the **Queue**: each message lands there as you send it, and the tracking card moves when the booking does. To carry on from your own phone, scan **Continue on Telegram** and press **Start**.
 5. 🧑‍💼 **The desk and the ops head.** As the desk team, open any conversation from the **Queue**. Each write has a **Why** panel with the idempotency key that keeps it to one TMS write. That it lands exactly once even when the TMS's answer is lost is the chaos eval's result: 224 of 224, with 30% of the TMS's write responses lost. **Live tracking** shows every open shipment as it moves. As the ops head, **Metrics** shows each figure with its definition and, at the bottom, a forecast of what 1,000 failed deliveries cost to work, and **Brands** each brand's settings with opener previews in four languages.
 6. 📞 **Ring Rescue.** As the desk team, open **Ring Rescue**: the day's calls, the calling hours, and who is due a call. **Add a test person** makes a Hindi test parcel whose call goes to the number you type in **Your phone** (tick that it's yours). With **Fast timing** on, the reminder comes 30 s after the opener and the call 30 s after that; **Call now** skips the wait. Follow the call step by step, from Queued to Booked (TMS confirmed). On the trial account only verified numbers ring (see known limits).
 
@@ -190,6 +192,7 @@ npm run migrate         # the database tables
 npm run build           # the console's pages, served by the app
 npm run dev             # http://localhost:8080
 npm run simulate        # optional: sample conversations, so the console has something to show
+npm run simulate -- --queue --limit 20    # optional: a script answers for 20 customers in the queue
 ```
 
 `npm run eval -- samples` (or `chaos`, or `hard`) reruns the evals and rewrites `docs/eval-report.md`; with `LLM_API_KEY` set, the model reads too. Deploying, every setting, and the scripts that check the live services are in `docs/runbook.md`.
@@ -229,6 +232,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 - **Web chat and Telegram, no WhatsApp.** WhatsApp needs approved templates for the opener and for anything sent more than 24 hours after the customer's last message.
 - **The LLM is on a free evaluation key:** 40 calls a minute for the whole account, not for production. A rollout needs a paid endpoint, which is a change of env vars. Without the model, the rules still read most messages and the rest get a question.
 - **The TMS quota caps the rollout.** At 30 calls a minute per key and 2 to 4 calls an NDR, one key handles about 450 to 900 NDRs an hour. A national rollout needs a higher limit or a key per brand.
+- **Sandbox customers can't answer.** On parcels marked `simulated`, a script answered for them (`npm run simulate`). Home, Metrics and the queue say how many, and Metrics can leave them out.
 - **Delivery results don't come back from the TMS,** so we count re-attempts booked, not re-attempts delivered.
 - **The Hindi and Tamil wording needs native readers** (`docs/templates-review.md`), and so do the call voices.
 - **One reminder only.** A reminder on the morning of the re-attempt is an open question for the client.
