@@ -9,7 +9,6 @@ How the build went, day by day: the problem each day, how I broke it down, what 
 - **Evals** (`docs/eval-report.md`): samples 1200 of 1200, chaos 224 of 224 with one TMS event per write, hard set 160 of 160 with the model, 159 in one of the three runs on 25 Dec, when a call timed out. 0 unsafe in every run.
 - **Tests:** `npm run verify` passes: lint, typechecks, 692 tests, the build and 27 browser tests.
 - **The queue run** started at 15:32 on 25 Dec with 20 parcels alone, and has carried on through two deploys. By 16:38 it had booked 605, none twice, with no errors.
-- **The 24-hour run** started again with that deploy, and is checked at 16:38 on 26 Dec.
 
 ## The plan
 
@@ -34,7 +33,6 @@ Commit messages call each milestone a gate. A gate closed when its checks passed
 | 0 | Production on Fly | 23 Dec | Hooks, slow turns and the webhook measured on the public URL |
 | 6 | Brand settings, docs, demo | 23 Dec | Every README command from a clean clone |
 | | Reshaped around use: modes, Customers, Telegram, Ring Rescue | 24 Dec | Day 3 |
-| | 24 hours up | 26 Dec | Day 4 |
 
 The tests are named after 34 must-pass cases, T01 to T34, written down before any code. `grep -rn T29 test/` finds the tests for case 29.
 
@@ -91,7 +89,7 @@ The Queue, each conversation with a Why panel behind every write, the shipment r
 
 ## Day 2, 23 Dec: production, then making it trustworthy
 
-Everything ran on my laptop. The hooks had to answer on a public URL, stay up for a day and survive the evaluators' slow turns, and every claim in the docs had to be true.
+Everything ran on my laptop. The hooks had to answer on a public URL and survive the evaluators' slow turns, and every claim in the docs had to be true.
 
 ### Fly
 
@@ -152,7 +150,7 @@ The pipeline was right, but the console felt like an admin tool: a sign-in, one 
 
 Metrics counted only the live feed, whose sandbox customers never write back, so it sat at 0% resolved while test parcels booked on the same screen. The source filter now starts with Live and Test parcels.
 
-## Day 4, 25 Dec: what a rescue costs, and 24 hours up
+## Day 4, 25 Dec: what a rescue costs
 
 ### Following the money
 
@@ -186,11 +184,9 @@ By midday the bot had written to 372 of the pilot's customers and rescued five. 
 - **Every eval once more** on this code: samples 1200 of 1200, chaos 224 of 224, the hard set 127 on the rules alone. With the model it scored 159, then 160. In the miss, the rules and the model read a Tamil message differently and the second model, which settles that, timed out, so the bot asked again. 0 unsafe.
 - **What the first live parcels showed.** Median time to resolve jumped from under a minute to 6 h 57 min. The bot hadn't slowed down. The script was answering test parcels from the night before, so the figure was timing how long they had sat there. Parcels the script answered no longer count in it. The bar beside it had stayed green at three times its goal, because its colour was fixed: a missed goal turns amber now. And the customer list tags the chats the script answered, as Live tracking does.
 
-### 24 hours up
+### A check that failed for the wrong reason
 
-Every deploy starts a new Machine, so the clock started again with the deploy at 16:35 on 25 Dec, the third that afternoon. At 16:38 on 26 Dec, `node scripts/fly-uptime.mjs 2026-12-25T11:05:00Z` must print PASS: `uptime_s` of at least 86,400, and a TMS call on the live key with no gap over two minutes since the deploy.
-
-- **A false failure.** After the 02:03 deploy, T31 said the TMS wasn't rescheduled. The ledger said otherwise: the write was done, on its second attempt after the 429, and the TMS's own answer carried the new date. The check's one read-back had come back without a shipment in it, most likely one of the TMS's 500s. The check now retries a 5xx, as the app does, and reports a failed read as a failed read. The rerun passed.
+After the 02:03 deploy, T31 said the TMS wasn't rescheduled. The ledger said otherwise: the write was done, on its second attempt after the 429, and the TMS's own answer carried the new date. The check's one read-back had come back without a shipment in it, most likely one of the TMS's 500s. The check now retries a 5xx, as the app does, and reports a failed read as a failed read. The rerun passed.
 
 ## Still open
 

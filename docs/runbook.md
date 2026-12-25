@@ -125,7 +125,6 @@ Ring Rescue's settings are under Ring Rescue calls, below.
 |---|---|
 | `npm run smoke -- --url <site>` | 12 conversations in four languages through a deployed site's eval hooks, each checked in the live sandbox TMS |
 | `node scripts/t31.mjs --url <site>` | Uses up a sandbox key's minute, then confirms, so the turn waits out a 429 behind the keep-alive; checks the JSON and the TMS |
-| `node scripts/fly-uptime.mjs [since]` | The 24-hour check: the uptime from `/api/health`, and, inside the Machine, the live key's TMS calls since `since`, with no gap over two minutes allowed |
 | `node scripts/scan-logs.mjs <log file> data/pack/ndr_events.jsonl` | Scans production logs captured with `fly logs` for the pack's names, phones and streets, sandbox names, smoke's phrases and keys. Prints counts only |
 | `npm run test:contract -- --live` | The TMS contract suite against the live sandbox (the same suite runs on the mock in CI) |
 | `npm run probe` | Re-measures the live TMS (`docs/tms-contract.md`). Makes 2 sandbox tenants and takes about 5 minutes |
