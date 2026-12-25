@@ -135,6 +135,15 @@ Ring Rescue's settings are under Ring Rescue calls, below.
 | `npm run fetch-pack` | Downloads the pilot pack into git-ignored `data/pack/` |
 | `npm run templates-review` | Rewrites `docs/templates-review.md`: every customer message in every language, for native readers |
 
+To answer the queue on production, start the script inside the Machine and detached, so closing the terminal doesn't stop it. In Git Bash, put `MSYS_NO_PATHCONV=1` in front.
+
+```sh
+fly ssh console --app dellivery-ndr-rescue -C 'sh -c "cd /app && setsid node --max-old-space-size=128 dist/simulate.js --queue >/tmp/queue-run.log 2>&1 </dev/null & sleep 1"'
+fly ssh console --app dellivery-ndr-rescue -C "tail -n 3 /tmp/queue-run.log"
+```
+
+A deploy replaces the Machine, which stops the script and loses its log. Start it again and it carries on from the parcels still waiting.
+
 ## Roll back a deploy
 
 1. `fly releases --image` lists each release with its image.
