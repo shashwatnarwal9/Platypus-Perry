@@ -364,6 +364,8 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const f = (conv.ctx as { facts: { name?: string; first: string; address: { line1: string; landmark: string | null; city: string; pincode: string } } }).facts;
     const customer = (n?.data as { customer?: { name: string; phone: string } } | undefined)?.customer;
     await audit(who.email, "reveal", conv.id);
+    // The holder is about to phone them: that is the desk at work (IDLE_MIN).
+    await db.update(conversations).set({ updatedAt: engine.now() }).where(and(eq(conversations.id, conv.id), eq(conversations.controlBy, who.email)));
     return c.json({ name: f.name ?? customer?.name ?? f.first, phone: (customer?.phone ?? "").replace(/\D/gu, "").slice(-10), address: addressText(f.address, "en") });
   });
 

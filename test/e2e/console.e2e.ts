@@ -173,8 +173,13 @@ test("the desk: filter, open, take over in the middle of a bot turn, reply, book
   await expect(last).toHaveAttribute("data-author", "customer");
   expect(booked(main.awb)).toBe(0);
 
-  // Reply as the desk.
-  await page.getByRole("textbox", { name: "Type to the customer" }).fill("Hello, this is Ravi from the delivery team. I'll book that for you now.");
+  // Reply as the desk. One that doesn't go through stays in the box to send again.
+  const reply = page.getByRole("textbox", { name: "Type to the customer" });
+  await reply.fill("Hello, this is Ravi from the delivery team. I'll book that for you now.");
+  await page.route("**/messages", (r) => r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "DOWN", message: "Try again in a moment." } }) }), { times: 1 });
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText("Try again in a moment.")).toBeVisible();
+  await expect(reply).toHaveValue(/^Hello, this is Ravi/u);
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator('[data-author="desk"]').last()).toContainText("Hello, this is Ravi");
 

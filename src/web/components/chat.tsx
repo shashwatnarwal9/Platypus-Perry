@@ -3,6 +3,7 @@
 import { SendHorizontal } from "lucide-react";
 import * as React from "react";
 import type { Lang } from "../../core/lang";
+import { IDLE_MIN } from "../../core/view";
 import { cn, useSessionState } from "../lib/utils";
 import { date, hm } from "../lib/time";
 import { Button } from "./ui/button";
@@ -98,7 +99,8 @@ export const Chips = ({ chips, onPick, disabled, lang }: { chips: string[]; onPi
     </div>
   );
 
-// draftKey keeps a half-typed message through a page switch, one per conversation.
+// draftKey keeps a half-typed message through a page switch, one per conversation. onSend answers false when the
+// message didn't go: it stays in the box to send again.
 export function Composer({ placeholder, sendLabel, disabled, onSend, lang = "en", draftKey = "" }: { placeholder: string; sendLabel: string; disabled?: boolean; onSend: (text: string) => unknown; lang?: Lang; draftKey?: string }) {
   const [text, setText] = useSessionState(draftKey && `draft:${draftKey}`, "");
   const [busy, setBusy] = React.useState(false);
@@ -108,8 +110,7 @@ export function Composer({ placeholder, sendLabel, disabled, onSend, lang = "en"
     if (!t || busy) return;
     setBusy(true);
     try {
-      await onSend(t);
-      setText("");
+      if ((await onSend(t)) !== false) setText("");
     } finally {
       setBusy(false);
     }
@@ -136,9 +137,10 @@ export function Composer({ placeholder, sendLabel, disabled, onSend, lang = "en"
 // Any desk can hand back, not just the holder.
 export const DeskBanner = ({ by, mine, onHandBack }: { by: string; mine: boolean; onHandBack?: () => void }) => (
   <div className="flex items-center justify-between gap-3 border-b-2 border-ink bg-note-butter px-4 py-2">
-    <span className="min-w-0 font-label text-body-sm font-semibold">
-      {mine ? "You are" : `${by} is`} in control · the bot is paused
-    </span>
+    <div className="min-w-0 text-body-sm">
+      <p className="font-label font-semibold">{mine ? "You are" : `${by} is`} in control · the bot is paused</p>
+      <p>After {IDLE_MIN} quiet minutes the bot takes it back.</p>
+    </div>
     {onHandBack && (
       <Button size="sm" onClick={onHandBack}>
         Hand back

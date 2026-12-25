@@ -108,6 +108,10 @@ export interface ConversationView {
   now: string; // the server's clock: booking days and ages follow it, not the browser's
 }
 
+// A takeover nobody is working on goes back to the bot: after this long with nothing done by the desk and nothing
+// written by the customer. Five minutes of desk time is ₹10, all a rescue may cost.
+export const IDLE_MIN = 5;
+
 export function display(c: { phase: string; needsHuman: boolean; outcome: string | null; status?: string | undefined } | null): Display {
   if (!c) return "new";
   if (c.outcome === "superseded" || c.phase === "closed") return "closed";

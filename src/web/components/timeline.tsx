@@ -2,7 +2,7 @@
 // timeline events, so the console and the report tell the same story. "lost" attempts
 // come from the old Try it page's simulated network loss: production still holds some.
 import * as React from "react";
-import { type ConversationView, type EventView, LANG_LABEL, type LiveFeedItem, type OpView, REASON_LABEL, type Why, whyPanels } from "../../core/view";
+import { type ConversationView, type EventView, IDLE_MIN, LANG_LABEL, type LiveFeedItem, type OpView, REASON_LABEL, type Why, whyPanels } from "../../core/view";
 import { cn } from "../lib/utils";
 import { clock, day, when } from "../lib/time";
 import { ReplayedChip } from "./tags";
@@ -31,6 +31,7 @@ export function landedText(o: Pick<OpView, "opType" | "body">) {
   return "Opted out in the TMS";
 }
 
+const WENT_QUIET = `Back to the bot after ${IDLE_MIN} quiet minutes`;
 const optedOut = (d: Record<string, unknown>) =>
   d.source === "tms" ? (["TMS", "Opted out in the TMS"] as const) : d.source === "desk" ? (["Desk", "The desk opted the customer out"] as const) : (["Customer", "Customer opted out"] as const);
 
@@ -56,7 +57,7 @@ export function feedText(e: Pick<LiveFeedItem, "kind" | "detail" | "lang" | "op"
     case "takeover":
       return `${String(d.by ?? "The desk")} took over`;
     case "handback":
-      return "Handed back to the bot";
+      return d.idle ? WENT_QUIET : "Handed back to the bot";
     case "desk_write":
       return `Desk confirmed: ${((d.ops as string[] | undefined) ?? []).map((o) => OP_NAME[o] ?? o).join(", ")}`;
     case "tms_write":
@@ -172,7 +173,7 @@ export function buildNotes(v: Pick<ConversationView, "failedAt" | "reason" | "re
         notes.push({ id, at: e.at, tone: "desk", who: "Desk", title: `${String(d.by ?? "The desk")} took over` });
         break;
       case "handback":
-        notes.push({ id, at: e.at, tone: "desk", who: "Desk", title: "Handed back to the bot" });
+        notes.push({ id, at: e.at, ...(d.idle ? { tone: "bot", who: "Bot", title: WENT_QUIET } : { tone: "desk", who: "Desk", title: "Handed back to the bot" }) });
         break;
       case "telegram_linked":
         notes.push({ id, at: e.at, tone: "customer", who: "Customer", title: "Continued on Telegram" });

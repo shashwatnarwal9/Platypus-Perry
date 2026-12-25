@@ -22,14 +22,14 @@ import { gloss, isExactStop, MAX_CHARS, type Parsed, parse, type Reading } from 
 import { type Ask, afterWrite, type Ctx, cityOf, type Facts, newCtx, type Op, opener, openQuestion, type Phase, type Plan, type Proposal, plan, recheck } from "../core/policy.js";
 import { type Slot, slotProblem, upcoming } from "../core/slots.js";
 import { type Piece, promiseGuard, render } from "../core/templates.js";
-import type { RtoReason } from "../core/view.js";
+import { IDLE_MIN, type RtoReason } from "../core/view.js";
 import { brandRules } from "./brands.js";
 import { hash } from "./crypto.js";
 import type { Db } from "./db.js";
 import { decide, type Executed, execute, type LedgerDeps } from "./ledger.js";
 import type { LlmReader } from "./llm.js";
 import { log } from "./log.js";
-import { calls, conversations, messages, ndrs, optOuts, shipments, type tenants, timelineEvents, tmsOperations } from "./schema.js";
+import { auditLog, calls, conversations, messages, ndrs, optOuts, shipments, type tenants, timelineEvents, tmsOperations } from "./schema.js";
 import type { NdrItem, Shipment, TmsClient } from "./tms.js";
 
 export interface EngineCfg {
@@ -139,6 +139,13 @@ async function collect(d: EngineDeps, conversationId: string): Promise<Out> {
     .where(and(eq(messages.conversationId, conversationId), inArray(messages.author, ["bot", "desk"]), isNull(messages.deliveredAt)))
     .returning();
   return rows.sort((a, b) => a.seq - b.seq).map((m) => ({ text: m.text }));
+}
+
+// What the customer has written since our last message, oldest first.
+async function unanswered(d: EngineDeps, conversationId: string) {
+  const rows = await d.db.select().from(messages).where(eq(messages.conversationId, conversationId)).orderBy(desc(messages.seq)).limit(20);
+  const ours = rows.findIndex((m) => m.author !== "customer");
+  return (ours < 0 ? rows : rows.slice(0, ours)).reverse();
 }
 
 // The turn lease: one turn at a time per conversation; a second message waits for it.
@@ -296,7 +303,8 @@ export async function handleInbound(d: EngineDeps, conversationId: string, rawTe
   return { ok: true, messages: await collect(d, conversationId) };
 }
 
-async function turn(d: EngineDeps, conversationId: string, text: string, messageId: number) {
+// messageId is null when the desk already has this text's reading (the due job, after a hand-back).
+async function turn(d: EngineDeps, conversationId: string, text: string, messageId: number | null) {
   const deadline = d.now().getTime() + d.cfg.turnBudgetMs;
   let [conv] = await d.db.select().from(conversations).where(eq(conversations.id, conversationId));
   if (!conv) return;
@@ -342,7 +350,8 @@ async function turn(d: EngineDeps, conversationId: string, text: string, message
   await apply(d, conv, ledger, p, proposal, deadline);
 }
 
-async function understood(d: EngineDeps, conv: Conv, messageId: number, u: Record<string, unknown>) {
+async function understood(d: EngineDeps, conv: Conv, messageId: number | null, u: Record<string, unknown>) {
+  if (messageId === null) return;
   log("message_in", { conversation_id: conv.id, reader: u.reader, intents: u.intents, uncertain: u.uncertain ?? false });
   await d.db.update(messages).set({ understood: u }).where(eq(messages.id, messageId));
   await event(d, conv, "message_in", { reader: u.reader, intents: u.intents, ...(u.lang ? { lang: u.lang } : {}) }); // the feed keeps each message's language
@@ -539,17 +548,32 @@ export async function takeOver(d: EngineDeps, conversationId: string, by: string
 // Any desk gives it back, not just the holder: nobody signs in, so a holder who closes the
 // browser never comes back for it. The desk has dealt with whatever it was called for, so the flag goes too.
 export async function handBack(d: EngineDeps, conversationId: string, by: string): Promise<{ ok: true; controlVersion: number } | DeskFail> {
+  const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, conversationId));
+  if (!conv) return { ok: false, status: 404, code: "NOT_FOUND" };
+  const got = await release(d, conv, by, null);
+  return got ? { ok: true, controlVersion: got.controlVersion } : { ok: false, status: 409, code: "NOT_HELD" };
+}
+
+// The bot picks up where the desk left off: it answers what the customer wrote meanwhile (the due job, within 15 s),
+// or starts the silence clock again. idleSince: nobody handed it back, the desk just stopped; then a conversation that
+// needed a person still does.
+async function release(d: EngineDeps, conv: Conv, by: string, idleSince: Date | null): Promise<Conv | undefined> {
+  const flagged = idleSince !== null && conv.needsHuman;
+  const wrote = (await unanswered(d, conv.id)).length > 0;
   const [got] = await d.db
     .update(conversations)
-    .set({ control: "bot", controlVersion: sql`${conversations.controlVersion} + 1`, controlBy: null, needsHuman: false, needsHumanReason: null, updatedAt: d.now() })
-    .where(and(eq(conversations.id, conversationId), eq(conversations.control, "human")))
+    .set({
+      control: "bot",
+      controlVersion: sql`${conversations.controlVersion} + 1`,
+      controlBy: null,
+      nextActionAt: wrote ? d.now() : flagged ? null : nextAction(d, conv.phase as Phase, conv.ctx as Ctx, conv.reminderSentAt !== null),
+      ...(flagged ? {} : { needsHuman: false, needsHumanReason: null }),
+      updatedAt: d.now(),
+    })
+    .where(and(eq(conversations.id, conv.id), eq(conversations.control, "human"), idleSince ? lte(conversations.updatedAt, idleSince) : undefined))
     .returning();
-  if (got) {
-    await event(d, got, "handback", { by });
-    return { ok: true, controlVersion: got.controlVersion };
-  }
-  const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, conversationId));
-  return conv ? { ok: false, status: 409, code: "NOT_HELD" } : { ok: false, status: 404, code: "NOT_FOUND" };
+  if (got) await event(d, got, "handback", { by, ...(idleSince ? { idle: true } : {}) });
+  return got;
 }
 
 const holding = (conv: Conv | undefined, by: string): DeskFail | null =>
@@ -568,6 +592,8 @@ export async function deskMessage(d: EngineDeps, conversationId: string, by: str
     return { ok: false, status: 422, code: "PROMISE", reason: g.reason };
   }
   await addMessage(d, conv.id, "desk", text);
+  // The customer's next yes answers the desk, not what the bot had read back before it.
+  await d.db.update(conversations).set({ pendingProposal: null, updatedAt: d.now() }).where(eq(conversations.id, conv.id));
   await event(d, conv, "message_out", { author: "desk" });
   return { ok: true };
 }
@@ -677,9 +703,10 @@ export async function resumeProposal(d: EngineDeps, proposalId: string, cid: str
 }
 
 // Pending writes are finished with their stored keys, under the conversation's turn lease, and the confirmation
-// follows. Then one reminder after REMINDER_AFTER_MIN; the desk after HANDOFF_AFTER_MIN more.
-export async function runDue(d: EngineDeps): Promise<{ resumed: number; reminded: number; handedOff: number }> {
-  const out = { resumed: 0, reminded: 0, handedOff: 0 };
+// follows. Then idle takeovers go back to the bot, and what a customer wrote to an absent desk is answered. Then one
+// reminder after REMINDER_AFTER_MIN; the desk after HANDOFF_AFTER_MIN more.
+export async function runDue(d: EngineDeps): Promise<{ resumed: number; released: number; answered: number; reminded: number; handedOff: number }> {
+  const out = { resumed: 0, released: 0, answered: 0, reminded: 0, handedOff: 0 };
   const quiet = new Date(d.now().getTime() - 60_000);
   const stuck = await d.db
     .selectDistinct({ proposalId: tmsOperations.proposalId, conversationId: tmsOperations.conversationId })
@@ -687,17 +714,36 @@ export async function runDue(d: EngineDeps): Promise<{ resumed: number; reminded
     .where(and(eq(tmsOperations.status, "pending"), lt(tmsOperations.updatedAt, quiet)));
   for (const s of stuck) if (s.conversationId && (await resumeProposal(d, s.proposalId, s.conversationId))) out.resumed++;
 
+  const idleSince = new Date(d.now().getTime() - IDLE_MIN * 60_000);
+  const idle = await d.db.select().from(conversations).where(and(eq(conversations.control, "human"), lte(conversations.updatedAt, idleSince)));
+  for (const conv of idle) {
+    if (!(await release(d, conv, "Bot", idleSince))) continue;
+    await d.db.insert(auditLog).values({ actor: "Bot", action: "handback", conversationId: conv.id, detail: { idle: true }, at: d.now() });
+    out.released++;
+  }
+
   const due = await d.db
     .select({ id: conversations.id })
     .from(conversations)
-    .where(and(lte(conversations.nextActionAt, d.now()), inArray(conversations.phase, ASKING), ne(conversations.control, "human"), eq(conversations.needsHuman, false)));
+    .where(and(lte(conversations.nextActionAt, d.now()), ne(conversations.control, "human")));
   for (const { id } of due) {
     await withLease(d, id, 0, async () => {
       const [conv] = await d.db.select().from(conversations).where(eq(conversations.id, id));
-      // Once the desk has a conversation the bot doesn't chase it, and the desk's reason stays (row 29: a stranger).
-      if (!conv?.nextActionAt || conv.nextActionAt > d.now() || !ASKING.includes(conv.phase as Phase) || conv.needsHuman) return;
+      if (!conv?.nextActionAt || conv.nextActionAt > d.now() || conv.control === "human") return;
       const ctx = conv.ctx as Stored;
-      if (!(await canMessage(d.db, conv))) return void (await d.db.update(conversations).set({ nextActionAt: null }).where(eq(conversations.id, id)));
+      const wrote = await unanswered(d, id);
+      if (wrote.length > 0) {
+        // Read while the desk had the chat, or older than any turn can run: answered now, as one message. Otherwise its
+        // own turn is waiting for this lease. A STOP among them is a STOP.
+        const over = new Date(d.now().getTime() - d.cfg.turnBudgetMs - 30_000);
+        if (!wrote.every((m) => m.understood !== null || m.at < over)) return;
+        const last = wrote.at(-1);
+        await turn(d, id, (wrote.find((m) => isExactStop(m.text))?.text ?? wrote.map((m) => m.text).join("\n")).slice(-MAX_CHARS), last?.understood ? null : (last?.id ?? null));
+        out.answered++;
+        return;
+      }
+      // Once the desk has a conversation the bot doesn't chase it, and the desk's reason stays (row 29: a stranger).
+      if (conv.needsHuman || !ASKING.includes(conv.phase as Phase) || !(await canMessage(d.db, conv))) return void (await d.db.update(conversations).set({ nextActionAt: null }).where(eq(conversations.id, id)));
       const proposal = conv.pendingProposal as Proposal | null;
       // "Should we stop messaging you?" is never asked twice: no reminder, the desk takes it at the reminder's time.
       if (!conv.reminderSentAt && !proposal?.ops.some((o) => o.op === "opt-out")) {

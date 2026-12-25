@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { type BrandRules, defaultRules } from "../../src/core/brand";
 import { type ConversationView, type LiveFeedItem, type LiveRow, trackerSteps } from "../../src/core/view";
+import { DeskBanner } from "../../src/web/components/chat";
 import { CategoryTag } from "../../src/web/components/tags";
 import { buildNotes, feedText, Timeline } from "../../src/web/components/timeline";
 import { Tracker, TrackerHead, TrackerRow } from "../../src/web/components/tracker";
@@ -195,6 +196,17 @@ describe("Live tracking (the list tracker)", () => {
     expect(feedText(item("opted_out", { source: "customer" }))).toBe("Customer opted out");
     expect(feedText(item("telegram_linked", {}))).toBe("Customer continued on Telegram");
     expect(feedText(item("telegram_unlinked", { reason: "blocked" }))).toBe("Customer left Telegram: blocked the bot");
+    expect(feedText(item("handback", { by: "Desk 3FA2" }))).toBe("Handed back to the bot");
+    expect(feedText(item("handback", { by: "Bot", idle: true }))).toBe("Back to the bot after 5 quiet minutes");
+  });
+
+  it("a takeover that went quiet: the timeline says the bot took it back, and the banner says beforehand that it will", () => {
+    const note = (detail: Record<string, unknown>) => buildNotes(view({ timeline: [ev(1, "handback", 5, detail)] })).find((n) => n.id === "1");
+    expect(note({ by: "Desk 3FA2" })).toMatchObject({ who: "Desk", tone: "desk", title: "Handed back to the bot" });
+    expect(note({ by: "Bot", idle: true })).toMatchObject({ who: "Bot", tone: "bot", title: "Back to the bot after 5 quiet minutes" });
+    const banner = (mine: boolean) => renderToStaticMarkup(<DeskBanner by="Desk 0B7C" mine={mine} />);
+    expect(banner(true)).toContain("After 5 quiet minutes the bot takes it back.");
+    expect(banner(false)).toContain("After 5 quiet minutes the bot takes it back.");
   });
 
   it("the Next note says what each shipment waits for", () => {

@@ -213,6 +213,128 @@ describe("takeover", () => {
   });
 });
 
+// The bot picks up where the desk left off. A world of its own: these move the clock.
+describe("after a takeover", () => {
+  let x: World;
+  beforeAll(async () => {
+    x = await world({ at: "2026-12-21T05:00:10Z" }); // Monday 10:30 IST
+  });
+  afterAll(() => x.close());
+  const thread = async (id: string) => x.db.select().from(messages).where(eq(messages.conversationId, id)).orderBy(messages.seq);
+  const writes = async (id: string) => x.db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, id));
+  const take = async (id: string) => {
+    const desk = await x.desk();
+    const act = (what: string, body?: unknown) => desk.post(`/api/console/conversations/${id}/${what}`, body);
+    expect((await act("takeover")).status).toBe(200);
+    return { ...desk, act };
+  };
+
+  it("a hand-back starts the silence clock again: one reminder an hour later, the desk an hour after that", async () => {
+    const c = await liveConv({}, x);
+    await handleInbound(x.engine, c.id, "talk to a person"); // the desk is called for, so the bot's clock stops
+    expect(await row(c.id, x)).toMatchObject({ needsHuman: true, needsHumanReason: "asked_for_human", nextActionAt: null });
+    const desk = await take(c.id);
+    expect((await desk.act("messages", { text: "Hello, how can I help?" })).status).toBe(200);
+    expect((await desk.act("handback")).status).toBe(200);
+    x.advance(60 * MIN);
+    await x.due();
+    expect(await row(c.id, x)).toMatchObject({ reminderSentAt: x.now(), needsHuman: false });
+    x.advance(60 * MIN);
+    await x.due();
+    expect(await row(c.id, x)).toMatchObject({ needsHuman: true, needsHumanReason: "no_reply" });
+  });
+
+  it("what the customer wrote while the desk had the chat is answered after the hand-back", async () => {
+    const c = await liveConv({}, x);
+    const desk = await take(c.id);
+    await handleInbound(x.engine, c.id, "tomorrow evening"); // read for the desk, not answered
+    expect((await thread(c.id)).at(-1)?.author).toBe("customer");
+    await desk.act("handback");
+    await x.due();
+    expect((await thread(c.id)).at(-1)).toMatchObject({ author: "bot", templateIds: expect.arrayContaining(["rb.reattempt"]) });
+    expect((await row(c.id, x))?.pendingProposal).toMatchObject({ ops: [{ op: "reattempt", body: { date: "2026-12-22", slot: "evening" } }] });
+    expect(await writes(c.id)).toEqual([]); // read back, not booked
+  });
+
+  it("a takeover left idle for 5 minutes goes back to the bot, which answers the customer", async () => {
+    const c = await liveConv({}, x);
+    const desk = await take(c.id);
+    x.advance(4 * MIN);
+    await handleInbound(x.engine, c.id, "tomorrow evening"); // the desk gets five minutes from here to answer
+    x.advance(4 * MIN);
+    await x.due();
+    expect(await row(c.id, x)).toMatchObject({ control: "human", controlBy: desk.email });
+    x.advance(MIN);
+    await x.due();
+    expect(await row(c.id, x)).toMatchObject({ control: "bot", controlBy: null, controlVersion: 2 });
+    expect((await thread(c.id)).at(-1)).toMatchObject({ author: "bot", templateIds: expect.arrayContaining(["rb.reattempt"]) });
+    // The desk's time ends in the audit log, which the metrics read, and the timeline says why.
+    const audit = await x.db.select().from(auditLog).where(eq(auditLog.conversationId, c.id)).orderBy(auditLog.id);
+    expect(audit.map((a) => [a.action, a.actor, a.detail])).toEqual([
+      ["takeover", desk.email, {}],
+      ["handback", "Bot", { idle: true }],
+    ]);
+    const [back] = await x.db.select().from(timelineEvents).where(and(eq(timelineEvents.conversationId, c.id), eq(timelineEvents.kind, "handback")));
+    expect(back?.detail).toEqual({ by: "Bot", idle: true });
+    // The holder's next click is refused as any other desk's would be, and one click takes it back.
+    expect((await desk.act("messages", { text: "Hello" })).body.error).toMatchObject({ code: "NOT_HOLDER", message: "Take over first." });
+    expect((await desk.act("takeover")).status).toBe(200);
+  });
+
+  it("a desk at work keeps it: a message, or a look at the phone number before calling, starts the five minutes again", async () => {
+    const c = await liveConv({}, x);
+    const desk = await take(c.id);
+    for (const act of [() => desk.act("messages", { text: "One moment, please." }), () => desk.act("reveal")]) {
+      x.advance(4 * MIN);
+      expect((await act()).status).toBe(200);
+      x.advance(4 * MIN);
+      await x.due();
+      expect(await row(c.id, x)).toMatchObject({ control: "human", controlBy: desk.email });
+    }
+    x.advance(MIN);
+    await x.due();
+    expect(await row(c.id, x)).toMatchObject({ control: "bot" });
+  });
+
+  it("one that needs a person still does after an idle takeover: back in the queue, and no reminder", async () => {
+    const c = await liveConv({}, x);
+    await handleInbound(x.engine, c.id, "talk to a person");
+    await take(c.id);
+    x.advance(5 * MIN);
+    await x.due();
+    expect(await row(c.id, x)).toMatchObject({ control: "bot", needsHuman: true, needsHumanReason: "asked_for_human", nextActionAt: null });
+    x.advance(120 * MIN);
+    await x.due();
+    expect(await row(c.id, x)).toMatchObject({ reminderSentAt: null, needsHumanReason: "asked_for_human" });
+  });
+
+  it("a yes to the desk's own question never books what the bot had read back before", async () => {
+    const c = await liveConv({}, x);
+    await handleInbound(x.engine, c.id, "tomorrow evening"); // read back, waiting for a yes
+    expect((await row(c.id, x))?.pendingProposal).toBeTruthy();
+    const desk = await take(c.id);
+    await desk.act("messages", { text: "Is this still the right number for you?" });
+    await desk.act("handback");
+    await handleInbound(x.engine, c.id, "yes");
+    expect(await writes(c.id)).toEqual([]);
+  });
+
+  it("when a reminder falls due, a message whose own turn is still coming is left to it; one no turn ever read is answered", async () => {
+    const c = await liveConv({}, x);
+    x.advance(60 * MIN);
+    await x.db.insert(messages).values({ conversationId: c.id, seq: 2, author: "customer", text: "tomorrow evening", at: x.now() });
+    await x.due();
+    expect((await thread(c.id)).length).toBe(2); // no reminder, and no second reading of it
+    x.advance(2 * MIN); // longer than any turn can take
+    await x.due();
+    const after = await thread(c.id);
+    expect(after.map((m) => m.author)).toEqual(["bot", "customer", "bot"]);
+    expect(after[1]?.understood).toMatchObject({ intents: expect.any(Array) });
+    expect(after[2]?.templateIds).toContain("rb.reattempt");
+    expect((await row(c.id, x))?.reminderSentAt).toBeNull();
+  });
+});
+
 describe("T29: takeover during a bot turn", () => {
   it("no bot reply and no write", async () => {
     let entered!: () => void;

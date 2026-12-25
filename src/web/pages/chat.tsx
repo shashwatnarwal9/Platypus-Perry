@@ -44,6 +44,7 @@ export function CustomerChat({ token, embedded = false }: { token: string; embed
       qc.setQueryData(key, await api<ChatView>(`/api/chat/${token}/messages`, { text }));
     } catch {
       setFailed(true);
+      return false;
     } finally {
       setSending(false);
     }

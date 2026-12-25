@@ -100,4 +100,5 @@ test("the chat's own words are the customer's, even while loading and when somet
   await expect(failed).toHaveAttribute("lang", "ta");
   await expect(failed).toHaveText(/[\u0B80-\u0BFF]/u);
   await expect(failed).not.toContainText("Something went wrong");
+  await expect(page.getByRole("textbox")).toHaveValue("நாளை காலை"); // still there to send again
 });

@@ -115,7 +115,7 @@ function ConversationBody({ v, me }: { v: ConversationView; me: Me }) {
               placeholder={mine ? "Type to the customer" : someoneElse ? `${v.controlBy} is typing here` : closed ? "This conversation is closed" : "The bot is handling this. Take over to type."}
               sendLabel="Send"
               disabled={!mine || closed}
-              onSend={(text) => call("messages", { text }).catch(() => {})}
+              onSend={(text) => call("messages", { text }).catch(() => false)}
               draftKey={`desk:${v.id}`}
             />
           </div>
