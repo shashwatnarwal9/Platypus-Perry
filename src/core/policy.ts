@@ -4,7 +4,7 @@
 import { type Action, allows, type BrandRules } from "./brand.js";
 import type { Lang } from "./lang.js";
 import { type Intent, type Parsed, parse } from "./parse.js";
-import { alternative, earliest, lastDay, resolveDay, SLOTS, type Slot, slotProblem, upcoming } from "./slots.js";
+import { alternative, earliest, istDate, lastDay, resolveDay, SLOTS, type Slot, slotProblem, upcoming } from "./slots.js";
 import type { Address, Piece } from "./templates.js";
 import { RTO_REASONS } from "./view.js";
 
@@ -172,6 +172,18 @@ export function openQuestion(c: Ctx): Piece {
     none: "q.how_proceed",
   };
   return q[c.ask];
+}
+
+// The slots we offer unasked, on the call's keypad and in the reminder: the chat's own chips, tomorrow evening and
+// tomorrow morning, evening first. Each moves to the next day that takes it when tomorrow doesn't (a Sunday). None when
+// the brand allows no re-attempt.
+export function nextSlots(c: Ctx, now: Date): { date: string; slot: Slot }[] {
+  if (!allows(c.brand, "reattempt")) return [];
+  const tomorrow = istDate(now, 1);
+  return (["evening", "morning"] as const).flatMap((slot) => {
+    const date = slotProblem(tomorrow, slot, now) === null ? tomorrow : alternative(tomorrow, slot, now);
+    return date ? [{ date, slot }] : [];
+  });
 }
 
 // Pincode to city for the read-back (accept a pincode from another city, show the city it belongs to).

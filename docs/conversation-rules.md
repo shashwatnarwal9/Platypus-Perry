@@ -38,7 +38,7 @@ One rule sits above the table: nothing is written to the TMS until the customer 
 | 30 | "Nobody came" | Apologises without arguing, asks for a slot, tags `courier_dispute` | Re-attempt |
 | 31 | Asks what order, how much, who this is, or when | Answers only from TMS facts, then the open question | None |
 | 32 | Unclear | One question with examples; then numbered choices; then the desk | None |
-| 33 | Silence | One reminder after `REMINDER_AFTER_MIN` (60) that repeats the open question or the proposal; the desk after `HANDOFF_AFTER_MIN` (60) more. Never assumes a yes | None |
+| 33 | Silence | One reminder after `REMINDER_AFTER_MIN` (60). An open "which day and time?" goes out as an offer of the next slot ("Can we come on Thu, 24 Dec, in the evening?"); anything else is repeated. The desk after `HANDOFF_AFTER_MIN` (60) more, later if calling hours hold the call back. Never assumes a yes | None; a yes to the offer books it |
 | 34 | An empty, emoji-only or very long message | Doesn't crash. Reads at most 2,000 characters | None |
 
 ## Notes

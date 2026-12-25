@@ -19,7 +19,7 @@ import { allows, within } from "../core/brand.js";
 import { type Lang, openerLanguage, turnLanguage } from "../core/lang.js";
 import { mask, unmask } from "../core/mask.js";
 import { gloss, isExactStop, MAX_CHARS, type Parsed, parse, type Reading } from "../core/parse.js";
-import { type Ask, afterWrite, type Ctx, cityOf, type Facts, newCtx, type Op, opener, openQuestion, type Phase, type Plan, type Proposal, plan, recheck } from "../core/policy.js";
+import { type Ask, afterWrite, type Ctx, cityOf, type Facts, newCtx, nextSlots, type Op, opener, openQuestion, type Phase, type Plan, type Proposal, plan, recheck } from "../core/policy.js";
 import { callingHours, type Slot, slotProblem, upcoming } from "../core/slots.js";
 import { type Piece, promiseGuard, render } from "../core/templates.js";
 import { IDLE_MIN, type RtoReason } from "../core/view.js";
@@ -751,12 +751,19 @@ export async function runDue(d: EngineDeps): Promise<{ resumed: number; released
         // re-attempt's day or slot can run out while we wait (an evening after 17:00), so offer what holds now.
         const checked = proposal?.ops.some((o) => o.op === "reattempt") ? recheck(ctx, proposal, d.now()) : null;
         const moved = checked !== null && JSON.stringify(checked.propose?.ops ?? null) !== JSON.stringify(proposal?.ops);
-        const pending: Proposal | null = moved && checked.propose ? { id: randomUUID(), ops: checked.propose.ops, draft: checked.propose.draft, pieces: checked.pieces } : null;
-        const repeat: Piece[] = moved ? checked.pieces : proposal ? proposal.pieces.filter((x) => x !== "rb.ok") : [openQuestion(ctx)];
-        const phase = (moved ? checked.phase : conv.phase) as Phase;
+        // "Which day and time?" goes out as an offer of the next slot, so a yes is enough. Never on eval: the hooks
+        // return the reminder only with the next reply, so that yes would answer what the customer hadn't seen.
+        const slot = !proposal && conv.source !== "eval" && ["day_slot", "when_deliver"].includes(ctx.ask) ? nextSlots(ctx, d.now())[0] : undefined;
+        const pending: Proposal | null = slot
+          ? { id: randomUUID(), ops: [{ op: "reattempt", body: slot }], draft: slot, pieces: [["q.offer", slot]] }
+          : moved && checked.propose
+            ? { id: randomUUID(), ops: checked.propose.ops, draft: checked.propose.draft, pieces: checked.pieces }
+            : null;
+        const repeat: Piece[] = pending?.pieces ?? (moved ? checked.pieces : proposal ? proposal.pieces.filter((x) => x !== "rb.ok") : [openQuestion(ctx)]);
+        const phase = (slot ? "confirming" : moved ? checked.phase : conv.phase) as Phase;
         await d.db
           .update(conversations)
-          .set({ reminderSentAt: d.now(), nextActionAt: nextAction(d, phase, ctx, true), ...(moved ? { ctx: { ...ctx, ...checked.ctx }, phase, pendingProposal: pending } : {}) })
+          .set({ reminderSentAt: d.now(), nextActionAt: nextAction(d, phase, ctx, true), ...(moved ? { ctx: { ...ctx, ...checked.ctx } } : {}), ...(moved || slot ? { phase, pendingProposal: pending } : {}) })
           .where(eq(conversations.id, id));
         await event(d, conv, "reminder", {});
         if (pending) await event(d, conv, "proposal", { proposal_id: pending.id, ops: pending.ops.map((o) => o.op) });

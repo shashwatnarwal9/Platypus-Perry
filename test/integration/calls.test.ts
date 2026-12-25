@@ -158,7 +158,7 @@ describe("when a call happens", () => {
     const stopped = await reminded(x);
     await handleInbound(x.engine, stopped.id, "STOP");
     const replied = await reminded(x, { customer: { name: "Ravi Kumar", phone: CUST2.slice(3), preferred_language: "en" } });
-    await handleInbound(x.engine, replied.id, "tomorrow evening");
+    await handleInbound(x.engine, replied.id, "tomorrow morning"); // not the slot the reminder offered: read back first
     x.advance(30 * MIN);
     await x.calls();
     expect(x.voice?.dialled).toEqual([]);

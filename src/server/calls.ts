@@ -8,9 +8,8 @@ import { and, asc, eq, gte, inArray, isNotNull, isNull, notInArray, or, sql } fr
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { allows } from "../core/brand.js";
-import { type Ask, type Ctx, opener } from "../core/policy.js";
-import { alternative, callingHours, callingOpen, formatDay, istDate, type Slot, slotProblem } from "../core/slots.js";
+import { type Ask, type Ctx, nextSlots, opener } from "../core/policy.js";
+import { callingHours, callingOpen, formatDay, istDate, type Slot } from "../core/slots.js";
 import { type Piece, render } from "../core/templates.js";
 import type { CallRow, CallsView, Source } from "../core/view.js";
 import { hash, seal, unseal } from "./crypto.js";
@@ -142,20 +141,10 @@ async function dial(d: EngineDeps, v: VoiceCfg, call: Call, conv: Conv, to: stri
 }
 
 // ---- what the call says ------------------------------------------------------------------------------------------
-// The chat's own slot chips, tomorrow evening and tomorrow morning, evening first; each moves to the next day that
-// takes it when tomorrow doesn't (a Sunday). Only where the open question takes a day and the brand allows a
-// re-attempt: an address can't be typed on a keypad, so that call offers 3 and 9 only.
+// The slots the keys book, only where the open question takes a day: an address can't be typed on a keypad, so that
+// call offers 3 and 9 only.
 const DAY_ASKS: Ask[] = ["day_slot", "when_deliver", "slot", "how_proceed", "choices", "pay_or_cash", "deliver_or_return"];
-export function menuSlots(ctx: Ctx, now: Date): Offer[] {
-  if (!DAY_ASKS.includes(ctx.ask) || !allows(ctx.brand, "reattempt")) return [];
-  const tomorrow = istDate(now, 1);
-  return (["evening", "morning"] as const)
-    .flatMap((slot) => {
-      const date = slotProblem(tomorrow, slot, now) === null ? tomorrow : alternative(tomorrow, slot, now);
-      return date ? [{ date, slot }] : [];
-    })
-    .map((p, i) => ({ key: String(i + 1), ...p }));
-}
+const menuSlots = (ctx: Ctx, now: Date): Offer[] => (DAY_ASKS.includes(ctx.ask) ? nextSlots(ctx, now) : []).map((p, i) => ({ key: String(i + 1), ...p }));
 const slotText = (o: Offer, now: Date) => (o.date === istDate(now, 1) ? `tomorrow ${o.slot}` : `${formatDay(o.date, "en")}, ${o.slot}`);
 
 // The TwiML for where the call is now: the menu (with the opener the first time), the read-back, or the last words.

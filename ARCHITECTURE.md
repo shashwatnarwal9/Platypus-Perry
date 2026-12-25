@@ -511,18 +511,20 @@ stateDiagram-v2
 - **To `opted_out`:** an exact STOP, a "stop messages" the customer confirms, the desk's opt-out, key 9 on a call, or the TMS reporting the shipment opted out. The opt-out is stored on our side first, then written to the TMS, then the bot sends one goodbye. After that nothing more is sent.
 - **To `closed`:** abusive messages get a polite end, or a newer conversation started for the same AWB (outcome `superseded`).
 
-The three asking phases (`awaiting_customer`, `collecting`, `confirming`) set `next_action_at`: the time of the one reminder, and after the reminder, the time of the hand-off to the desk. A reply clears it.
+The three asking phases (`awaiting_customer`, `collecting`, `confirming`) set `next_action_at`: the time of the one reminder, and after the reminder, the time of the hand-off to the desk. A reply clears it, and a new question from the bot sets it again.
 
 ```mermaid
 stateDiagram-v2
   [*] --> bot
   bot --> human: a desk agent takes over
-  human --> bot: the desk hands back
+  human --> bot: the desk hands back,<br/>or leaves it for 5 minutes
 ```
 
 Every takeover and hand-back adds one to `control_version`. A turn notes the version when it starts and checks it again before it saves a reply or sends a write. If the version changed, the bot sends nothing, and an opt-out still goes through. Only the desk agent holding the conversation (`control_by`) can act on it.
 
-`needs_human` is a flag, not a control. It stops the reminders and shows the conversation first in the desk's queue, with the reason. Some reasons: `no_reply` after the reminder, `write_failed_<code>`, `reply_blocked` by the promise guard, `call_no_answer`, or the customer pressing 3 on a call. That last one ranks first, and the bot stops messaging until the desk calls back.
+A takeover with nothing happening in it for 5 minutes goes back to the bot. An open takeover counts as desk time at ₹2 a minute, so 5 idle minutes already cost the ₹10 a whole rescue may cost. Either way back, the due job answers what the customer wrote meanwhile, or the clock towards the reminder and the desk starts again.
+
+`needs_human` is a flag, not a control. It stops the reminders and shows the conversation first in the desk's queue, with the reason. Handing back clears it; a takeover that ran out keeps it, because nobody has dealt with it yet. Some reasons: `no_reply` after the reminder, `write_failed_<code>`, `reply_blocked` by the promise guard, `call_no_answer`, or the customer pressing 3 on a call. That last one ranks first, and the bot stops messaging until the desk calls back.
 
 ## Finding NDRs and reaching customers
 
@@ -564,7 +566,7 @@ Six jobs run on timers in the app process. Each takes a lease in `job_leases` be
 | `poll` | 60 s, and on a webhook | `TMS_API_KEY` is set | New NDRs, from the last page back | `src/server/feed.ts` |
 | `sweep` | 1 hour | `TMS_API_KEY` is set | Every page, for what a poll missed | `src/server/feed.ts` |
 | `outreach` | 30 s | `TMS_API_KEY` is set, outreach not off | Openers, up to 5 a run | `src/server/feed.ts` |
-| `due` | 15 s | always | Pending writes, the reminder, hand-offs | `src/server/engine.ts` |
+| `due` | 15 s | always | Pending writes, takeovers left alone, messages still unanswered, the reminder, hand-offs | `src/server/engine.ts` |
 | `calls` | 5 s | Twilio is configured | Places due calls, cancels the ones no longer needed | `src/server/calls.ts` |
 | `telegram` | 2 s | a bot token is set | The outbox: bot and desk messages, in order | `src/server/telegram.ts` |
 
@@ -574,13 +576,18 @@ One pass of the due job:
 flowchart TD
   S["Due job, every 15 s"] --> A["Writes still pending and quiet for 60 s"]
   A --> B["For each proposal: take the turn lease, send again with the stored keys,<br/>then the confirmation the customer is owed"]
-  B --> C["Conversations past next_action_at: an asking phase,<br/>the bot in control, not handed to the desk"]
-  C --> D{"Reminder sent yet?"}
+  B --> H["Takeovers with 5 quiet minutes: back to the bot"]
+  H --> C["Conversations past next_action_at,<br/>the bot in control"]
+  C --> W{"Did the customer write<br/>while the desk had it?"}
+  W -->|yes| T["Answer it, as one turn"]
+  W -->|"no, and it's asking"| D{"Reminder sent yet?"}
   D -->|no| E["Re-check a proposed slot against the clock,<br/>send the one reminder, queue a Ring Rescue call"]
-  D -->|yes| F["Hand to the desk: needs_human, reason no_reply"]
+  D -->|yes| G{"A call still<br/>to come?"}
+  G -->|yes| L["Wait until 30 minutes after it"]
+  G -->|no| F["Hand to the desk: needs_human, reason no_reply"]
 ```
 
-A reminder repeats the open question or the proposal. Silence is never taken as a yes. When the proposed evening has passed by the time of the reminder, the reminder offers what is still open. "Should we stop messaging you?" is never asked twice: at the reminder's time it goes to the desk instead.
+A reminder repeats the open question or the proposal, with one exception: "Which day and time?" goes out as an offer of the next slot ("Can we come on Thu, 24 Dec, in the evening?"), so a yes is enough. Silence is never taken as a yes. When a proposed evening has passed by the time of the reminder, the reminder offers what is still open. "Should we stop messaging you?" is never asked twice: at the reminder's time it goes to the desk instead.
 
 ## Ways in
 
@@ -617,7 +624,7 @@ The console's reads use stored records only. The desk's actions and test parcels
 
 ## Ring Rescue
 
-One keypad call for a customer still silent 30 minutes after the reminder, before the desk takes over. It uses no speech recognition, no model and no recording.
+One keypad call for a customer still silent 30 minutes after the reminder, before the desk takes over. When calling hours hold it until 10:00, the desk waits too. It uses no speech recognition, no model and no recording.
 
 ```mermaid
 sequenceDiagram
@@ -850,7 +857,7 @@ Each choice bought something and cost something. The full reasoning, and the day
 | One rate limiter in Postgres, in tiers | Openers stop at 20 calls a minute and background reads at 12, so customer turns always have calls left | Background work slows down whenever customers are busy |
 | Rules first; the model only reads, and code decides | Fast replies, fewer customers' words sent to a third party, and a model that can't book anything | Some customers get one more question. With the model out, the rules decide alone what to read back |
 | Mask before the model | Phones and pincodes never reach it, and addresses are masked whenever a message reads as one | A rare name can still get through (the README's known limits) |
-| Nothing written without a yes to a read-back | No write the customer didn't confirm | Every booking takes at least two messages from the customer |
+| Nothing written without a yes to a read-back | No write the customer didn't confirm | A booking takes two messages from the customer, or one if they say yes to the slot the reminder offers |
 | Web chat and Telegram, not WhatsApp | No template approval to wait for | The customer has to open a link |
 | No sign-in, three modes | People evaluating the pilot need no password | Anyone with the link can act on the sandbox tenant. Every action is in the audit log, and a rollout adds Dellivery's own sign-on |
 | Keypad-only calls | The chat's own write path and yes rule, and a key can't be misheard | On the Twilio trial, only verified numbers ring |

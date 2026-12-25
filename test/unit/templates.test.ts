@@ -112,6 +112,14 @@ describe("templates", () => {
     expect(promiseGuard(`${refusal} लेकिन अगली बार छूट देंगे`).ok).toBe(false);
   });
 
+  it("the reminder's offer names the day, the date and the slot, and says how to change them", () => {
+    const offer = (lang: (typeof LANGS)[number]) => render(lang, [["q.offer", { date: "2026-12-24", slot: "evening" }]]).text;
+    expect(offer("en")).toBe("Can we come on Thu, 24 Dec, in the evening? Reply yes, or send a better day and time.");
+    expect(offer("hinglish")).toBe("Kya hum Thursday, 24 Dec ki shaam ko aa sakte hain? Haan likhiye, ya koi aur din aur time bataiye.");
+    expect(offer("hi")).toBe("क्या हम गुरुवार, 24 दिसंबर की शाम को आ सकते हैं? हाँ लिखिए, या कोई और दिन और समय बताइए।");
+    expect(offer("ta")).toBe("வியாழக்கிழமை (24 டிசம்பர்) மாலை வரலாமா? ஆம் என்று அனுப்புங்கள், அல்லது வேறு நாளும் நேரமும் சொல்லுங்கள்.");
+  });
+
   it("matches the Appendix A register word for word", () => {
     const rb = (lang: (typeof LANGS)[number]) => render(lang, ["rb.ok", ["rb.reattempt", { date: "2026-12-24", slot: "evening" }], "q.correct"]).text;
     expect(rb("en")).toBe("Got it. We'll deliver on Thu, 24 Dec, in the evening. Is that correct?");

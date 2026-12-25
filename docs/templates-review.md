@@ -315,6 +315,13 @@ Two tones. A brand picks one in the console. The warm tone is every template bel
 - **hinglish**: Kya hum Wednesday, 23 Dec ki shaam ko aa sakte hain?
 - **ta**: அதற்குப் பதிலாக புதன்கிழமை (23 டிசம்பர்) மாலை வரலாமா?
 
+## q.offer
+
+- **en**: Can we come on Wed, 23 Dec, in the evening? Reply yes, or send a better day and time.
+- **hi**: क्या हम बुधवार, 23 दिसंबर की शाम को आ सकते हैं? हाँ लिखिए, या कोई और दिन और समय बताइए।
+- **hinglish**: Kya hum Wednesday, 23 Dec ki shaam ko aa sakte hain? Haan likhiye, ya koi aur din aur time bataiye.
+- **ta**: புதன்கிழமை (23 டிசம்பர்) மாலை வரலாமா? ஆம் என்று அனுப்புங்கள், அல்லது வேறு நாளும் நேரமும் சொல்லுங்கள்.
+
 ## done
 
 - **en**: Done.

@@ -113,7 +113,7 @@ Ring Rescue's settings are under Ring Rescue calls, below.
 | `LLM_JSON_MODE`, `LLM_EXTRA`, `LLM_FALLBACK_MODEL`, `LLM_FALLBACK_JSON_MODE`, `LLM_FALLBACK_EXTRA` | No | Set in `fly.toml` from the bake-off (`docs/bakeoff.md`) |
 | `LLM_RPM` | No | Model calls a minute, counted in Postgres across every process. Default 36 (the free key allows 40 for the whole account) |
 | `LLM_TIMEOUT_MS` | No | Default 12000 |
-| `REMINDER_AFTER_MIN`, `HANDOFF_AFTER_MIN` | No | No reply: one reminder after 60 min, then the desk 60 min later. Each brand can set its own |
+| `REMINDER_AFTER_MIN`, `HANDOFF_AFTER_MIN` | No | No reply: one reminder after 60 min, then the desk 60 min later. A Ring Rescue call that waits for calling hours goes first, and the desk follows it. Each brand can set its own |
 | `RTO_UNDO_MIN` | No | How long a customer can undo a return. Default 30 |
 | `TURN_BUDGET_MS` | No | One turn's time limit, TMS retries included. Default 55000 |
 | `TMS_BASE_URL` | No | Default: `https://d2fx6o52qv8n2b.cloudfront.net` |

@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp, payloadShape, serveApp, tenantFor, wire } from "../../src/server/app.js";
-import { handleInbound, runDue } from "../../src/server/engine.js";
+import { handleInbound, runDue, startConversation } from "../../src/server/engine.js";
 import { outreach, poll } from "../../src/server/feed.js";
 import { conversations, messages, timelineEvents } from "../../src/server/schema.js";
 import { BACKGROUND, takeBudget } from "../../src/server/rate.js";
@@ -123,6 +123,82 @@ describe(`T33 two app processes on one database${REAL_POSTGRES ? "" : " (PGlite:
     await Promise.all([handleInbound(w.engine, id, "yes"), handleInbound(other, id, "yes")]);
     const awb = convs[0]?.awb as string;
     expect(w.mock.tenant(key).shipments.get(awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED")).toHaveLength(1);
+  });
+});
+
+// Row 33 for a live customer. A world of its own: the clock moves.
+describe("the reminder offers a slot, so a yes is enough", () => {
+  let x: World;
+  beforeAll(async () => {
+    x = await world({ at: "2026-12-19T05:00:10Z" }); // Saturday 10:30 IST
+  });
+  afterAll(() => x.close());
+  const customer = { name: "Asha Verma", phone: "9000012345", preferred_language: "en" };
+  // A live customer an hour after the opener, with nothing said.
+  const reminded = async (over: Record<string, unknown> = {}) => {
+    const n = x.mock.addNdr(x.liveKey, { customer, ...over });
+    const s = await startConversation(x.engine, x.live, n.awb, "live");
+    if (!s.ok) throw new Error("start failed");
+    x.advance(60 * 60_000);
+    await x.due();
+    const bot = async () => (await x.db.select().from(messages).where(and(eq(messages.conversationId, s.conversationId), eq(messages.author, "bot"))).orderBy(messages.seq)).at(-1);
+    const conv = async () => (await x.db.select().from(conversations).where(eq(conversations.id, s.conversationId)))[0];
+    const booked = () => x.mock.tenant(x.liveKey).shipments.get(n.awb)?.timeline.filter((e) => e.event === "REATTEMPT_SCHEDULED").length;
+    return { n, say: (text: string) => handleInbound(x.engine, s.conversationId, text), bot, conv, booked, ship: () => x.mock.tenant(x.liveKey).shipments.get(n.awb) };
+  };
+
+  it("never a Sunday", async () => {
+    const c = await reminded();
+    expect((await c.bot())?.text).toContain("Mon, 21 Dec, in the evening");
+  });
+
+  it("'which day and time?' becomes tomorrow evening, and one yes books it", async () => {
+    x.at("2026-12-21T05:00:10Z"); // Monday 10:30 IST
+    const c = await reminded();
+    expect(await c.bot()).toMatchObject({
+      text: `A reminder about your ${c.n.brand} parcel. Can we come on Tue, 22 Dec, in the evening? Reply yes, or send a better day and time.`,
+      templateIds: ["remind", "q.offer"],
+    });
+    expect(c.booked()).toBe(0); // an offer, not a booking: silence is never a yes
+    await c.say("yes");
+    expect(c.booked()).toBe(1);
+    expect(c.ship()?.next_attempt).toEqual({ date: "2026-12-22", slot: "evening" });
+    expect((await c.conv())?.phase).toBe("resolved");
+  });
+
+  it("any other answer is read as an answer to any read-back: a better slot is read back first, a no books nothing", async () => {
+    const better = await reminded();
+    await better.say("tomorrow morning");
+    expect((await better.bot())?.templateIds).toContain("rb.reattempt");
+    expect(better.booked()).toBe(0);
+    await better.say("yes");
+    expect(better.ship()?.next_attempt).toEqual({ date: "2026-12-22", slot: "morning" });
+    const same = await reminded();
+    await same.say("tomorrow evening"); // the very slot offered, said back: a yes, as to any read-back
+    expect(same.booked()).toBe(1);
+    const no = await reminded();
+    await no.say("no");
+    expect((await no.bot())?.templateIds).toEqual(["q.what_change"]);
+    await no.say("yes");
+    expect(no.booked()).toBe(0);
+  });
+
+  it("a question about anything but the day is repeated as it was", async () => {
+    expect((await (await reminded({ reason_code: "ADDRESS_ISSUE" })).bot())?.templateIds).toEqual(["remind", "q.address"]);
+    expect((await (await reminded({ reason_code: "CUSTOMER_REFUSED" })).bot())?.templateIds).toEqual(["remind", "q.deliver_or_return"]);
+  });
+
+  it("never on an evaluator's tenant: the hooks return the reminder only with the next reply, so that yes hasn't seen it", async () => {
+    const key = x.mock.addTenant();
+    const n = x.mock.addNdr(key, { customer });
+    const id = (await x.start(n.awb, key)).body.conversation_id as string;
+    x.advance(60 * 60_000);
+    await x.due();
+    const [conv] = await x.db.select().from(conversations).where(eq(conversations.id, id));
+    expect(conv).toMatchObject({ reminderSentAt: x.now(), pendingProposal: null, phase: "awaiting_customer" });
+    const r = await x.send(id, "yes");
+    expect(r.body.messages?.[0]?.text).toContain("Which day and time suits you?");
+    expect(x.mock.tenant(key).shipments.get(n.awb)?.timeline.some((e) => e.event === "REATTEMPT_SCHEDULED")).toBe(false);
   });
 });
 

@@ -229,6 +229,13 @@ const T = {
     hi: "क्या हम {day} की {slot} को आ सकते हैं?",
     ta: "அதற்குப் பதிலாக {day} {slot} வரலாமா?",
   },
+  // The reminder's offer, in place of a repeated "which day and time?": a yes is enough.
+  "q.offer": {
+    en: "Can we come on {day}, in the {slot}? Reply yes, or send a better day and time.",
+    hinglish: "Kya hum {day} ki {slot} ko aa sakte hain? Haan likhiye, ya koi aur din aur time bataiye.",
+    hi: "क्या हम {day} की {slot} को आ सकते हैं? हाँ लिखिए, या कोई और दिन और समय बताइए।",
+    ta: "{day} {slot} வரலாமா? ஆம் என்று அனுப்புங்கள், அல்லது வேறு நாளும் நேரமும் சொல்லுங்கள்.",
+  },
 
   // After the write: from what actually happened.
   done: { en: "Done.", hinglish: "Ho gaya.", hi: "हो गया।", ta: "முடிந்தது." },

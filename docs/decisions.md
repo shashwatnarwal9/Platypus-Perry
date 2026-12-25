@@ -106,7 +106,7 @@ The read-back names the weekday, the date and the slot ("Thu, 24 Dec, evening", 
 - A refusal next to a day turns down the time, not the parcel. "வேண்டாம், திங்கள் மதியம் வைங்க" ("no, keep it Monday afternoon") becomes a new proposal.
 - A no stays a no, even when the model drops it.
 
-**Cost.** Every booking takes at least two messages from the customer.
+**Cost.** A booking takes two messages from the customer, or one if they say yes to the slot the reminder offers.
 
 ### STOP silences the customer, not the parcel (22 Dec)
 
@@ -141,16 +141,25 @@ Every customer gets a web chat link signed with an HMAC tag. Telegram came later
 
 ### New NDRs only, one reminder, and silence is never a yes (22 Dec)
 
-`OUTREACH_MODE=fresh` contacts NDRs that failed in the last 24 hours. After an hour of silence one reminder repeats the open question or the proposal, and an hour later the desk takes over.
+`OUTREACH_MODE=fresh` contacts NDRs that failed in the last 24 hours. After an hour of silence one reminder goes out, and an hour later the desk takes over.
 
 - **Why.** A message about last week's failure confuses people, and the quota is better spent reaching new NDRs within 30 minutes.
 - **Cost.** The backlog stays with the desk.
+
+### The reminder offers a slot instead of asking for one (25 Dec)
+
+"Which day and time?" goes out the second time as "Can we come on Thu, 24 Dec, in the evening? Reply yes, or send a better day and time." It offers the first slot on the call's keypad: tomorrow evening, or Monday evening on a Saturday. Every other question is repeated as it was.
+
+- **Why.** The first message asked the customer to pick and type. Someone who ignored that is likelier to send one word, and "yes" to a named day and slot is the same confirmation as any other read-back.
+- **Never on an evaluator's tenant.** The hooks return a reminder only along with the next reply, so there a "yes" would answer an offer nobody had seen.
+- **Cost.** Nobody has measured yet whether it brings more answers.
 
 ### Ring Rescue: one keypad call before the desk (24 Dec)
 
 A conversation still silent 30 minutes after its reminder gets one phone call, between 10:00 and 19:00 IST. The keys come from the chat's own slots (1 and 2 for the next two slots, 3 for the desk, 9 to stop). A choice is read back, and only a 1 to confirm books it, as the same proposal through the same ledger. No speech input, no model, no recording.
 
 - **Why keypad only.** It reuses the chat's write path and its confirmation rule, and a key can't be misheard.
+- **The desk waits for it (25 Dec).** A call held back until 10:00 used to lose the parcel to the desk first, and the desk's turn cancelled it. That would hit 1,207 of the pilot pack's 2,000 NDRs if their customers stayed silent, because those failures run round the clock. Now the desk's turn moves to 30 minutes after the call.
 - **Cost.** The trial account dials only verified numbers, and on its route to an Indian mobile, keys pressed while the menu was speaking were lost. A rollout calls from a TRAI 1601-series number through an Indian provider. Sandbox parcels are never dialled, since their shared number may belong to a real person.
 
 ### Telegram through the same engine (24 Dec)
@@ -174,6 +183,14 @@ Every card shows its definition, from one table in `src/core/metrics.ts`. **Reso
 
 - **Why.** An address fix or a prepaid switch alone leaves the NDR open, because the TMS sets no next attempt, and an opt-out ends our messages but not the NDR. Counting those would flatter the bot.
 - **Cost.** A customer who fixed their address but never picked a day shows as unresolved, though the bot did help.
+
+### A takeover left alone goes back to the bot after 5 minutes (25 Dec)
+
+Desk time runs from the takeover to the hand-back, and people forget to hand back. On the live site 14 takeovers had run up 3,423 minutes, with about 2 minutes between each takeover and its last message or booking, all 14 added together. The bot stayed silent for those customers the whole time. Now 5 quiet minutes end a takeover: ₹10 of desk time, all a rescue may cost.
+
+- **What counts as quiet.** No message from the desk or the customer, no booking or other write, no Reveal.
+- **Coming back picks the conversation up.** The bot answers what the customer wrote while the desk had it, or starts the reminder's clock again. A conversation flagged for a person keeps its flag, because nobody has dealt with it.
+- **Cost.** An agent on a long phone call loses the takeover and has to click again. What they had typed stays in the box.
 
 ### Brand settings live in code, not in the prompt (23 Dec)
 
