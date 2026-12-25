@@ -13,9 +13,9 @@
     "migrate": "tsx --env-file-if-exists=.env src/migrate.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/web",
     "lint": "biome lint .",
-    "test": "vitest run",
-    "verify:fast": "npm run typecheck && vitest run test/unit test/web",
-    "verify": "npm run lint && npm run typecheck && vitest run && npm run build && playwright test",
+    "test": "vitest run --config test/vitest.config.ts",
+    "verify:fast": "npm run typecheck && npm test -- test/unit test/web",
+    "verify": "npm run lint && npm run typecheck && npm test && npm run build && playwright test -c test/playwright.config.ts",
     "fetch-pack": "node scripts/fetch-pack.mjs",
     "probe": "node scripts/probe-tms.mjs",
     "test:contract": "node scripts/test-contract.mjs",
@@ -24,7 +24,7 @@
     "smoke": "node scripts/smoke.mjs",
     "templates-review": "tsx scripts/templates-review.ts",
     "simulate": "tsx --env-file-if-exists=.env src/simulate.ts",
-    "test:e2e": "vite build src/web && playwright test",
+    "test:e2e": "vite build src/web && playwright test -c test/playwright.config.ts",
     "dev:web": "vite src/web"
   },
   "dependencies": {

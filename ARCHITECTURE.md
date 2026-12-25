@@ -836,7 +836,7 @@ Each layer has its own tests. Only the live contract run and the model's eval ne
 | Browser | The pages, driven by Playwright; each file starts its own app | `test/e2e`, `npm run test:e2e` |
 | Eval | The hard sets, scored for gold and unsafe | `test/eval/run.ts`, `npm run eval`, results in [the eval report](docs/eval-report.md) |
 
-`npm run verify` runs lint, both typechecks, every Vitest suite, the build and the browser tests. `test/integration/outreach.test.ts` runs two app processes on one database to show that two Machines don't double-send.
+`npm run verify` runs lint, both typechecks, every Vitest suite, the build and the browser tests. `test/integration/outreach.test.ts` runs two app processes on one database to show that two Machines don't double-send. The two test configs sit beside the suites, in `test/vitest.config.ts` and `test/playwright.config.ts`, and the npm scripts point the tools at them.
 
 ## Trade-offs
 

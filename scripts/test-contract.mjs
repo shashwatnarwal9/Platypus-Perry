@@ -3,5 +3,5 @@
 import { spawnSync } from "node:child_process";
 
 const live = process.argv.includes("--live");
-const run = spawnSync("npx vitest run test/contract", { stdio: "inherit", shell: true, env: { ...process.env, ...(live ? { TMS_LIVE: "1" } : {}) } });
+const run = spawnSync("npm test -- test/contract", { stdio: "inherit", shell: true, env: { ...process.env, ...(live ? { TMS_LIVE: "1" } : {}) } });
 process.exit(run.status ?? 1);
