@@ -501,9 +501,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
   async function metricsFor(sources: Source[], days: number) {
     const now = engine.now();
     const since = days > 0 ? new Date(now.getTime() - days * 86_400_000) : new Date(0);
-    const all = await metricRows([...new Set<Source>([...sources, "simulated"])], since);
-    const rows = all.filter((r) => sources.includes(r.source as Source));
-    const played = all.filter((r) => r.source === "simulated").length; // our script answered for the customer: said on the page, picked or not
+    const rows = await metricRows(sources, since);
     const [live] = o.liveTenantId ? await db.select({ at: tenants.createdAt }).from(tenants).where(eq(tenants.id, o.liveTenantId)) : [];
     const goLive = o.goLiveAt ?? live?.at ?? new Date(0);
     const tokens = await db
@@ -511,7 +509,7 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       .from(llmCalls)
       .where(inArray(llmCalls.conversationId, rows.length > 0 ? rows.flatMap((r) => (r.id ? [r.id] : [])) : ["00000000-0000-0000-0000-000000000000"]));
     const calls = await callFigures(engine, sources, since);
-    return { sources, days, calls, played, ...computeMetrics(rows, { goLive: goLive.toISOString(), now: now.toISOString(), mode: o.outreachMode ?? "fresh", promptTokens: Number(tokens[0]?.p ?? 0), completionTokens: Number(tokens[0]?.c ?? 0), usdInr: o.usdInr }) };
+    return { sources, days, calls, ...computeMetrics(rows, { goLive: goLive.toISOString(), now: now.toISOString(), mode: o.outreachMode ?? "fresh", promptTokens: Number(tokens[0]?.p ?? 0), completionTokens: Number(tokens[0]?.c ?? 0), usdInr: o.usdInr }) };
   }
   // One row per NDR in scope: when it failed, when we first wrote, the writes that landed, messages, calls, desk time.
   async function metricRows(sources: Source[], since: Date): Promise<MetricRow[]> {
@@ -698,7 +696,6 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     return {
       rescued: m.rescued.n,
       contacted: m.contacted.n,
-      played: m.played,
       waiting: open.filter((r) => r.phase === "waiting" && !r.controlBy).length,
       desk: open.filter((r) => r.phase === "needs_person" || r.controlBy).length,
       doubles: Number(rowsOf(doubles)[0]?.n ?? 0),

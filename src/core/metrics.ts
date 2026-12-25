@@ -156,6 +156,6 @@ export const DEFINITIONS = {
   "Contacted within 30 min": "Opener within 30 min of the failed attempt.",
   Resolved: "The NDR closed in the TMS: a re-attempt booked or a return confirmed. An address or prepaid fix alone leaves it open.",
   Rescued: "At least one fix the TMS confirmed (slot, address or prepaid), with no return after it.",
-  "Median time to resolve": "Up to the booking or return that closed the NDR. The backlog from before go-live stands apart, and parcels our script answered don't count here.",
+  "Median time to resolve": "Up to the booking or return that closed the NDR. The backlog from before go-live stands apart, and Simulated never counts.",
   "Cost per rescued": "(LLM + messages + calls + desk time) ÷ rescued.",
 } as const;

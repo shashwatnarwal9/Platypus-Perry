@@ -59,11 +59,11 @@ For Ritu Malhotra, Head of Last-Mile Operations. 25 December 2026. Findings are 
 - **Messaging after STOP:** one check guards every outgoing message.
 - **Hindi and Tamil wording:** a native speaker reads each template before customers do.
 
-## Questions for you
+## Questions only Dellivery can answer
 
 1. How is the 31% RTO rate calculated?
 2. Are these same-day cut-offs right: morning 09:00, afternoon 13:00, evening 17:00?
-3. May we message customers at night?
+3. May we message customers at night? We do now.
 4. Does STOP on one parcel cover the customer's other parcels? We assume yes.
 5. Who may undo a confirmed return, and for how long? We give the customer 30 minutes, then the desk decides.
 6. How will delivery results reach us, so we can measure re-attempt success?

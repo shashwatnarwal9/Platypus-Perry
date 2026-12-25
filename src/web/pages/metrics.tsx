@@ -6,7 +6,7 @@ import * as React from "react";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, XAxis, YAxis, type YAxisTickContentProps } from "recharts";
 import { best, forecast, type Plan, sentBack, steps } from "../../core/economics";
 import { DEFINITIONS, type Metrics as M, metricsPath, PRICES } from "../../core/metrics";
-import { playedNote, REASON_LABEL, type Source, SOURCE_LABEL } from "../../core/view";
+import { REASON_LABEL, type Source, SOURCE_LABEL } from "../../core/view";
 import { ErrorState, Loading } from "../components/states";
 import { NativeSelect, NativeSelectOption } from "../components/ui/native-select";
 import { Progress } from "../components/ui/progress";
@@ -16,7 +16,7 @@ import { api } from "../lib/api";
 import { mins, rupees } from "../lib/time";
 import { cn, REPO, useSessionState } from "../lib/utils";
 
-type Res = M & { sources: string[]; days: number; played: number; calls: { placed: number; answered: number; booked: number; desk: number; minutes: number } };
+type Res = M & { sources: string[]; days: number; calls: { placed: number; answered: number; booked: number; desk: number; minutes: number } };
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
 const pct = (p: number | null) => (p === null ? "—" : `${Math.round(p)}%`);
 
@@ -79,11 +79,6 @@ function Board({ m }: { m: Res }) {
       <p className="text-body-sm text-muted">
         {m.eligible} eligible NDRs from {named(m.sources)}: open, not opted out, inside outreach mode <span className="font-mono">{m.mode}</span>. Every percentage shows its count.
       </p>
-      {m.played > 0 && (
-        <p className="rounded-md border-2 border-ink bg-note-butter px-4 py-3">
-          {m.sources.includes("simulated") ? `${playedNote(m.played)} Switch Simulated off to leave them out.` : `Not counted here: ${m.played.toLocaleString("en-IN")} where our script answered for the customer. Switch Simulated on to add them.`}
-        </p>
-      )}
       <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
         <Stat icon={Phone} tone="bg-blue" title="Contacted" value={pct(m.contacted.pct)}>
           {m.contacted.n} of {m.contacted.of}

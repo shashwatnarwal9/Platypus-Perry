@@ -10,7 +10,7 @@ import { serve } from "@hono/node-server";
 import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { DEFINITIONS, type Metrics, metricsPath } from "../../src/core/metrics.js";
 import type { Reading } from "../../src/core/parse.js";
-import { type HomeView, playedNote } from "../../src/core/view.js";
+import type { HomeView } from "../../src/core/view.js";
 import { chatToken } from "../../src/server/crypto.js";
 import { handleInbound, startConversation } from "../../src/server/engine.js";
 import { poll } from "../../src/server/feed.js";
@@ -133,7 +133,7 @@ test("the desk: filter, open, take over in the middle of a bot turn, reply, book
   await page.goto(`${base}/queue`); // no sign-in and no mode yet: the queue is the Desk team's, so that is the mode
   await expect(page).toHaveURL(`${base}/queue`);
   await expect(consoleNav(page).getByRole("link")).toHaveText(["Home", "Queue", "Ring Rescue", "Live tracking"]);
-  await expect(page.getByText(/ in the queue · \d+ needs? a person · our script answered for 1 of them$/)).toBeVisible();
+  await expect(page.getByText(/ in the queue · \d+ needs? a person$/)).toBeVisible();
   const rows = page.locator("tbody tr[data-row]");
   await expect(rows).toHaveCount(15);
   await expect(page.getByText("Not contacted in 30 min").first()).toBeVisible();
@@ -229,14 +229,13 @@ test("the desk: filter, open, take over in the middle of a bot turn, reply, book
 test("T30 on screen: the Metrics page shows the figures its query returns", async ({ page }) => {
   await asMode(page, "ops");
   await page.goto(`${base}/metrics`);
-  // From the start it counts what Home counts, over all time. A note above the figures says on how many parcels
-  // our script answered for the customer, so they never pass as real. Eval only when picked.
+  // From the start it counts what Home counts, over all time. Simulated has its own switch, so it never passes as
+  // real. Eval only when picked.
   const sources = page.getByRole("toolbar", { name: "Source" }).getByRole("button");
   await expect(sources).toHaveText(["Live", "Test parcels", "Simulated", "Eval"]);
   for (const [i, on] of [true, true, true, false].entries()) await expect(sources.nth(i)).toHaveAttribute("aria-pressed", String(on));
   await expect(page.getByText(/eligible NDRs from Live, Test parcels and Simulated:/)).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Period" })).toHaveValue("0");
-  await expect(page.getByText(playedNote(1))).toBeVisible();
   const m = (await (await page.request.get(`${base}${metricsPath("live,demo,simulated", 0)}`)).json()) as Metrics;
   expect(m.rescued.n).toBe(((await (await page.request.get(`${base}/api/home`)).json()) as HomeView).rescued); // the two pages agree
   expect(m.rescued.n).toBeGreaterThan(0); // the bot booked one, the desk another
@@ -254,7 +253,7 @@ test("T30 on screen: the Metrics page shows the figures its query returns", asyn
   // Sources switch on and off; the last one stays on, so the page always counts something.
   await sources.nth(2).click();
   await expect(page.getByText(/eligible NDRs from Live and Test parcels:/)).toBeVisible();
-  await expect(page.getByText("Not counted here: 1 where our script answered for the customer.")).toBeVisible();
+  await expect(page.getByText(/our script/iu)).toHaveCount(0); // the switch says it; no fine print
   await sources.nth(0).click();
   await expect(page.getByText(/eligible NDRs from Test parcels:/)).toBeVisible();
   await sources.nth(1).click();
@@ -421,8 +420,8 @@ test("Home: the pilot's figures and nothing personal; the three ways in, and the
     await page.goto(`${base}/`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Every failed delivery gets a second chance.");
     await expect(page.locator("dl dd")).toHaveText([figures.contacted, figures.waiting, figures.desk, figures.doubles].map(String));
-    await expect(page.getByText(playedNote(1))).toBeVisible();
-    await expect(page.getByText(/masked before any AI|the messages stop|Our logs hold/u)).toHaveCount(0); // no fine print
+    await expect(page.getByRole("heading", { name: "Live · sandbox pilot" })).toBeVisible();
+    await expect(page.getByText(/masked before any AI|the messages stop|Our logs hold|our script/iu)).toHaveCount(0); // no fine print
     await fonts(page);
     await page.screenshot({ path: shot(name), fullPage: true });
     expect.soft(await sideways(page), `${name} scrolls sideways`).toEqual([]);

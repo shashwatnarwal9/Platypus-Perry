@@ -108,7 +108,7 @@ The arithmetic is in `src/core/economics.ts`, a test keeps this section equal to
 - **With the model reading every sample turn:** 279 of 300; the one unsafe case was fixed (`6f83fea`).
 - **A slow TMS, on the public URL** (25 Dec): a turn forced to wait out a TMS 429 answered valid JSON after 48.7 s, with one booking.
 - **₹ per rescue.** Metrics divides the cost (LLM, messages, calls, desk time) by rescued shipments, next to the ₹10 target and an RTO's ₹150 to ₹200. The free key costs ₹0, so it also shows the cost at a paid price from logged tokens (`src/core/metrics.ts`).
-- **Tests.** 693 tests in 40 files and 27 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
+- **Tests.** 692 tests in 40 files and 27 browser tests, run by `npm run verify` on every push (`.github/workflows/ci.yml`). The mock TMS (`test/mock-tms/server.ts`) reproduces the measured contract and fails on purpose; one contract suite runs against it and the live sandbox. Tests are named after 34 must-pass cases, T01 to T34, written before any code.
 
 ## Try it yourself
 
@@ -232,7 +232,7 @@ curl -s -X POST "$BASE/api/eval/conversations/<conversation_id>/messages" -H 'co
 - **Web chat and Telegram, no WhatsApp.** WhatsApp needs approved templates for the opener and for anything sent more than 24 hours after the customer's last message.
 - **The LLM is on a free evaluation key:** 40 calls a minute for the whole account, not for production. A rollout needs a paid endpoint, which is a change of env vars. Without the model, the rules still read most messages and the rest get a question.
 - **The TMS quota caps the rollout.** At 30 calls a minute per key and 2 to 4 calls an NDR, one key handles about 450 to 900 NDRs an hour. A national rollout needs a higher limit or a key per brand.
-- **Sandbox customers can't answer.** On parcels marked `simulated`, a script answered for them (`npm run simulate`). Home, Metrics and the queue say how many, and Metrics can leave them out.
+- **Sandbox customers can't answer.** On parcels marked `simulated`, a script answered for them (`npm run simulate`), and Home's figures count those too. Metrics leaves them out when you switch Simulated off.
 - **Delivery results don't come back from the TMS,** so we count re-attempts booked, not re-attempts delivered.
 - **The Hindi and Tamil wording needs native readers** (`docs/templates-review.md`), and so do the call voices.
 - **One reminder only.** A reminder on the morning of the re-attempt is an open question for the client.

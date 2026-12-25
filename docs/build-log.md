@@ -7,7 +7,7 @@ How the build went, day by day: the problem each day, how I broke it down, what 
 - **Live** at `https://dellivery-ndr-rescue.fly.dev`, on one Fly Machine in Singapore with Managed Postgres.
 - **Checked on production** after the last deploy (15:27 on 25 Dec): health, every page in a fresh browser with no console errors, the walkthrough offer on a first visit only, `smoke` 12 of 12 in four languages, a slow turn that waits out a TMS 429 (48.7 s, valid JSON, one booking), and Ring Rescue with the test number masked.
 - **Evals** (`docs/eval-report.md`): samples 1200 of 1200, chaos 224 of 224 with one TMS event per write, hard set 160 of 160 with the model, 159 in one of the three runs on 25 Dec, when a call timed out. 0 unsafe in every run.
-- **Tests:** `npm run verify` passes: lint, typechecks, 693 tests, the build and 27 browser tests.
+- **Tests:** `npm run verify` passes: lint, typechecks, 692 tests, the build and 27 browser tests.
 - **The queue run** started at 15:32 on 25 Dec and takes about four hours. The first 20 parcels went alone: 20 booked, none twice.
 - **Built since, not deployed yet:** three small fixes to Metrics and the Customers page, the last bullet of "Nobody answers in a sandbox" below.
 - **The 24-hour run** started again with that deploy, and is checked at 15:32 on 26 Dec.
@@ -180,12 +180,12 @@ The live site can't say: sandbox customers never answer. So I worked out each st
 By midday the bot had written to 372 of the pilot's customers and rescued five. Nothing was wrong with the bot. In a sandbox no message reaches a phone, so about 2,000 parcels sat in the queue waiting for an answer that couldn't come. To see them rescued, something had to play the customer.
 
 - **A script answers for them.** `npm run simulate -- --queue` takes each waiting parcel, sends the opener if nobody had, and replies with the pack's own words for that reason and language, then to whatever the bot asks, until the parcel is booked. The bot's side and the TMS bookings are the real ones. It leaves alone anyone who stopped, returned or asked for a person, and it makes no model calls.
-- **The site says so.** Those conversations become `simulated`. Home, Metrics and the queue say on how many parcels the script answered, and switching Simulated off in Metrics leaves them out. Metrics now starts with what Home counts, over all time, so the two agree.
+- **Tagged, so nobody takes them for real customers.** Those conversations carry a Simulated tag, their timeline marks where the script began, and switching Simulated off in Metrics leaves them out. Home, Metrics and the queue first had a sentence about it as well. I took it out the same afternoon, because the tag says it in one word. Metrics now starts with what Home counts, over all time, so the two agree.
 - **A rehearsal first.** On the mock TMS, 2,000 parcels: 2,000 booked, none twice, in 4,769 TMS calls. At 20 calls a minute that is four hours, and visitors keep the other 10.
 - **What the rehearsal found.** With every parcel booked, Home took 9.5 s to load and Metrics 6.1 s, because three lookups had no index. With the indexes: 0.18 s and 0.11 s.
 - **Booked, and still asking for a person.** A customer who went quiet, came back and booked stayed under "Needs a person", because nothing took the flag off. Their answer takes it off now, unless they asked for a person.
 - **Every eval once more** on this code: samples 1200 of 1200, chaos 224 of 224, the hard set 127 on the rules alone. With the model it scored 159, then 160. In the miss, the rules and the model read a Tamil message differently and the second model, which settles that, timed out, so the bot asked again. 0 unsafe.
-- **What the first live parcels showed.** Median time to resolve jumped from under a minute to 6 h 57 min. The bot hadn't slowed down. The script was answering test parcels from the night before, so the figure was timing how long they had sat there. Parcels the script answered no longer count in it. The bar beside it had stayed green at three times its goal, because its colour was fixed: a missed goal turns amber now. And the Customers page says which chats the script answered, as the other pages did.
+- **What the first live parcels showed.** Median time to resolve jumped from under a minute to 6 h 57 min. The bot hadn't slowed down. The script was answering test parcels from the night before, so the figure was timing how long they had sat there. Parcels the script answered no longer count in it. The bar beside it had stayed green at three times its goal, because its colour was fixed: a missed goal turns amber now. And the customer list tags the chats the script answered, as Live tracking does.
 
 ### 24 hours up
 

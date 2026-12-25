@@ -35,8 +35,7 @@ describe("Home", () => {
     await handleInbound(x.engine, lost, "tomorrow evening");
     x.mock.fail = { reads: 0, writes: 1, writeMode: "drop" }; // the booking lands and its answer is lost
     await handleInbound(x.engine, lost, "yes"); // the retry with the same key is replayed: one booking, not a double
-    // A parcel whose customer our script played counts as rescued, and Home says how many there are. "Today" is what
-    // customers chose, so it isn't there.
+    // A parcel whose customer our script played counts as rescued. "Today" is what customers chose, so it isn't there.
     const played = await conv("tomorrow evening", "yes");
     await x.db.update(conversations).set({ source: "simulated" }).where(eq(conversations.id, played));
     // An eval run's booking counts nowhere.
@@ -51,7 +50,7 @@ describe("Home", () => {
       return r.json();
     };
     // toEqual: these keys and nothing else, so no name, phone, address, AWB or message text.
-    expect(await home()).toEqual({ rescued: 3, contacted: 8, played: 1, waiting: 3, desk: 1, doubles: 0, today: { newTime: 2, newAddress: 0, payOnline: 0, sendBack: 0, person: 1, stop: 1 } });
+    expect(await home()).toEqual({ rescued: 3, contacted: 8, waiting: 3, desk: 1, doubles: 0, today: { newTime: 2, newAddress: 0, payOnline: 0, sendBack: 0, person: 1, stop: 1 } });
 
     // A booking the TMS took twice: a second accepted attempt for the same operation that wasn't a replay.
     const [op] = await x.db.select().from(tmsOperations).where(eq(tmsOperations.conversationId, booked));

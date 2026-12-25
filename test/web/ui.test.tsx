@@ -246,7 +246,7 @@ describe("Live tracking (the list tracker)", () => {
   });
 
   it("the timeline says from where a customer's replies are simulated", () => {
-    expect(buildNotes(view({ timeline: [ev(1, "simulated", 5, { was: "live" })] })).find((n) => n.id === "1")).toMatchObject({ who: "Customer", tone: "muted", title: "Simulated from here: our script answers for the customer" });
+    expect(buildNotes(view({ timeline: [ev(1, "simulated", 5, { was: "live" })] })).find((n) => n.id === "1")).toMatchObject({ who: "Customer", tone: "muted", title: "Simulated from here" });
   });
 
   it("the Next note says what each shipment waits for", () => {

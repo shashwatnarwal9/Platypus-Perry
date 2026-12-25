@@ -261,12 +261,6 @@ describe("T30: metrics on screen equal SQL on a seeded database", () => {
     expect([e.m.eligible, e.m.resolved, e.p]).toEqual([1, 1, 9999]);
   });
 
-  it("says on how many parcels our script answered for the customer, also when they are left out", async () => {
-    const desk = await w.desk();
-    const played = async (source: string, days: number) => (await desk.get(metricsPath(source, days))).body.played;
-    expect(await Promise.all([played("simulated", 1), played("live", 1), played("live,demo,simulated", 0), played("live,demo", 0)])).toEqual([1, 1, 2, 2]);
-  });
-
   it("what it looks up for each parcel is indexed: with 2,000 parcels booked, Home took 9.5 s without", async () => {
     const indexed = rowsOf(await w.db.execute(sql`select tablename as t, indexdef as def from pg_indexes where schemaname = 'public'`));
     const starts = (t: string, cols: string) => indexed.some((i) => i.t === t && String(i.def).includes(`(${cols}`));

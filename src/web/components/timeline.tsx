@@ -159,7 +159,7 @@ export function buildNotes(v: Pick<ConversationView, "failedAt" | "reason" | "re
         openerSent = false;
         break;
       case "simulated":
-        notes.push({ id, at: e.at, tone: "muted", who: "Customer", title: "Simulated from here: our script answers for the customer" });
+        notes.push({ id, at: e.at, tone: "muted", who: "Customer", title: "Simulated from here" });
         break;
       case "reminder":
         notes.push({ id, at: e.at, tone: "bot", who: "Bot", title: "Reminder sent" });

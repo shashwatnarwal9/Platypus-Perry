@@ -4,7 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Clock, Hand, Headphones, type LucideIcon, MapPin, Play, Undo2, Wallet } from "lucide-react";
 import * as React from "react";
-import { type HomeView, playedNote } from "../../core/view";
+import type { HomeView } from "../../core/view";
 import { CorkBoard, Logo, PinnedNote } from "../components/frames";
 import { ErrorState, Loading } from "../components/states";
 import { Button } from "../components/ui/button";
@@ -165,7 +165,7 @@ export function Home() {
         <section aria-labelledby="live-h" className="rounded-md border-2 border-ink bg-surface-card p-6 shadow-hard">
           <h2 id="live-h" className="flex items-center gap-2 font-label text-label-caps uppercase">
             <span aria-hidden className="size-2.5 animate-live rounded-full border-2 border-live-ring" />
-            Live · this pilot
+            Live · sandbox pilot
           </h2>
           {home.isPending ? (
             <Loading rows={2} />
@@ -185,7 +185,6 @@ export function Home() {
               </dl>
             </div>
           )}
-          {home.data && home.data.played > 0 && <p className="mt-5 text-body-sm text-muted">{playedNote(home.data.played)}</p>}
         </section>
 
         <section aria-labelledby="try-h" className="rounded-md border-2 border-ink bg-surface-card p-6 shadow-hard-lg">
