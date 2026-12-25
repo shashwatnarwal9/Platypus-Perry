@@ -111,9 +111,9 @@ const promptTokens = llmCalls.reduce((s, c) => s + (c.promptTokens ?? 0), 0);
 const completionTokens = llmCalls.reduce((s, c) => s + (c.completionTokens ?? 0), 0);
 const rescued = results.filter((r) => ["reattempt", "address_update", "address", "prepaid"].includes(r.observed.split(/[+/]/u)[0] ?? "")).length;
 // The prices, as on the Metrics page: each bot message as a WhatsApp message, the LLM at ₹0 today (free key)
-// and at the paid stand-in price. No desk time in an eval.
+// and at the paid stand-in price. No calls and no desk time in an eval.
 const sent = results.reduce((s, r) => s + r.transcript.filter((l) => l.startsWith("BOT: ")).length, 0);
-const cost = costParts({ promptTokens, completionTokens, sent, deskMin: 0, usdInr: Number(process.env.USD_INR) || undefined });
+const cost = costParts({ promptTokens, completionTokens, sent, callMin: 0, deskMin: 0, usdInr: Number(process.env.USD_INR) || undefined });
 const inr = (x: number, n: number) => `₹${(x / Math.max(1, n)).toFixed(2)}`;
 const costLine = (label: string, x: number) => `${label}: ${inr(x, results.length)} per conversation, ${inr(x, rescued)} per rescued shipment.`;
 // The confusion table: the gold action against what the TMS and the last reply show. For the hard set, the last

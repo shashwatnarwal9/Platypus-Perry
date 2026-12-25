@@ -241,6 +241,7 @@ test("T30 on screen: the Metrics page shows the figures its query returns", asyn
   await expect(card("Resolved")).toContainText(`${m.resolved.n} of ${m.resolved.of} contacted · bot ${m.resolved.bot}, desk ${m.resolved.desk}`);
   await expect(card("Rescued")).toContainText(`${m.rescued.n} of ${m.rescued.of} contacted`);
   await expect(card("Rescued")).toContainText(`with a re-attempt booked: ${m.rescued.reattempt}`);
+  await expect(card("Rescued")).toContainText(`${m.rescued.replied.n} of the ${m.rescued.replied.of} who replied`);
   await expect(card("Against the client's goals")).toContainText(`${m.returned.n} of ${m.returned.of} · goal below 24%`);
   // Every figure is shown with its definition.
   for (const [name, def] of Object.entries(DEFINITIONS)) await expect(card(name), name).toContainText(def);

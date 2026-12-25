@@ -512,13 +512,15 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
     const calls = await callFigures(engine, sources, since);
     return { sources, days, calls, ...computeMetrics(rows, { goLive: goLive.toISOString(), now: now.toISOString(), mode: o.outreachMode ?? "fresh", promptTokens: Number(tokens[0]?.p ?? 0), completionTokens: Number(tokens[0]?.c ?? 0), usdInr: o.usdInr }) };
   }
-  // One row per NDR in scope: when it failed, when we first wrote, the writes that landed, messages sent, desk time.
+  // One row per NDR in scope: when it failed, when we first wrote, the writes that landed, messages, calls, desk time.
   async function metricRows(sources: Source[], since: Date): Promise<MetricRow[]> {
     const res = await db.execute(sql`
       select n.ndr_id, c.id, n.contacted_at is not null as claimed, coalesce(c.source, 'live') as source, n.data ->> 'attempted_at' as failed_at, n.data ->> 'reason_code' as reason,
         c.phase, c.needs_human, c.outcome, c.ctx -> 'facts' ->> 'status' as status,
         (select min(m.at) from messages m where m.conversation_id = c.id and m.author <> 'customer') as opener_at,
         (select count(*) from messages m where m.conversation_id = c.id and m.author <> 'customer')::int as sent,
+        exists (select 1 from messages m where m.conversation_id = c.id and m.author = 'customer') or exists (select 1 from calls k where k.conversation_id = c.id and k.keys <> '{}') as replied,
+        (select coalesce(sum(ceil(k.duration_s / 60.0)), 0) from calls k where k.conversation_id = c.id)::int as call_min,
         (select coalesce(json_agg(json_build_object('op', o.op_type, 'status', o.status, 'at', o.updated_at, 'desk', exists (
             select 1 from timeline_events e where e.conversation_id = c.id and e.kind = 'desk_write' and e.detail ->> 'proposal_id' = o.proposal_id::text))
           order by o.updated_at), '[]'::json)
@@ -544,6 +546,8 @@ export function consoleRoutes(engine: EngineDeps, o: ConsoleOpts) {
       failedAt: iso(r.failed_at as string) ?? "",
       openerAt: iso(r.opener_at as string | null),
       sent: Number(r.sent ?? 0),
+      replied: Boolean(r.replied),
+      callMin: Number(r.call_min ?? 0),
       claimed: Boolean(r.claimed),
       ops: ((typeof r.ops === "string" ? JSON.parse(r.ops) : r.ops) as { op: string; status: string; at: string; desk: boolean }[]).map((x) => ({ ...x, at: iso(x.at) ?? "" })),
       desk: ((typeof r.desk === "string" ? JSON.parse(r.desk) : r.desk) as { action: string; at: string }[]).map((x) => ({ ...x, at: iso(x.at) ?? "" })),

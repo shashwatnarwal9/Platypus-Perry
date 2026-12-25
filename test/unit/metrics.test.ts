@@ -4,15 +4,16 @@ import { describe, expect, it } from "vitest";
 import { computeMetrics, costParts } from "../../src/core/metrics.js";
 
 describe("cost parts", () => {
-  it("prices input and output tokens apart, messages with GST, desk time by the minute", () => {
-    const c = costParts({ promptTokens: 2_000_000, completionTokens: 1_000_000, sent: 10, deskMin: 3 });
+  it("prices input and output tokens apart, messages and call minutes with GST, desk time by the minute", () => {
+    const c = costParts({ promptTokens: 2_000_000, completionTokens: 1_000_000, sent: 10, callMin: 4, deskMin: 3 });
     expect(c.llmPaidInr).toBeCloseTo((2 * 0.1 + 1 * 0.5) * 92.35, 6);
     expect(c.messagesInr).toBeCloseTo(10 * 0.115 * 1.18, 6);
+    expect(c.callsInr).toBeCloseTo(4 * 0.38 * 1.18, 6);
     expect(c.deskInr).toBe(6);
   });
 
   it("the paid LLM figure follows the deployment's dollar rate", () => {
-    expect(costParts({ promptTokens: 1_000_000, completionTokens: 0, sent: 0, deskMin: 0, usdInr: 100 }).llmPaidInr).toBeCloseTo(10, 6);
+    expect(costParts({ promptTokens: 1_000_000, completionTokens: 0, sent: 0, callMin: 0, deskMin: 0, usdInr: 100 }).llmPaidInr).toBeCloseTo(10, 6);
     const m = computeMetrics([], { goLive: "2026-12-21T00:00:00Z", now: "2026-12-21T01:00:00Z", mode: "fresh", promptTokens: 1_000_000, completionTokens: 0, usdInr: 100 });
     expect(m.cost.parts.llmPaidInr).toBeCloseTo(10, 6);
   });
@@ -33,6 +34,8 @@ describe("time to resolve and who resolved", () => {
       failedAt: "2026-12-21T05:00:00Z",
       openerAt: "2026-12-21T05:05:00Z",
       sent: 4,
+      replied: true,
+      callMin: 0,
       claimed: true,
       ops: [
         { op: "reattempt", status: "done", at: "2026-12-21T05:15:00Z", desk: false }, // booked 10 min after the opener

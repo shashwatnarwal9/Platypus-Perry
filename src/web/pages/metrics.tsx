@@ -94,6 +94,8 @@ function Board({ m }: { m: Res }) {
         <Stat icon={Package} tone="bg-green" title="Rescued" value={pct(m.rescued.pct)}>
           {m.rescued.n} of {m.rescued.of} contacted
           <br />
+          {m.rescued.replied.n} of the {m.rescued.replied.of} who replied{m.rescued.replied.pct === null ? "" : ` (${pct(m.rescued.replied.pct)})`}
+          <br />
           with a re-attempt booked: {m.rescued.reattempt}
         </Stat>
         <Stat icon={Clock} tone="bg-purple" title="Median time to resolve" value={mins(m.medianMin.fromFailed)}>
@@ -135,7 +137,7 @@ function Board({ m }: { m: Res }) {
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-body-sm text-muted">Each call is counted in minutes started, as telephony bills it.</p>
+        <p className="mt-3 text-body-sm text-muted">Each call is counted in minutes started, as telephony bills it, and priced into the cost per rescue at ₹{PRICES.callPerMin} a minute plus GST.</p>
       </section>
       <section aria-label="Against the client's goals" className="rounded-md border-2 border-ink bg-surface-card p-6 shadow-hard">
         <h2 className="mb-4 font-headline text-headline-md">Against the client's goals</h2>

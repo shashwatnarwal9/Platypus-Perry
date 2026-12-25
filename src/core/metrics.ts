@@ -10,12 +10,15 @@
 //   after a customer's yes, or the desk.
 // - Rescued ÷ contacted: at least one landed fix (re-attempt, address or prepaid) with no landed return after it, so a
 //   re-attempt that undoes a return counts. "With a re-attempt booked" counts those with such a
-//   re-attempt, since a fix alone doesn't send the courier. Returned: a landed return, and not rescued.
+//   re-attempt, since a fix alone doesn't send the courier. "Who replied" is the rescues among customers who wrote, or
+//   pressed a key on a call: the rest never heard us, which a better conversation can't change. Returned: a landed
+//   return, and not rescued.
 // - Time to resolve: medians, in minutes, from the failed attempt and from the opener, to the write that closed the
 //   NDR. A later change of slot (row 26) or an undone return (row 15) leaves it closed, so it moves neither.
-// - Cost per rescued: (LLM + messages + desk time) ÷ rescued, with and without desk time. LLM is ₹0 today (free
-//   tier); the paid figure prices the stored tokens at $0.10/M input and $0.50/M output at ₹92.35/$. Messages at
-//   WhatsApp's ₹0.115 each plus 18% GST. Desk time at ₹2 a minute, from takeover to hand-back.
+// - Cost per rescued: (LLM + messages + calls + desk time) ÷ rescued, with and without desk time. LLM is ₹0 today
+//   (free tier); the paid figure prices the stored tokens at $0.10/M input and $0.50/M output at ₹92.35/$. Messages at
+//   WhatsApp's ₹0.115 each and call minutes started at an Indian provider's ₹0.38, both plus 18% GST. Desk time at ₹2 a
+//   minute, from takeover to hand-back.
 import { type Display, display } from "./view.js";
 
 export interface MetricRow {
@@ -29,17 +32,20 @@ export interface MetricRow {
   failedAt: string;
   openerAt: string | null;
   sent: number; // bot and desk messages
+  replied: boolean; // the customer wrote, or pressed a key on the call
+  callMin: number; // minutes started on the phone
   claimed: boolean; // outreach took the NDR (contacted_at), with or without starting a conversation
   ops: { op: string; status: string; at: string; desk: boolean }[];
   desk: { action: string; at: string }[]; // takeover and handback, in order
 }
-export const PRICES = { usdInr: 92.35, inPerM: 0.1, outPerM: 0.5, message: 0.115, gst: 0.18, deskPerMin: 2, limit: 10, rto: [150, 200] } as const;
-// The cost parts in ₹: the LLM at the paid stand-in price (₹0 today on the free key), messages with GST, desk
+export const PRICES = { usdInr: 92.35, inPerM: 0.1, outPerM: 0.5, message: 0.115, callPerMin: 0.38, gst: 0.18, deskPerMin: 2, limit: 10, rto: [150, 200] } as const;
+// The cost parts in ₹: the LLM at the paid stand-in price (₹0 today on the free key), messages and calls with GST, desk
 // time. The Metrics page and the eval report both use it. usdInr: the deployment's USD_INR.
-export function costParts(o: { promptTokens: number; completionTokens: number; sent: number; deskMin: number; usdInr?: number | undefined }) {
+export function costParts(o: { promptTokens: number; completionTokens: number; sent: number; callMin: number; deskMin: number; usdInr?: number | undefined }) {
   return {
     llmPaidInr: ((o.promptTokens / 1e6) * PRICES.inPerM + (o.completionTokens / 1e6) * PRICES.outPerM) * (o.usdInr ?? PRICES.usdInr),
     messagesInr: o.sent * PRICES.message * (1 + PRICES.gst),
+    callsInr: o.callMin * PRICES.callPerMin * (1 + PRICES.gst),
     deskInr: o.deskMin * PRICES.deskPerMin,
   };
 }
@@ -77,6 +83,7 @@ export function computeMetrics(all: MetricRow[], o: { goLive: string; now: strin
   const resolved = contacted.filter((r) => resolving(r));
   const byDesk = resolved.filter((r) => resolving(r)?.desk);
   const rescued = contacted.filter(isRescued);
+  const replied = contacted.filter((r) => r.replied);
   const withReattempt = rescued.filter((r) => after(r, "reattempt").length > 0);
   const returned = contacted.filter((r) => landed(r, "rto").length > 0 && !isRescued(r));
 
@@ -85,6 +92,7 @@ export function computeMetrics(all: MetricRow[], o: { goLive: string; now: strin
   const fromOpener = median(toResolve.filter(({ r }) => r.openerAt).map(({ r, at }) => (at - Date.parse(r.openerAt as string)) / MIN));
 
   const sent = rows.reduce((s, r) => s + r.sent, 0);
+  const callMin = rows.reduce((s, r) => s + r.callMin, 0);
   let deskMin = 0;
   for (const r of rows) {
     let from: number | null = null;
@@ -97,7 +105,8 @@ export function computeMetrics(all: MetricRow[], o: { goLive: string; now: strin
     }
     if (from !== null) deskMin += (Date.parse(o.now) - from) / MIN; // still holding it
   }
-  const { llmPaidInr, messagesInr, deskInr } = costParts({ promptTokens: o.promptTokens, completionTokens: o.completionTokens, sent, deskMin, usdInr: o.usdInr });
+  const { llmPaidInr, messagesInr, callsInr, deskInr } = costParts({ promptTokens: o.promptTokens, completionTokens: o.completionTokens, sent, callMin, deskMin, usdInr: o.usdInr });
+  const bot = messagesInr + callsInr;
   const per = (inr: number) => (rescued.length > 0 ? Math.round((inr / rescued.length) * 100) / 100 : null);
 
   const reasons = [...new Set(rows.map((r) => r.reason))].sort();
@@ -120,13 +129,13 @@ export function computeMetrics(all: MetricRow[], o: { goLive: string; now: strin
     within30: ratio(within30.length, post.length),
     backlog: { n: backlog.length, contacted: backlog.filter((r) => r.openerAt).length },
     resolved: { ...ratio(resolved.length, contacted.length), bot: resolved.length - byDesk.length, desk: byDesk.length },
-    rescued: { ...ratio(rescued.length, contacted.length), reattempt: withReattempt.length },
+    rescued: { ...ratio(rescued.length, contacted.length), reattempt: withReattempt.length, replied: ratio(replied.filter(isRescued).length, replied.length) },
     returned: ratio(returned.length, contacted.length),
     medianMin: { fromFailed, fromOpener },
     cost: {
-      today: { withDesk: per(messagesInr + deskInr), withoutDesk: per(messagesInr) },
-      paid: { withDesk: per(llmPaidInr + messagesInr + deskInr), withoutDesk: per(llmPaidInr + messagesInr) },
-      parts: { llmTodayInr: 0, llmPaidInr, messagesInr, deskInr, deskMin, sent, promptTokens: o.promptTokens, completionTokens: o.completionTokens },
+      today: { withDesk: per(bot + deskInr), withoutDesk: per(bot) },
+      paid: { withDesk: per(llmPaidInr + bot + deskInr), withoutDesk: per(llmPaidInr + bot) },
+      parts: { llmTodayInr: 0, llmPaidInr, messagesInr, callsInr, deskInr, deskMin, callMin, sent, promptTokens: o.promptTokens, completionTokens: o.completionTokens },
     },
     byHour,
     byReason: reasons.map((reason) => {
@@ -146,5 +155,5 @@ export const DEFINITIONS = {
   Resolved: "The NDR closed in the TMS: a re-attempt booked or a return confirmed. An address or prepaid fix alone leaves it open.",
   Rescued: "At least one fix the TMS confirmed (slot, address or prepaid), with no return after it.",
   "Median time to resolve": "Up to the booking or return that closed the NDR.",
-  "Cost per rescued": "(LLM + messages + desk time) ÷ rescued.",
+  "Cost per rescued": "(LLM + messages + calls + desk time) ÷ rescued.",
 } as const;

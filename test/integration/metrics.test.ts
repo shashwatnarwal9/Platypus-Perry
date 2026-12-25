@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Metrics, metricsPath } from "../../src/core/metrics.js";
-import { auditLog, conversations, llmCalls, messages, ndrs, tenants, timelineEvents, tmsOperations } from "../../src/server/schema.js";
+import { auditLog, calls, conversations, llmCalls, messages, ndrs, tenants, timelineEvents, tmsOperations } from "../../src/server/schema.js";
 import { type World, world } from "../helpers/world.js";
 
 const G = "2026-12-21T05:00:10Z"; // go-live
@@ -25,6 +25,7 @@ interface Seed {
   msgs?: ["customer" | "bot" | "desk", number][];
   ops?: Op[];
   desk?: ["takeover" | "handback", number][];
+  call?: { s: number | null; keys?: string[] }; // a Ring Rescue call: seconds on the line, keys pressed
   tokens?: [number, number];
   superseded?: Omit<Seed, "reason" | "failed" | "superseded">; // an older conversation for the same NDR
 }
@@ -47,6 +48,7 @@ async function conv(tenantId: string, awb: string, ndrId: string, s: Omit<Seed, 
     if (o.desk) await w.db.insert(timelineEvents).values({ tenantId, awb, conversationId: id, kind: "desk_write", detail: { proposal_id: proposalId }, at: at(o.min - 1) });
   }
   for (const [action, min] of s.desk ?? []) await w.db.insert(auditLog).values({ actor: "desk@example.com", action, conversationId: id, at: at(min) });
+  if (s.call) await w.db.insert(calls).values({ tenantId, ndrId, awb, conversationId: id, status: "ended", durationS: s.call.s, keys: s.call.keys ?? [] });
   if (s.tokens) await w.db.insert(llmCalls).values({ conversationId: id, model: "m", outcome: "ok", ms: 100, promptTokens: s.tokens[0], completionTokens: s.tokens[1], at: at(0) });
 }
 async function seed(s: Seed) {
@@ -86,13 +88,13 @@ beforeAll(async () => {
     { source: "live", reason: A, failed: 40, phase: "confirming", needsHuman: true, msgs: [["bot", 41], ["customer", 45], ["bot", 46]], ops: [{ op: "reattempt", status: "failed", min: 50 }] }, // the write failed
     { reason: C, failed: 50 }, // in the feed, not contacted yet
     { reason: A, failed: -3 * 24 * 60 }, // seeded backlog older than a day at go-live: outside fresh
-    { source: "live", reason: B, failed: -120, msgs: [["bot", 1]] }, // backlog inside fresh, contacted at go-live
+    { source: "live", reason: B, failed: -120, msgs: [["bot", 1]], call: { s: null } }, // backlog inside fresh, contacted at go-live; nobody picked up
     { reason: A, failed: 15, claimed: true }, // outreach found it closed: not open
     { source: "live", reason: C, failed: 25, phase: "opted_out" }, // opted out before any opener
-    { source: "live", reason: A, failed: 35, msgs: [["bot", 38]], superseded: { source: "live", phase: "closed", msgs: [["bot", 36]], ops: [{ op: "reattempt", status: "done", min: 37 }] } },
+    { source: "live", reason: A, failed: 35, msgs: [["bot", 38]], call: { s: 30 }, superseded: { source: "live", phase: "closed", msgs: [["bot", 36]], ops: [{ op: "reattempt", status: "done", min: 37 }] } },
     { source: "live", reason: B, failed: 45, msgs: [["bot", 46]], ops: [{ op: "reattempt", status: "pending", min: 55 }] }, // not landed
     { source: "live", reason: C, failed: 55, msgs: [["bot", 56]], ops: [{ op: "payment-mode", status: "noop", min: 60 }] }, // already prepaid: confirmed
-    { source: "live", reason: A, failed: 60, msgs: [["bot", 61], ["desk", 105]], desk: [["takeover", 100]] }, // the desk still holds it
+    { source: "live", reason: A, failed: 60, msgs: [["bot", 61], ["desk", 105]], desk: [["takeover", 100]], call: { s: 61, keys: ["3"] } }, // pressed 3, and the desk still holds it
     { source: "live", reason: B, failed: 65, phase: "opted_out", msgs: [["bot", 66], ["customer", 70], ["bot", 70]] }, // opted out after the opener
     { source: "demo", reason: A, failed: 60, msgs: [["bot", 60], ["customer", 61], ["bot", 61]], ops: [{ op: "reattempt", status: "done", min: 62 }], tokens: [500, 100] },
     { source: "simulated", reason: C, failed: 70, msgs: [["bot", 71]] },
@@ -104,7 +106,7 @@ beforeAll(async () => {
 });
 afterAll(() => w.close());
 
-type Figures = Record<"eligible" | "contacted" | "post" | "within30" | "backlog" | "backlog_contacted" | "resolved" | "resolved_desk" | "rescued" | "rescued_reattempt" | "returned" | "sent" | "median_failed" | "median_opener", number>;
+type Figures = Record<"eligible" | "contacted" | "post" | "within30" | "backlog" | "backlog_contacted" | "resolved" | "resolved_desk" | "replied" | "rescued" | "rescued_replied" | "rescued_reattempt" | "returned" | "sent" | "median_failed" | "median_opener", number>;
 // The same figures, straight from the tables: one source list, NDRs that failed in the last `days` (0: all time).
 async function fromSql(sources: string[], mode: "off" | "fresh" | "all", days: number) {
   const now = at(180).toISOString();
@@ -116,6 +118,7 @@ async function fromSql(sources: string[], mode: "off" | "fresh" | "all", days: n
         c.id as cid, coalesce(c.source, 'live') as source, c.phase, c.needs_human,
         (select min(m.at) from messages m where m.conversation_id = c.id and m.author in ('bot', 'desk')) as opener_at,
         (select count(*) from messages m where m.conversation_id = c.id and m.author in ('bot', 'desk'))::int as sent,
+        exists (select 1 from messages m where m.conversation_id = c.id and m.author = 'customer') or exists (select 1 from calls k where k.conversation_id = c.id and cardinality(k.keys) > 0) as replied,
         (select max(o.updated_at) from tms_operations o where o.conversation_id = c.id and ${landed} and o.op_type = 'rto') as rto_at,
         (select min(o.updated_at) from tms_operations o where o.conversation_id = c.id and ${landed} and o.op_type in ('reattempt', 'rto')) as resolved_at,
         (select exists (select 1 from timeline_events e where e.kind = 'desk_write' and e.detail ->> 'proposal_id' = o.proposal_id::text)
@@ -146,7 +149,9 @@ async function fromSql(sources: string[], mode: "off" | "fresh" | "all", days: n
       count(*) filter (where backlog and contacted)::int as backlog_contacted,
       count(*) filter (where contacted and resolved_at is not null)::int as resolved,
       count(*) filter (where contacted and resolved_at is not null and by_desk)::int as resolved_desk,
+      count(*) filter (where contacted and replied)::int as replied,
       count(*) filter (where contacted and rescued)::int as rescued,
+      count(*) filter (where contacted and rescued and replied)::int as rescued_replied,
       count(*) filter (where contacted and rescued and booked)::int as rescued_reattempt,
       count(*) filter (where contacted and returned)::int as returned,
       coalesce(sum(sent), 0)::int as sent,
@@ -160,6 +165,10 @@ async function fromSql(sources: string[], mode: "off" | "fresh" | "all", days: n
       select a.action, a.at, lead(a.at) over (partition by a.conversation_id order by a.at) as nxt
       from audit_log a where a.action in ('takeover', 'handback') and a.conversation_id in (select cid from e)
     ) x where action = 'takeover'`),
+  );
+  const [k] = rowsOf(
+    await w.db.execute(sql`${base}
+    select coalesce(sum(ceil(duration_s / 60.0)), 0)::int as call_min from calls where conversation_id in (select cid from e)`),
   );
   const [t] = rowsOf(
     await w.db.execute(sql`${base}
@@ -178,15 +187,17 @@ async function fromSql(sources: string[], mode: "off" | "fresh" | "all", days: n
       count(*) filter (where not rescued and not returned and not (coalesce(needs_human, false) and phase not in ('closed', 'opted_out')))::int as waiting
     from e group by reason order by reason`),
   );
-  return { m: m as Figures, deskMin: Number(d?.desk_min), p: Number(t?.p), c: Number(t?.c), hours, reasons };
+  return { m: m as Figures, deskMin: Number(d?.desk_min), callMin: Number(k?.call_min), p: Number(t?.p), c: Number(t?.c), hours, reasons };
 }
 
 type Api = Metrics & { sources: string[]; days: number };
 const pct = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 1000) / 10 : null);
 const near = (x: number | null, digits = 6) => (x === null ? null : expect.closeTo(x, digits));
 // Every figure the page shows, against the SQL, in one comparison that names the view when it fails.
-function same(api: Api, { m, deskMin, p, c, hours, reasons }: Awaited<ReturnType<typeof fromSql>>, view: string) {
+function same(api: Api, { m, deskMin, callMin, p, c, hours, reasons }: Awaited<ReturnType<typeof fromSql>>, view: string) {
   const messagesInr = m.sent * 0.115 * 1.18;
+  const callsInr = callMin * 0.38 * 1.18;
+  const bot = messagesInr + callsInr; // what a rescue costs before the model and the desk
   const llmPaidInr = ((p / 1e6) * 0.1 + (c / 1e6) * 0.5) * 92.35;
   const per = (inr: number) => near(m.rescued > 0 ? inr / m.rescued : null, 2);
   expect(api, view).toMatchObject({
@@ -195,13 +206,13 @@ function same(api: Api, { m, deskMin, p, c, hours, reasons }: Awaited<ReturnType
     within30: { n: m.within30, of: m.post, pct: pct(m.within30, m.post) },
     backlog: { n: m.backlog, contacted: m.backlog_contacted },
     resolved: { n: m.resolved, of: m.contacted, pct: pct(m.resolved, m.contacted), bot: m.resolved - m.resolved_desk, desk: m.resolved_desk },
-    rescued: { n: m.rescued, of: m.contacted, pct: pct(m.rescued, m.contacted), reattempt: m.rescued_reattempt },
+    rescued: { n: m.rescued, of: m.contacted, pct: pct(m.rescued, m.contacted), reattempt: m.rescued_reattempt, replied: { n: m.rescued_replied, of: m.replied, pct: pct(m.rescued_replied, m.replied) } },
     returned: { n: m.returned, of: m.contacted, pct: pct(m.returned, m.contacted) },
     medianMin: { fromFailed: near(m.median_failed), fromOpener: near(m.median_opener) },
     cost: {
-      today: { withDesk: per(messagesInr + deskMin * 2), withoutDesk: per(messagesInr) },
-      paid: { withDesk: per(llmPaidInr + messagesInr + deskMin * 2), withoutDesk: per(llmPaidInr + messagesInr) },
-      parts: { llmTodayInr: 0, llmPaidInr: near(llmPaidInr), messagesInr: near(messagesInr), deskInr: near(deskMin * 2), deskMin: near(deskMin), sent: m.sent, promptTokens: p, completionTokens: c },
+      today: { withDesk: per(bot + deskMin * 2), withoutDesk: per(bot) },
+      paid: { withDesk: per(llmPaidInr + bot + deskMin * 2), withoutDesk: per(llmPaidInr + bot) },
+      parts: { llmTodayInr: 0, llmPaidInr: near(llmPaidInr), messagesInr: near(messagesInr), callsInr: near(callsInr), callMin, deskInr: near(deskMin * 2), deskMin: near(deskMin), sent: m.sent, promptTokens: p, completionTokens: c },
     },
     byHour: Array.from({ length: 24 }, (_, hour) => ({ hour, rescued: Number(hours.find((h) => h.hour === hour)?.n ?? 0) })),
     byReason: reasons,
@@ -221,9 +232,12 @@ describe("T30: metrics on screen equal SQL on a seeded database", () => {
     // Worked out by hand from the seed, so the SQL above is checked too. Time to resolve runs to the write that closed
     // the NDR (its definition on the card): the undone return's return at 90, not the re-attempt at 119 that undid it.
     // From failed: 30, 40, 70, 48, 15; from the opener: 25, 37, 69, 47, 14.
-    const { m, deskMin, p, c } = s;
+    // Eight wrote or pressed a key, and four of them were rescued. The calls: 61 s and 30 s, billed as 2 and 1 minutes,
+    // and one nobody answered.
+    const { m, deskMin, callMin, p, c } = s;
     expect([m.eligible, m.contacted, m.post, m.within30, m.backlog, m.backlog_contacted]).toEqual([14, 13, 13, 11, 1, 1]);
     expect([m.resolved, m.resolved_desk, m.rescued, m.rescued_reattempt, m.returned]).toEqual([5, 1, 5, 3, 2]);
+    expect([m.replied, m.rescued_replied, callMin]).toEqual([8, 4, 3]);
     expect([m.median_failed, m.median_opener, m.sent, deskMin, p, c]).toEqual([40, 37, 21, 100, 1000, 200]);
   });
 

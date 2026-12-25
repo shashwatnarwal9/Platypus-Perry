@@ -38,7 +38,7 @@ For Ritu Malhotra, Head of Last-Mile Operations. 25 December 2026. Findings are 
 | Time to resolve | Median, failed attempt to outcome | Under 2 hours |
 | Reached in 30 minutes | First message within 30 minutes ÷ new NDRs | Every NDR |
 | Rescued | Fix confirmed by the TMS, not returned later ÷ contacted | Shown with counts |
-| Cost per rescued shipment | (AI + messages + desk time) ÷ rescued | Below ₹10 |
+| Cost per rescued shipment | (AI + messages + calls + desk time) ÷ rescued | Below ₹10 |
 | Duplicate bookings | Two re-attempts for one decision | Zero |
 
 ## What we found
@@ -48,7 +48,7 @@ For Ritu Malhotra, Head of Last-Mile Operations. 25 December 2026. Findings are 
 3. **Assumption.** A 31% RTO rate can't be a share of all COD orders if about 18% fail the first attempt, unless pilot brands fail far more often. We read it as RTO ÷ NDR shipments.
 4. **Assumption.** Going from 31% to 24% on 2,000 NDRs avoids about 140 returns, or ₹21,000 to ₹28,000 in freight.
 5. **Fact.** Fixing an address or switching to prepaid leaves no next attempt in the TMS, so the chat also asks for a day and time.
-6. **Assumption.** Cost per rescued shipment stays below ₹10. Messages (about ₹0.14 each with GST) and the AI (about ₹0.03 a chat at paid prices) cost little; desk time at ₹2 a minute dominates. If half of those contacted are rescued, the desk can still spend 4 minutes on half the chats. Calls aren't counted yet.
+6. **Assumption.** Cost per rescued shipment stays below ₹10. Messages (about ₹0.14 each with GST) and the AI (about ₹0.03 a chat at paid prices) cost little; desk time at ₹2 a minute dominates. If half of those contacted are rescued, the desk can still spend 4 minutes on half the chats. Calls: about ₹0.45 a minute.
 
 ## Risks
 
