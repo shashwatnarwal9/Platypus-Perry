@@ -524,7 +524,7 @@ Every takeover and hand-back adds one to `control_version`. A turn notes the ver
 
 A takeover with nothing happening in it for 5 minutes goes back to the bot. An open takeover counts as desk time at ₹2 a minute, so 5 idle minutes already cost the ₹10 a whole rescue may cost. Either way back, the due job answers what the customer wrote meanwhile, or the clock towards the reminder and the desk starts again.
 
-`needs_human` is a flag, not a control. It stops the reminders and shows the conversation first in the desk's queue, with the reason. Handing back clears it; a takeover that ran out keeps it, because nobody has dealt with it yet. Some reasons: `no_reply` after the reminder, `write_failed_<code>`, `reply_blocked` by the promise guard, `call_no_answer`, or the customer pressing 3 on a call. That last one ranks first, and the bot stops messaging until the desk calls back.
+`needs_human` is a flag, not a control. It stops the reminders and shows the conversation first in the desk's queue, with the reason. Handing back clears it; a takeover that ran out keeps it, because nobody has dealt with it yet. Some reasons: `no_reply` after the reminder, `write_failed_<code>`, `reply_blocked` by the promise guard, `call_no_answer`, or the customer pressing 3 on a call. The customer who pressed 3 ranks first, and the bot stops messaging until the desk calls back. Next come customers who answered and got stuck, then the silent ones; within each group, second attempts, then the higher COD.
 
 ## Finding NDRs and reaching customers
 

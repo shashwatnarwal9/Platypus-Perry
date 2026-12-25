@@ -142,6 +142,24 @@ describe("queue", () => {
     expect(q.body.rows[3]).toMatchObject({ phase: "new", id: null, cod: 100, attempt: 1 });
   });
 
+  it("of those who need a person: the one who pressed 3, then those who answered, then the silent, second attempts first", async () => {
+    const brand = "Desk Order Co";
+    const person = async (reason: string, over: Record<string, unknown>) => {
+      const c = await liveConv({ brand, attempted_at: ago(60), ...over });
+      await w.db.update(conversations).set({ needsHuman: true, needsHumanReason: reason }).where(eq(conversations.id, c.id));
+      return c.n.awb;
+    };
+    const silentFirst = await person("no_reply", { attempt_no: 1, cod_amount: 1600 });
+    const silentSecond = await person("call_no_answer", { attempt_no: 2, cod_amount: 200 });
+    const noKey = await person("call_no_key", { attempt_no: 2, cod_amount: 100 });
+    const asked = await person("asked_for_human", { attempt_no: 1, cod_amount: 300 });
+    const stuck = await person("call_booking_failed", { attempt_no: 2, cod_amount: 50 });
+    const pressed3 = await person("asked_for_the_desk_by_phone", { attempt_no: 1, cod_amount: 10 });
+    const ops = await w.desk();
+    const rows = (await ops.get(`/api/console/queue?brand=${encodeURIComponent(brand)}`)).body.rows as { awb: string }[];
+    expect(rows.map((r) => r.awb)).toEqual([pressed3, stuck, asked, silentSecond, noKey, silentFirst]);
+  });
+
   it("marks rows not contacted within 30 min and rows unresolved after 2 h", async () => {
     const brand = "Flag Test Co";
     const late = await live({ brand, attempted_at: ago(45) });
