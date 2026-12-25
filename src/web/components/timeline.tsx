@@ -158,6 +158,9 @@ export function buildNotes(v: Pick<ConversationView, "failedAt" | "reason" | "re
       case "conversation_started": // the timeline is the shipment's: each conversation has its own opener
         openerSent = false;
         break;
+      case "simulated":
+        notes.push({ id, at: e.at, tone: "muted", who: "Customer", title: "Simulated from here: we typed the customer's replies" });
+        break;
       case "reminder":
         notes.push({ id, at: e.at, tone: "bot", who: "Bot", title: "Reminder sent" });
         break;

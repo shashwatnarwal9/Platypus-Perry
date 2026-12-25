@@ -1,14 +1,16 @@
 // `npm run simulate` plays the pack's sample conversations through the real pipeline, tagged `simulated`,
 // at background priority, so the console has something to show. Only on the console's own TMS account.
+// `--queue` plays the customer on every parcel still waiting there, until it is booked.
 import { and, asc, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { chipsFor } from "../../src/core/chips.js";
 import { tenantFor, wire } from "../../src/server/app.js";
-import type { Tenant } from "../../src/server/engine.js";
+import { handleInbound, startConversation, takeOver, type Tenant } from "../../src/server/engine.js";
 import { outreach, poll } from "../../src/server/feed.js";
 import { takeBudget } from "../../src/server/rate.js";
 import type { CallOpts } from "../../src/server/tms.js";
-import { conversations, messages } from "../../src/server/schema.js";
-import { pick, simulate } from "../../src/server/simulate.js";
+import { conversations, messages, ndrs, timelineEvents } from "../../src/server/schema.js";
+import { pick, playQueue, simulate } from "../../src/server/simulate.js";
 import type { Shipment } from "../mock-tms/server.js";
 import { loadRows } from "../eval/harness.js";
 import { CFG, type World, world } from "../helpers/world.js";
@@ -99,5 +101,125 @@ describe("npm run simulate", () => {
     const p = pick(rows, 20);
     expect(new Set(p.map((r) => `${r.reason_code}/${r.language}`)).size).toBe(20);
     expect(pick(rows, 3)).toHaveLength(3);
+  });
+});
+
+describe("npm run simulate -- --queue", () => {
+  const MIN = 60_000;
+  let x: World;
+  beforeAll(async () => {
+    x = await world({ at: "2026-12-21T05:00:10Z" }); // Monday 10:30 IST
+  });
+  afterAll(() => x.close());
+  const feed = () => poll({ db: x.db, tms: x.engine.tms(x.live), tenantId: x.live.id, now: x.now });
+  beforeEach(async () => {
+    x.advance(61 * MIN); // nothing left waiting by the world or by the test before
+    await feed();
+    await play();
+  });
+  let asked = 0; // calls to the model
+  const llm = {
+    read: async () => {
+      asked++;
+      return { ok: false as const, reason: "timeout" as const };
+    },
+  };
+  const play = (o: { limit?: number } = {}) =>
+    playQueue(wire({ db: x.db, tmsUrl: x.mock.url, llm, cfg: CFG, owner: "simulate", now: x.now, sleep: async (ms) => x.advance(ms), priority: "outreach" }), x.live, rows, o);
+  // An NDR the feed holds and outreach never contacted, and one with its opener out.
+  const parcel = async (reason: string, language: string | null = "en") => {
+    const n = x.mock.addNdr(x.liveKey, { reason_code: reason, courier_remark: reason === "ADDRESS_ISSUE" ? "Pincode mismatch" : "Refused at door", customer: { name: "Asha Verma", phone: "9000000001", preferred_language: language } });
+    await feed();
+    return n;
+  };
+  const opened = async (reason = "CUSTOMER_NOT_REACHABLE") => {
+    const n = await parcel(reason);
+    const s = await startConversation(x.engine, x.live, n.awb, "live");
+    if (!s.ok) throw new Error("start failed");
+    return { awb: n.awb, id: s.conversationId };
+  };
+  const conv = async (awb: string) => (await x.db.select().from(conversations).where(eq(conversations.awb, awb)))[0];
+  const inTms = (awb: string) => x.mock.tenant(x.liveKey).shipments.get(awb) as Shipment;
+
+  it("books every waiting parcel, whatever the reason and language, and says who typed", async () => {
+    const REASONS = ["CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED", "COD_NOT_READY"];
+    const fresh = [];
+    for (const reason of REASONS) for (const language of ["en", "hi", "hinglish", "ta"]) fresh.push(await parcel(reason, language));
+    const silent = await opened(); // an opener, a reminder, then the desk's list, and never a word back
+    for (let i = 0; i < 3; i++) {
+      x.advance(61 * MIN);
+      await x.due();
+    }
+    expect(await conv(silent.awb)).toMatchObject({ source: "live", needsHumanReason: "no_reply" });
+    const before = new Map(fresh.map((n) => [n.awb, inTms(n.awb).address.pincode]));
+
+    const done = await play();
+    expect(done).toEqual({ played: 21, booked: 21 });
+    for (const n of [...fresh, silent]) {
+      expect(inTms(n.awb), n.awb).toMatchObject({ status: "REATTEMPT_SCHEDULED", opted_out: false });
+      expect(await conv(n.awb), n.awb).toMatchObject({ source: "simulated", phase: "resolved", needsHuman: false });
+    }
+    // The address is the pack's; the pincode stays the parcel's own, which the TMS has checked.
+    for (const n of fresh.filter((f) => f.reason_code === "ADDRESS_ISSUE")) {
+      expect(inTms(n.awb).address.pincode).toBe(before.get(n.awb));
+      expect(inTms(n.awb).timeline.map((e) => e.event)).toContain("ADDRESS_UPDATED");
+    }
+    const said = await x.db.select({ text: messages.text }).from(messages).where(eq(messages.author, "customer"));
+    for (const l of ["en", "hi", "hinglish", "ta"] as const) for (const never of [chipsFor(l, "deliver_or_return", false)[1], "STOP"]) expect(said.map((m) => m.text)).not.toContain(never);
+    const marks = await x.db.select().from(timelineEvents).where(eq(timelineEvents.kind, "simulated"));
+    expect(marks.find((e) => e.awb === silent.awb)?.detail).toEqual({ was: "live" });
+    for (const n of [...fresh, silent]) expect(marks.filter((e) => e.awb === n.awb), n.awb).toHaveLength(1);
+
+    expect(await play()).toEqual({ played: 0, booked: 0 }); // nothing left to play
+    expect(asked).toBe(0); // the model's free minute stays with real visitors
+  });
+
+  it("a return somebody started and left gets a no, then a booking", async () => {
+    const c = await opened();
+    await handleInbound(x.engine, c.id, "cancel it, return it");
+    expect((await conv(c.awb))?.pendingProposal).toMatchObject({ ops: [{ op: "rto" }] });
+    x.advance(61 * MIN);
+    expect(await play()).toEqual({ played: 1, booked: 1 });
+    expect(inTms(c.awb)).toMatchObject({ status: "REATTEMPT_SCHEDULED", opted_out: false });
+  });
+
+  it("leaves alone whoever stopped, returned or booked, the desk's own, a Telegram chat, and a chat in use", async () => {
+    const say = async (texts: string[]) => {
+      const c = await opened();
+      for (const t of texts) await handleInbound(x.engine, c.id, t);
+      return c;
+    };
+    const stopped = await say(["STOP"]);
+    const returned = await say(["cancel it, return it", "yes"]);
+    const booked = await say(["tomorrow evening", "yes"]);
+    const asked = await say(["talk to a person"]);
+    const held = await opened();
+    await takeOver(x.engine, held.id, "Desk 3FA2");
+    const telegram = await opened();
+    await x.db.update(conversations).set({ telegramChatId: "42" }).where(eq(conversations.id, telegram.id));
+    const closed = await parcel("CUSTOMER_NOT_REACHABLE");
+    inTms(closed.awb).status = "DELIVERED"; // since the feed was read
+    const optedOut = await parcel("CUSTOMER_NOT_REACHABLE");
+    inTms(optedOut.awb).opted_out = true;
+    x.advance(61 * MIN);
+    const inUse = await say(["who is this?"]);
+    const left = [stopped, returned, booked, asked, held, telegram, inUse];
+    const was = await Promise.all(left.map((c) => conv(c.awb)));
+
+    expect(await play()).toEqual({ played: 0, booked: 0 });
+    expect(await Promise.all(left.map((c) => conv(c.awb)))).toEqual(was);
+    expect((await x.db.select().from(ndrs).where(eq(ndrs.awb, closed.awb)))[0]?.contactedAt).toBeNull();
+    expect(await conv(optedOut.awb)).toMatchObject({ source: "live", phase: "opted_out" }); // nothing sent, nothing typed
+  });
+
+  it("--limit plays that many; the rest wait for the next run", async () => {
+    for (let i = 0; i < 3; i++) await parcel("CUSTOMER_NOT_REACHABLE");
+    expect((await play({ limit: 2 })).played).toBe(2);
+    expect((await play()).played).toBe(1);
+  });
+
+  it("never on an eval tenant", async () => {
+    const evalTenant = await tenantFor(x.db, x.mock.addTenant(), "eval");
+    await expect(playQueue(x.engine, evalTenant, rows)).rejects.toThrow(/eval/);
   });
 });

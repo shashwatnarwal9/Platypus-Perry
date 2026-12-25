@@ -272,7 +272,7 @@ export async function startConversation(d: EngineDeps, tenant: Tenant, awb: stri
   const ctx: Stored = { ...newCtx(facts, lang, o.ask), brand, phoneHash };
   const [conv] = await d.db
     .insert(conversations)
-    .values({ tenantId: tenant.id, awb, ndrId: item.ndr_id, source, language: lang, ctx, phase: "awaiting_customer", nextActionAt: nextAction(d, "awaiting_customer", ctx, false) })
+    .values({ tenantId: tenant.id, awb, ndrId: item.ndr_id, source, language: lang, ctx, phase: "awaiting_customer", nextActionAt: nextAction(d, "awaiting_customer", ctx, false), updatedAt: at })
     .returning();
   if (!conv) throw new Error("conversation insert returned nothing");
   await event(d, conv, "conversation_started", { reason: facts.reason, lang, source });

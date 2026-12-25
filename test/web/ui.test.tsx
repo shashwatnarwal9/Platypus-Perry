@@ -221,6 +221,10 @@ describe("Live tracking (the list tracker)", () => {
     expect(banner(false)).toContain("After 5 quiet minutes the bot takes it back.");
   });
 
+  it("the timeline says from where a customer's replies are simulated", () => {
+    expect(buildNotes(view({ timeline: [ev(1, "simulated", 5, { was: "live" })] })).find((n) => n.id === "1")).toMatchObject({ who: "Customer", tone: "muted", title: "Simulated from here: we typed the customer's replies" });
+  });
+
   it("the Next note says what each shipment waits for", () => {
     const row = (over: Partial<LiveRow>): LiveRow => ({ id: "c1", awb: "DLVS0000AAAA", brand: "boAt", lang: "en", source: "demo", display: "waiting", needsHumanReason: null, steps: trackerSteps(replied), waitingYesSince: null, nextActionAt: null, lastBotAt: at(1), booked: null, lastAt: at(5), ...over });
     expect(nextNote(row({ display: "needs_person", needsHumanReason: "discount_request" }))).toMatchObject({ text: "Needs a person", tone: "problem" });
